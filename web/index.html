@@ -14,9 +14,13 @@
 <label id="pick">打席 <select id="hits" aria-label="選擇要播放的打席"></select></label>
 <section id="pitch" aria-live="polite"></section>
 <section id="call" aria-live="polite"></section>
+<section id="card" aria-live="polite"></section>
 <div id="replayTag">慢動作重播</div>
 <footer>
+  <button id="prev" class="step" aria-label="上一個關鍵打席" title="上一個關鍵打席（←）">⏮</button>
   <button id="play" aria-label="播放或暫停"></button>
+  <button id="next" class="step" aria-label="下一個關鍵打席" title="下一個關鍵打席（→）">⏭</button>
+  <span id="nth"></span>
   <input id="seek" type="range" min="0" max="1" step="0.0005" value="0" aria-label="時間軸" />
   <div id="cams" role="group" aria-label="鏡頭"></div>
 </footer>

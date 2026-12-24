@@ -25,6 +25,13 @@ footer { position:fixed; left:20px; right:20px; bottom:max(44px,calc(env(safe-ar
 button { font:inherit; color:var(--ink); background:none; border:0; border-radius:4px; cursor:pointer; min-height:36px; }
 button:hover { background:rgba(255,255,255,.1); } button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
 #play { width:40px; font-size:16px; } #seek { flex:1; min-width:60px; accent-color:var(--gold); }
+.step { width:34px; font-size:15px; } .step:disabled { opacity:.3; cursor:default; } #nth { font-size:13px; color:var(--dim); min-width:44px; text-align:center; font-variant-numeric:tabular-nums; }
+#card { inset:0; z-index:1; display:grid; place-items:center; background:#070a11; opacity:0; transition:opacity .3s; } #card.on { opacity:1; }
+#card .in { display:grid; justify-items:center; gap:18px; padding:20px; text-align:center; transform:translateY(8px); transition:transform .6s; } #card.on .in { transform:none; }
+body:has(#card.on) :is(#call,#pitch,#pick,#replayTag) { opacity:0; }
+#card .n { font-size:14px; color:var(--gold); font-weight:700; } #card .when { font-size:44px; font-weight:800; line-height:1.1; }
+#card .score { display:flex; align-items:center; gap:20px; font-size:22px; font-weight:700; } #card .score b { font-size:46px; font-variant-numeric:tabular-nums; line-height:1; } #card .score span { border-bottom:4px solid var(--t); padding-bottom:4px; }
+#card .sit { display:flex; align-items:center; gap:14px; font-size:17px; } #card .sit svg { width:62px; height:46px; } #card .vs { font-size:17px; color:var(--dim); } #card .vs b { color:var(--ink); font-size:20px; }
 #cams { display:flex; gap:2px; } #cams button { font-size:14px; padding:0 10px; white-space:nowrap; } #cams button[aria-pressed=true] { background:var(--gold); color:#16130a; font-weight:700; }
 body::after { content:''; position:fixed; inset:auto 0 0; height:150px; background:linear-gradient(transparent,rgba(5,7,11,.85)); pointer-events:none; }
 footer,#note,#call,#pitch { z-index:2; }
@@ -36,6 +43,7 @@ footer,#note,#call,#pitch { z-index:2; }
   #pitch { top:auto; right:12px; bottom:150px; min-width:0; padding:8px 12px; } #pitch .kph { font-size:24px; } #pitch .m { display:none; } #pitch .z { width:96px; height:96px; }
   #call { left:12px; bottom:146px; padding:8px 12px; } #call h1 { font-size:19px; } #call p { font-size:12px; }
   footer { left:12px; right:12px; bottom:50px; flex-wrap:wrap; gap:4px 10px; } #seek { flex:1 1 70%; } #cams { width:100%; justify-content:space-between; } #cams button { padding:0 8px; font-size:13px; }
+  #card .when { font-size:32px; } #card .score { font-size:16px; gap:12px; } #card .score b { font-size:36px; } #nth { min-width:36px; }
   #pick { left:12px; top:100px; padding:4px 8px; }
   #note { left:12px; right:12px; font-size:10.5px; bottom:10px; } #replayTag { top:150px; }
 }

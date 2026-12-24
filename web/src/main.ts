@@ -111,15 +111,43 @@ async function main() {
   orbit.addEventListener('start', () => { if (cam !== 'free') setCam('free'); });
   const playBtn = $('play'), seek = $<HTMLInputElement>('seek');
   const setPlaying = (p: boolean) => { playing = p; playBtn.textContent = p ? '❚❚' : '▶'; };
-  const toggle = () => { if (T >= TOTAL) T = 0; setPlaying(!playing); };
-  playBtn.onclick = toggle; seek.oninput = () => { T = Number(seek.value) * TOTAL; setPlaying(false); };
-  addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target !== playBtn) { e.preventDefault(); toggle(); } });
+  // --- the reel: the game's key plate appearances in order, joined by a card that also hides the loading
+  const reel = game.key.map((i) => shown.find((p) => p.i === i)).filter((p): p is PA => !!p), CARD = 2.1, COVER = 0.34;
+  let card: { to: PA; t: number; loaded: boolean; warm: number[] } | null = null;
+  const beside = (dir: 1 | -1, from: number) => (dir > 0 ? reel.find((p) => p.i > from) : [...reel].reverse().find((p) => p.i < from));
+  const here = () => card?.to ?? pa;
+  const cue = () => { const i = reel.indexOf(here()); $('nth').textContent = i < 0 ? '' : `${i + 1} / ${reel.length}`; $<HTMLButtonElement>('next').disabled = !beside(1, here().i); $<HTMLButtonElement>('prev').disabled = !beside(-1, here().i) && T < 1.5; };
+  const drawCard = (p: PA) => {
+    const e = p.events.find((x) => x.t !== 'SUB')!, on = e.at.reduce((m, b) => m | (1 << (b - 1)), 0), outs = e.outs - e.moves.filter((m) => m.out).length, names = e.at.slice().sort().map((b) => '一二三'[b - 1]), s = [...p.score0], n = reel.indexOf(p);
+    s[p.half] -= p.events.slice(0, -1).flatMap((x) => (x === finalEvent(p) ? [] : x.moves)).filter((m) => m.run).length;
+    const d = (x: number, y: number, f: boolean) => `<rect x="${x - 7}" y="${y - 7}" width="14" height="14" transform="rotate(45 ${x} ${y})" fill="${f ? '#f5b700' : 'none'}" stroke="#f5b700" stroke-width="1.5"/>`;
+    $('card').innerHTML = `<div class="in"><div class="n">${n < 0 ? '單一打席' : `關鍵打席 ${n + 1} / ${reel.length}`}</div><div class="when">${p.inn} 局${p.half ? '下' : '上'}</div><div class="score"><span style="--t:${team(game.away).jersey}">${game.away}</span><b>${s[0]} : ${s[1]}</b><span style="--t:${team(game.home).jersey}">${game.home}</span></div><div class="sit"><svg viewBox="0 0 54 38" aria-hidden="true">${d(41, 26, !!(on & 1))}${d(27, 12, !!(on & 2))}${d(13, 26, !!(on & 4))}</svg><span>${outs ? `${outs} 出局` : '無人出局'}，${names.length === 3 ? '滿壘' : names.length ? `${names.join('、')}壘有人` : '壘上無人'}</span></div><div class="vs">投手 <b>${e.pitcher}</b>　對　打者 <b>${p.batter}</b></div></div>`;
+  };
+  const address = () => { const u = new URLSearchParams(Object.fromEntries(q)); u.delete('t'); u.set('pa', String(pa.i)); history.replaceState(null, '', `?${u}`); };
+  /** Cut to a plate appearance behind its card. */
+  const go = (p: PA, run = true) => { drawCard(p); $('card').classList.add('on'); card = { to: p, t: 0, loaded: false, warm: [] }; $<HTMLSelectElement>('hits').value = String(p.i); cue(); if (run) setPlaying(true); };
+  /** Runs the card; false once the plate appearance may play. */
+  const carding = (dt: number) => {
+    if (!card) return false; card.t += dt;
+    if (!card.loaded && card.t > COVER) { card.loaded = true; load(card.to); T = 0; address(); const w = ab.last.tContact; card.warm = [LIVE + 1, LIVE - 0.4, LIVE * 0.8, ...[w + 1.4, w + 0.6, w - 0.1].map((x) => ab.when(x)), 0.2].filter((x) => x >= 0); }
+    else if (card.warm.length) { T = card.warm.pop()!; frame(0, true); T = 0; shot = ''; bugKey = pitchKey = ''; callKey = -1; } // everything it needs is on the graphics card before the lights go up
+    if (card.loaded && !card.warm.length && card.t > CARD) { card = null; $('card').classList.remove('on'); cue(); return false; }
+    return true;
+  };
+  const step = (dir: 1 | -1) => { if (dir < 0 && !card && T > 3) { T = 0; setPlaying(true); return; } const p = beside(dir, here().i); if (p) go(p); else if (dir < 0) { T = 0; setPlaying(true); } };
+  $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+  const toggle = () => { if (!card && T >= TOTAL) { if (pa === reel[reel.length - 1]) return go(reel[0]); T = 0; } setPlaying(!playing); };
+  playBtn.onclick = toggle; seek.oninput = () => { if (card) return; T = Number(seek.value) * TOTAL; setPlaying(false); };
+  addEventListener('keydown', (e) => {
+    const on = e.target as HTMLElement; if (e.code === 'Space' && on.tagName !== 'BUTTON') { e.preventDefault(); toggle(); }
+    if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && !/INPUT|SELECT/.test(on.tagName)) step(e.code === 'ArrowRight' ? 1 : -1);
+  });
   setPlaying(playing);
 
   const look = new THREE.Vector3(), pos = new THREE.Vector3(), bp = new THREE.Vector3(), rp = new THREE.Vector3(); const smooth = new THREE.Vector3();
-  const pick = $<HTMLSelectElement>('hits'); pick.innerHTML = shown.map((p) => `<option value="${p.i}">${p.inn}${p.half ? '下' : '上'} ${p.batter} ${labelOf(p)}</option>`).join('');
-  pick.onchange = () => { load(shown.find((p) => p.i === Number(pick.value))!); T = 0; history.replaceState(null, '', `?${new URLSearchParams({ ...Object.fromEntries(q), pa: pick.value })}`); setPlaying(true); pick.blur(); };
-  load(shown.find((p) => p.i === Number(q.get('pa') ?? -1)) ?? shown[shown.length - 1]);
+  const pick = $<HTMLSelectElement>('hits'); pick.innerHTML = shown.map((p) => `<option value="${p.i}">${reel.includes(p) ? '★ ' : ''}${p.inn}${p.half ? '下' : '上'} ${p.batter} ${labelOf(p)}</option>`).join('');
+  pick.onchange = () => { go(shown.find((p) => p.i === Number(pick.value))!); pick.blur(); };
+  load(shown.find((p) => p.i === Number(q.get('pa') ?? -1)) ?? reel[0] ?? shown[0]); cue();
   const portrait = () => Math.max(1, 1.25 / camera.aspect);
   function direct(play: Stage, t: number, replay: boolean, dt: number) {
     play.ballPos(t, bp); let fov = 30, name = '', follow = 0;
@@ -149,8 +177,9 @@ async function main() {
     camera.position.copy(pos); camera.fov = Math.min(75, fov * portrait()); camera.updateProjectionMatrix(); camera.lookAt(smooth); orbit.target.copy(smooth);
   }
 
-  function frame(dt: number) {
-    if (playing) { T += dt; if (T >= TOTAL) { T = TOTAL; setPlaying(false); } }
+  function frame(dt: number, hidden = false) {
+    if (!hidden && card) { if (carding(playing ? dt : 0)) dt = 0; }
+    if (playing && !card && !hidden) { const was = T; T += dt; if (T >= TOTAL) { T = TOTAL; const p = reel.includes(pa) ? beside(1, pa.i) : undefined; if (p) go(p); else setPlaying(false); } if (was < 1.5 !== T < 1.5) cue(); }
     const { scene: play, t, replay } = ab.at(T); if (play !== scene_) { ab.scenes.forEach((x) => { x.group.visible = x === play; }); scene_ = play; if (shot !== 'tv') shot = ''; } play.group.visible = true;
     play.update(t, camera); direct(play, t, replay, playing ? dt : 0); play.update(t, camera);
     play.setTags(shot.startsWith('base') || shot === 'home' ? 'run' : shot); if (replay || shot === 'side' || shot === 'plate') play.hideTags();
@@ -180,6 +209,7 @@ async function main() {
   let last = performance.now();
   renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; frame(dt); });
   await new Promise<void>((done) => { const t0 = performance.now(); let p = t0; const f = () => { const n = performance.now(); if (n - t0 > 2600 || (n - p > 200 && n - t0 > 700)) done(); else { p = n; requestAnimationFrame(f); } }; requestAnimationFrame(f); });
+  if (autoplay) go(pa); // opens on the card
   $('load').classList.add('off');
   setPlaying(autoplay);
 }
