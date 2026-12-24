@@ -231,6 +231,8 @@ export class Play extends Stage {
     return replay ? 'side' : t < this.tContact + 0.28 ? 'tv' : t < this.seen ? 'fly' : this.star(t).to === 4 ? 'home' : 'base';
   }
   star(t: number) { const all = this.movers; this.movers = all.filter((m) => (m.p !== this.batter || !this.ball.caught) && (m.p === this.batter || m.leg.to > m.leg.from)); try { return super.star(t); } finally { this.movers = all; } } // nobody follows a man who is out
+  /** When everybody is where he is going. */
+  get still() { return Math.max(this.tContact + 1.5, ...this.movers.filter((m) => m.run && m.leg.to !== m.leg.from).map((m) => (m.leg.to === 4 && !m.leg.out ? m.run!.when(BASES[0]) : m.run!.end - 0.6))); }
   /** When the last out of the play can be seen. */
   get outAt() { return this.ball.caught ? this.tReach + 0.3 : Math.max(this.tReach + 0.2, ...this.movers.filter((m) => m.leg.out && m.run).map((m) => m.run!.end - 0.6)); }
   get told() { const n = this.scores.length, B = this.ball; if (!isHit(this.pa) && (B.caught || this.movers.some((m) => m.leg.out))) return Math.max(this.outAt, n ? this.scores[n - 1] - 0.2 : 0); return n ? this.scores[n - 1] - 0.2 : Math.max(this.tReach, this.tContact + 2); }

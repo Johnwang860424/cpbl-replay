@@ -92,11 +92,13 @@ def walk(evs, last, start, before, end, stats):
 def convert(game, stats):
     out, half_key, on, outs, fresh = [], None, [], 0, False   # on: runners, lead runner first
     held, nine = [], {}   # bases they hold; last known line-up per half
+    runs_for, seen = [], None   # substitutions that can only be a pinch runner; last (pitcher, catcher)
     rows = ordered_pas(game)
     for idx, (inning, half, _, p) in enumerate(rows):
         fixes = []
         if (inning, half) != half_key:
             half_key, on, outs, fresh, held = (inning, half), [], 0, True, []
+            runs_for, seen = [], None
         end_mask = p["endBases"]
         if p["result"] in ("HR", "IHR") and end_mask:   # source bug: HR leaves "runner on first"
             end_mask = 0
@@ -118,6 +120,12 @@ def convert(game, stats):
         for i, e in enumerate(events):
             rs = e.get("runners") or []
             want = len(bases_of(p["bases"]))
+            battery = (e["pitcherName"], e["catcherName"])
+            if e["type"] == "SUB" and on and battery == seen and not e.get("fielderNames"):
+                same_nine = not p["fielderNames"] or p["fielderNames"] == nine.get(half, p["fielderNames"])
+                if same_nine and not (p["isPH"] and not any(x["type"] == "PITCH" for x in events[:i])):
+                    runs_for.append((idx, i))
+            seen = battery
             if i == last and len(on) != want:
                 stats["bad-before"] += 1
                 fixes.append("bad-before")
@@ -138,7 +146,14 @@ def convert(game, stats):
                     fixes.append("orphan-runner")
                     continue
                 fixes.append("pinch-runner" if on[slot].name else "named-runner")
-                on[slot].rename(n, (idx, sub))   # he came on at the substitution, not when he first moved
+                # He came on at the substitution, which can be well before he first moved.
+                come = [w for w in runs_for if w >= on[slot].names[-1][0]]
+                here = [w for w in come if w[0] == idx]
+                when = (here or come or [(idx, sub)])[-1]
+                if when in runs_for:
+                    runs_for.remove(when)
+                    stats["pinch-runner-dated"] += 1
+                on[slot].rename(n, when)
             before = list(on)
             moves, who = [], []
             for r in rs:

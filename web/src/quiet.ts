@@ -152,8 +152,8 @@ export class Quiet extends Stage {
     if (this.movers.some((m) => m.p === this.batter)) return t < this.tGo + 0.5 ? 'plate' : this.scores.length ? 'home' : 'base'; return 'plate';
   }
   star(t: number) { const s = super.star(t); if (s.p !== this.batter || !this.ran.length || this.movers.some((m) => m.p === s.p)) return s; const l = this.ran.reduce((a, b) => (b.run.end > a.run.end ? b : a)).leg, m = this.movers.find((q) => q.leg === l)!; return { p: m.p, to: l.to }; } // stay with him, not the batter
-  private get landed() { return this.ran.length ? Math.max(...this.ran.map((x) => (x.leg.to === 4 ? x.run.when(BASES[0]) : x.run.end) - 0.5)) : 0; }
-  get told() { return this.last ? Math.max(this.pa.result ? this.tContact + 1 : 0, this.landed) : this.ran.length ? this.landed : 1e9; }
+  private get landed() { return this.ran.length ? Math.max(...this.ran.map((x) => x.leg.to === 4 ? x.run.when(BASES[0]) : x.run.end - 0.5)) : 0; }
+  get told() { return this.last ? Math.max(this.pa.result ? this.tContact + 1 : 0, this.landed, (this.scores[0] ?? 0) - 0.2) : this.ran.length ? this.landed : 1e9; }
   get outAt() { return Math.max(this.last && this.pa.result === 'SO' ? this.tContact + 0.3 : 0, ...this.ran.filter((x) => x.leg.out).map((x) => x.run.end - 0.5)) || 1e9; }
   noise(t: number) { const tc = this.tContact, l = this.landed; if (l) return 0.7 * ss(tc, l, t) * (1 - ss(l + 0.8, l + 2, t)); return this.last ? 0.8 * ss(tc + 0.1, tc + 0.7, t) * (1 - ss(tc + 2.6, tc + 3.8, t)) : 0; }
 }
