@@ -18,14 +18,17 @@ export class Timeline {
     this.svg.setAttribute('aria-hidden', 'true'); this.tip.className = 'tip'; root.append(this.svg, this.tip);
     root.tabIndex = 0; root.setAttribute('role', 'slider'); root.setAttribute('aria-label', '勝率曲線，選擇打席'); root.setAttribute('aria-valuemin', '1'); root.setAttribute('aria-valuemax', String(game.pas.length));
     new ResizeObserver(() => this.draw()).observe(root);
-    root.addEventListener('pointermove', (e) => this.show(this.near(e))); root.addEventListener('pointerleave', () => this.show(-1));
-    root.addEventListener('pointerdown', (e) => { e.preventDefault(); root.focus({ focusVisible: false } as FocusOptions); }); root.addEventListener('click', (e) => { const i = this.near(e); this.show(-1); this.aim = i; o.pick(game.pas[i]); });
+    root.addEventListener('pointermove', (e) => this.show(this.near(e))); root.addEventListener('pointerleave', () => this.show(-1)); root.addEventListener('pointercancel', () => this.show(-1));
+    root.addEventListener('pointerdown', (e) => { e.preventDefault(); root.focus({ focusVisible: false } as FocusOptions); done = false; if (e.pointerType === 'touch') { root.setPointerCapture(e.pointerId); this.show(this.near(e)); } });
+    // a finger slides along with the read-out showing and lets go on the one it wants
+    let done = false; const choose = (i: number) => { this.show(-1); o.pick(game.pas[i]); };
+    root.addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') { done = true; choose(this.near(e)); } }); root.addEventListener('click', (e) => { if (done) done = false; else choose(this.near(e)); });
     root.addEventListener('blur', () => { clearTimeout(this.commit); this.show(-1); });
     root.addEventListener('keydown', (e) => {
       const n = game.pas.length, from = this.probe >= 0 ? this.probe : this.aim >= 0 ? this.aim : Math.floor(this.at), half = (d: 1 | -1) => { const p = game.pas[from]; let i = from; while (i + d >= 0 && i + d < n && game.pas[i].inn === p.inn && game.pas[i].half === p.half) i += d; if (d < 0) while (i > 0 && game.pas[i - 1].inn === game.pas[i].inn && game.pas[i - 1].half === game.pas[i].half) i--; return i; };
       const to = { ArrowLeft: from - 1, ArrowDown: from - 1, ArrowRight: from + 1, ArrowUp: from + 1, Home: 0, End: n - 1, PageUp: half(-1), PageDown: half(1), Enter: from }[e.key]; if (to === undefined) return;
       e.preventDefault(); e.stopPropagation(); clearTimeout(this.commit); const i = Math.max(0, Math.min(n - 1, to)); this.show(i);
-      const go = () => { this.show(-1); this.aim = i; o.pick(game.pas[i]); }; if (e.key === 'Enter') go(); else this.commit = window.setTimeout(go, 700); // time to keep walking along
+      const go = () => { choose(i); }; if (e.key === 'Enter') go(); else this.commit = window.setTimeout(go, 700); // time to keep walking along
     });
   }
   private x(i: number) { return 4 + (i / this.o.game.pas.length) * (this.w - 8); }
@@ -34,10 +37,12 @@ export class Timeline {
   private we(i: number) { const P = this.o.game.pas, k = Math.min(P.length - 1, Math.floor(i)), a = P[k].homeWE, b = P[k + 1]?.homeWE ?? this.end; return a + (b - a) * (i - k); }
   private near(e: PointerEvent | MouseEvent) {
     const r = this.root.getBoundingClientRect(), n = this.o.game.pas.length, x = e.clientX - r.left, i = Math.max(0, Math.min(n - 1, Math.floor(((x - 4) / (this.w - 8)) * n)));
-    const k = this.o.keys.reduce<PA | null>((b, p) => (Math.abs(this.x(p.i + 0.5) - x) < Math.abs((b ? this.x(b.i + 0.5) : 1e9) - x) ? p : b), null); return k && Math.abs(this.x(k.i + 0.5) - x) < 7 ? k.i : i; // the marked ones are easier to hit
+    const k = this.o.keys.reduce<PA | null>((b, p) => (Math.abs(this.x(p.i + 0.5) - x) < Math.abs((b ? this.x(b.i + 0.5) : 1e9) - x) ? p : b), null); return k && Math.abs(this.x(k.i + 0.5) - x) < Math.min(7, (this.w / n) * 0.75) ? k.i : i; // the marked ones are easier to hit
   }
   private el(tag: string, at: Record<string, string | number>, text = '') { const o = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(at)) o.setAttribute(k, String(v)); if (text) o.textContent = text; return o; }
 
+  /** The plate appearance being cut to, so the keyboard counts from there. */
+  heading(i: number) { this.aim = i; }
   /** Move the playhead: plate appearance plus how far through it we are. */
   move(at: number) {
     if (Math.floor(at) === this.aim) this.aim = -1; // arrived where the last jump was going

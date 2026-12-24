@@ -132,7 +132,7 @@ async function main() {
   };
   const address = () => { const u = new URLSearchParams(Object.fromEntries(q)); u.delete('t'); u.set('pa', String(pa.i)); if (mode === 'full') u.set('mode', 'full'); else u.delete('mode'); history.replaceState(null, '', `?${u}`); };
   /** Cut to a plate appearance behind its card. */
-  const go = (p: PA, run = true) => { const quick = mode === 'full' && p.i === here().i + 1 && p.half === here().half && p.inn === here().inn; /* same half-inning: a short card */ drawCard(p); $('card').classList.add('on'); card = { to: p, len: quick ? 1.2 : 2.1, t: 0, loaded: false, warm: [] }; $<HTMLSelectElement>('hits').value = String(p.i); cue(); if (run) setPlaying(true); };
+  const go = (p: PA, run = true) => { const quick = mode === 'full' && p.i === here().i + 1 && p.half === here().half && p.inn === here().inn; /* same half-inning: a short card */ curve.heading(p.i); drawCard(p); $('card').classList.add('on'); card = { to: p, len: quick ? 1.2 : 2.1, t: 0, loaded: false, warm: [] }; $<HTMLSelectElement>('hits').value = String(p.i); cue(); if (run) setPlaying(true); };
   /** Runs the card; false once the plate appearance may play. */
   const carding = (dt: number) => {
     if (!card) return false; card.t += dt;
