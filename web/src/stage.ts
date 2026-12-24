@@ -1,0 +1,188 @@
+import * as THREE from 'three';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { BASES, MOUND_H, SPOTS } from './diamond.ts';
+import { moundHeight } from './field';
+import type { Ev, Game, Leg, PA } from './plan.ts';
+import { Player, type Kit, type Team } from './player';
+import type { Run } from './run.ts';
+
+export const PITCH: Record<string, [string, string]> = {
+  FF: ['四縫線速球', '#ff4d4d'], SI: ['伸卡／二縫', '#ff9a3c'], FC: ['卡特球', '#c97b4a'], SL: ['滑球', '#ffd23c'], SW: ['橫掃球', '#e8c86a'],
+  CU: ['曲球', '#4cc3ff'], CH: ['變速球', '#4fd18b'], FO: ['指叉球', '#3fb5a3'], FS: ['快速指叉', '#3fb5a3'], KN: ['蝴蝶球', '#b48cff'], EP: ['小便球', '#b48cff'],
+};
+/** Extra acceleration (m/s2) from spin, for a right-hander: x toward first base is glove side. Gravity is added separately. */
+const BREAK: Record<string, [number, number]> = { FF: [-3, 6.2], SI: [-6.5, 3.4], FC: [1.5, 4.4], SL: [4, 0.8], SW: [8, 0.6], CU: [4, -5.5], CH: [-5.5, 2.4], FO: [-2.5, 0.8], FS: [-2.5, 1.2], KN: [0, 1], EP: [0, 0] };
+export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+export const ss = (a: number, b: number, x: number) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+/** Angle folded into -PI..PI. */
+export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+export const PLATE_Z = -0.432, BALL_R = 0.0368;
+const RELEASE_F = 97;
+/** Swing clips: frame the barrel meets the ball, and frame the batter breaks into a run. */
+export const SWINGS = { hit_single: [63, 90], hit_double: [83, 110], hit_hr: [85, 150], swing_miss: [68, 400] } as const;
+export type Swing = keyof typeof SWINGS;
+export interface Teams { bat: Team; field: Team; crew: Team }
+/** What the director should show. */
+export type View = 'tv' | 'fly' | 'home' | 'base' | 'plate' | 'side';
+
+/** Keeps player models between plays: building one means drawing its shirt and cloning a skeleton. */
+export class Squad {
+  private pool = new Map<string, Player>(); private n = 0;
+  constructor(private gltf: GLTF, private group: THREE.Group, private hq: boolean) {}
+  get(team: Team, name: string, role: string, kit: Kit, num: string, mirror = false) {
+    const k = [team.jersey, name, role, kit, mirror].join('|'); let p = this.pool.get(k);
+    if (!p) { p = new Player(this.gltf, team, name, num, role, kit, this.hq, this.n++, mirror); this.pool.set(k, p); this.group.add(p.root); }
+    p.root.visible = true; p.tagged = true; p.unpin(); return p;
+  }
+  /** The scene currently on stage; scenes of one plate appearance share these players. */
+  on: Stage | null = null;
+  hideAll() { this.pool.forEach((p) => { p.root.visible = false; p.tag.visible = false; }); }
+}
+
+export interface Mover { p: Player; leg: Leg; run: Run | null; from: THREE.Vector3 }
+export interface Shot { a: number; b: number; rate: number; replay: boolean }
+
+/** Flight of one pitch, from the hand to the recorded location at the front of the plate. */
+export class Pitch {
+  readonly end = V(); readonly time: number; private accel = V(); private v0 = V();
+  constructor(readonly ev: Ev, private from: THREE.Vector3, readonly release: number, lefty: boolean, at?: THREE.Vector3) {
+    if (at) this.end.copy(at); else this.end.set(-(ev.x ?? 0) * 0.005, Math.max(0.12, 0.762 + (ev.y ?? 0) * 0.005), PLATE_Z);
+    this.time = (this.end.z - from.z) / (((ev.kph ?? 136) / 3.6) * 0.95); const [bx, by] = BREAK[ev.type ?? ''] ?? BREAK.FF;
+    this.accel.set(lefty ? -bx : bx, -9.81 + by, 0); this.v0.copy(this.end).sub(from).addScaledVector(this.accel, -0.5 * this.time ** 2).divideScalar(this.time);
+  }
+  get arrive() { return this.release + this.time; }
+  pos(t: number, o: THREE.Vector3) { const u = t - this.release; return o.copy(this.from).addScaledVector(this.v0, u).addScaledVector(this.accel, 0.5 * u * u); }
+  /** Seconds after the plate when it has travelled dz further back. */
+  beyond(dz: number) { return dz / this.v0.z; }
+}
+/** A pitch already thrown in this plate appearance, for the marks left on the strike zone. */
+export interface Mark { n: number; at: THREE.Vector3; color: string }
+
+/** Everything the scenes of a plate appearance have in common: the nine, the batter, the zone, the ball. */
+export abstract class Stage {
+  group = new THREE.Group(); players: Player[] = []; movers: Mover[] = [];
+  readonly tRelease = 0.5 + (RELEASE_F - 1) / 60; tContact = 0; tEnd = 0;
+  /** When each run crosses the plate, in order. */
+  scores: number[] = [];
+  shots: Shot[] = []; walkoff = false;
+  /** How long the camera stays with a runner after he scores. */
+  protected linger = 0.9;
+  pitcher: Player; catcher: Player; batter: Player; ump: Player;
+  /** Fielders whose names are worth showing. */
+  protected active: Player[] = [];
+  protected ballMesh: THREE.Mesh; protected zone = new THREE.Group(); protected dot: THREE.Mesh | null = null; protected pitchTrail: THREE.Mesh | null = null;
+  protected p0 = V(); protected mitt = V(); protected mittAt = V(); protected now = 0; protected bn: Record<string, string>;
+  protected add = (p: Player) => { this.players.push(p); return p; };
+
+  constructor(protected squad: Squad, game: Game, readonly pa: PA, protected teams: Teams, readonly pitchEv: Ev, marks: Mark[], protected hq: boolean) {
+    squad.on = null; squad.hideAll();
+    this.bn = pa.half ? game.numbers.home : game.numbers.away; const fn = pa.half ? game.numbers.away : game.numbers.home, names = pitchEv.field ?? pa.field ?? [];
+    SPOTS.forEach(([role, x, z], i) => {
+      const n = (i === 0 ? pa.pitcher : names[i]) ?? '', p = this.add(squad.get(teams.field, n, role, i === 0 ? 'pitch' : i === 1 ? 'catch' : 'field', fn[n] ?? '', i === 0 && pa.ph === 'L'));
+      p.root.position.set(x, i ? 0 : MOUND_H, z); p.root.rotation.y = i === 1 ? Math.PI : i === 0 ? 0 : Math.atan2(-x, -z);
+    });
+    [this.pitcher, this.catcher] = this.players;
+    this.batter = this.add(squad.get(teams.bat, pa.batter, '打者', 'bat', this.bn[pa.batter] ?? '', pa.bh === 'L'));
+    this.ump = this.add(squad.get(teams.crew, '', '', 'ump', '')); this.ump.tagged = false;
+    this.pitcher.pose('pitch_b', RELEASE_F); this.pitcher.bonePos('RightHandMiddle3', this.p0);
+
+    this.ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 20, 14), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55, emissive: '#ffffff', emissiveIntensity: 0.25 })); this.ballMesh.castShadow = true; this.group.add(this.ballMesh);
+    const line = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }), thin = line.clone(); thin.opacity = 0.3;
+    const bar = (w: number, h: number, x: number, y: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(x, y, 0); this.zone.add(o); };
+    for (const k of [-1, 1]) { bar(0.508, 0.01, 0, k * 0.305, line); bar(0.01, 0.61, k * 0.254, 0, line); bar(0.508, 0.005, 0, k * 0.1017, thin); bar(0.005, 0.61, k * 0.0847, 0, thin); }
+    this.zone.position.set(0, 0.762, PLATE_Z); this.group.add(this.zone); marks.forEach((m) => this.mark(m, 0.62));
+  }
+  protected mark(m: Mark, opacity: number) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 96; const g = cv.getContext('2d')!; g.fillStyle = m.color; g.beginPath(); g.arc(48, 48, 44, 0, 7); g.fill(); g.lineWidth = 5; g.strokeStyle = '#ffffff'; g.stroke();
+    g.fillStyle = '#10141c'; g.font = '800 54px "Noto Sans TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(m.n), 48, 51);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const o = new THREE.Mesh(new THREE.PlaneGeometry(0.082, 0.082).rotateY(Math.PI), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
+    o.position.set(m.at.x, m.at.y - 0.762, -0.003 * m.n); this.zone.add(o); return o;
+  }
+  protected tube(n: number, r: number, f: (u: number) => THREE.Vector3, col: string, op: number) { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: n }, (_, i) => f(i / (n - 1)))), n * 2, r, 8), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false })); this.group.add(m); return m; }
+  /** Show the part of a trail between k - tail and k. */
+  protected reveal(o: THREE.Mesh, k: number, tail = 9) { const n = o.geometry.index!.count / 48, a = Math.floor(n * THREE.MathUtils.clamp(k - tail, 0, 1)), e = Math.floor(n * THREE.MathUtils.clamp(k, 0, 1)); o.visible = e > a; o.geometry.setDrawRange(a * 48, (e - a) * 48); }
+  protected sizeBall(pc: THREE.PerspectiveCamera) { const m = this.ballMesh; m.scale.setScalar(Math.max(1, (m.position.distanceTo(pc.position) * Math.tan((pc.fov * Math.PI) / 360) * 0.0052) / BALL_R)); } // never smaller than ~3 px
+
+  /** Bring this scene's cast on, sending off whoever else was there. */
+  protected enter() { if (this.squad.on === this) return; this.squad.hideAll(); this.squad.on = this; for (const p of this.players) p.root.visible = true; }
+
+  /** World position of the barrel's sweet spot in the batter's current pose. */
+  protected sweet() { const o = this.batter.bone('Bat'), at = o.getWorldPosition(V()), up = V().setFromMatrixColumn(o.matrixWorld, 1).normalize(); return at.addScaledVector(up, 0.7); }
+  /** Lean, dip and footing that put the barrel on `at` with the given swing. Leaves the batter posed there. */
+  protected fit(clip: Swing, at: THREE.Vector3) {
+    const b = this.batter, f = SWINGS[clip][0], start = V(b.mirror ? 1 : -1, 0, 0); b.unpin(); b.root.rotation.y = Math.PI; b.root.position.copy(start);
+    b.pose(clip, f); b.lean(0.1); const y1 = this.sweet().y; b.pose(clip, f); b.lean(-0.1); const rises = y1 > this.sweet().y;
+    let lo = -0.42, hi = 0.42; for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; b.pose(clip, f); b.lean(m); if (this.sweet().y < at.y === rises) lo = m; else hi = m; } const lean = (lo + hi) / 2;
+    b.pose(clip, f); b.lean(lean); const dip = THREE.MathUtils.clamp(at.y - this.sweet().y, -0.2, 0.16); b.pose(clip, f); b.lean(lean, dip);
+    const s = this.sweet(); b.root.position.x += at.x - s.x; b.root.position.z += at.z - s.z; return { clip, lean, dip, home: b.root.position.clone() };
+  }
+
+  abstract update(t: number, camera: THREE.Camera): void;
+  abstract ballPos(t: number, o?: THREE.Vector3): THREE.Vector3;
+  abstract view(t: number, replay: boolean): View;
+  /** When to put up the caption, and how loud the crowd is (0-1) without counting the stakes. */
+  abstract get told(): number;
+  abstract noise(t: number): number;
+
+  protected pitching(t: number) { const P = this.pitcher; P.pose('pitch_b', Math.min(237, 1 + Math.max(0, t - 0.5) * 60), 'field_idle', P.loop('field_idle', t), ss(3.6, 4.3, t)); }
+  /** Catcher in his crouch: mitt up as a target, then onto the pitch. `rise` is when he stands. */
+  protected crouch(t: number, rise: number, still: boolean) {
+    const C = this.catcher, tc = this.tContact, track = ss(this.tRelease + 0.1, tc - 0.03, t), hold = ss(0.7, 1.3, t) * (1 - ss(this.grab, this.grab + 0.35, t));
+    C.unpin(); C.root.position.set((this.mittAt.x + 0.08) * 0.55 * track * (1 - ss(this.grab + 0.2, this.grab + 1.1, t)), 0, 1.55); /* slides over with the pitch */ C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t));
+    C.reach('Left', this.mitt.set(-0.08, 0.62, 0.92).lerp(this.mittAt, track), hold); C.palm('Left', V(0, 0.05, -1), V(-0.25, 1, 0), hold);
+  }
+  /** Until when the catcher holds the mitt where the pitch came in. */
+  protected grab = 0;
+  /** Runners who have not set off: a lead, then back to the bag. */
+  protected waiting(m: Mover, t: number, settleAt: number) {
+    const { p, run, leg } = m, to = BASES[(leg.from + 1) % 4], face = Math.atan2(to.x - m.from.x, to.z - m.from.z) - Math.PI / 2; // side-on, watching the pitcher
+    this.readyPose(p, m.from, face, p.loop('field_idle', t + leg.from), run?.start); if (!run && t > settleAt) p.root.position.lerp(BASES[leg.from], ss(settleAt, settleAt + 3.2, t) * 0.85); return face;
+  }
+
+  /** `yaw0` is the way he faced before setting off; the turn is spread over the fade. */
+  protected runPose(p: Player, run: Run, t: number, from?: [string, number], fade = 0.18, yaw0?: number) {
+    const k = from ? ss(run.start, run.start + fade, t) : 1, h = run.heading(t); p.root.position.copy(run.at(t)); p.root.rotation.y = yaw0 === undefined ? h : yaw0 + wrap(h - yaw0) * k;
+    p.pose('sprint', run.frame(t), from?.[0], from?.[1], 1 - k); p.pinHips();
+  }
+  /** Come to rest from a run. The sprint clip travels, so the hips stay pinned until it has faded out. */
+  protected stopPose(p: Player, run: Run, t: number, stand: string, frame: number) {
+    p.root.position.copy(run.at(t)); p.pose(stand, frame, 'sprint', run.frame(t), 1 - ss(run.end, run.end + 0.35, t)); p.pinHips(1 - ss(run.end + 0.35, run.end + 1, t));
+  }
+  /** Stand ready, easing the hips over the feet just before a run so it starts without a hitch. */
+  protected readyPose(p: Player, at: THREE.Vector3, yaw: number, frame: number, start = 1e9) {
+    p.unpin(); p.root.position.copy(at); p.root.rotation.y = yaw; p.pose('field_idle', frame); const k = ss(start - 0.5, start, this.now); if (k > 0) p.pinHips(k);
+  }
+  /** Run, then settle into a standing pose. */
+  protected runAndStand(p: Player, run: Run, t: number, from: [string, number], stand: string, frame: number, yaw0: number) {
+    if (t < run.end) return this.runPose(p, run, t, from, 0.35, yaw0);
+    this.stopPose(p, run, t, stand, frame);
+  }
+
+  /** The end of a run: celebrate a walk-off, otherwise stand on the bag. */
+  protected settle(m: Mover, t: number) {
+    const run = m.run!, party = this.walkoff && !m.leg.out; this.stopPose(m.p, run, t, 'victory', party ? Math.min(225, 1 + (t - run.end) * 60) : 1);
+  }
+
+  protected tags(pc: THREE.PerspectiveCamera) {
+    const run = new Set(this.movers.map((m) => m.p));
+    for (const p of this.players) {
+      p.root.position.y = run.has(p) || p === this.pitcher ? moundHeight(p.root.position.x, p.root.position.z) : 0;
+      const head = p.bonePos('HeadTop_End'), d = head.distanceTo(pc.position), k = pc.fov / 30; p.tag.visible = p.tagged && !!p.name && d > 7 && (!this.only || this.only.has(p));
+      p.root.worldToLocal(head); p.tag.position.set(head.x, head.y + 0.1 + d * k * 0.0085, head.z); p.tag.scale.set(0.12 * k, 0.03 * k, 1).multiplyScalar(0.62);
+    }
+  }
+  protected only: Set<Player> | null = null;
+  /** Which names matter for the current shot. */
+  setTags(shot: string) { const r = this.movers.map((m) => m.p); this.only = shot === 'tv' ? new Set([this.pitcher, this.batter, this.catcher]) : shot === 'fly' ? new Set([...this.active, ...r]) : shot === 'run' ? new Set(r) : null; }
+  hideTags() { for (const p of this.players) p.tag.visible = false; }
+
+  /** Runner worth watching at time t: the next one to score, else whoever is still going furthest. */
+  star(t: number): { p: Player; to: number } {
+    const live = this.movers.filter((m) => m.run && !(m.leg.to === 4 && t > m.run.when(BASES[0]) + (this.walkoff ? 99 : this.linger)));
+    const scoring = live.filter((m) => m.leg.to === 4).sort((x, y) => x.run!.when(BASES[0]) - y.run!.when(BASES[0]))[0], m = scoring ?? live.sort((x, y) => y.leg.to - x.leg.to || y.leg.from - x.leg.from).find((q) => t < q.run!.end + 0.6) ?? this.movers.find((q) => q.p === this.batter);
+    return m ? { p: m.p, to: m.leg.to } : { p: this.batter, to: 1 };
+  }
+  dispose() { this.squad.on = null; this.squad.hideAll(); this.group.removeFromParent(); this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const q = m.material as THREE.MeshBasicMaterial; q.map?.dispose(); q.dispose(); } }); }
+  /** Names of everyone who scores, in order. */
+  get scorers() { return this.movers.filter((m) => m.leg.to === 4 && !m.leg.out).map((m) => m.p.name); }
+}

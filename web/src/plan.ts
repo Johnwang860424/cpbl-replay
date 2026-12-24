@@ -16,14 +16,21 @@ export const lastPitch = (p: PA) => { for (let i = p.events.length - 1; i >= 0; 
 /** Occupied bases, lead runner first. */
 export const basesOf = (mask: number) => [3, 2, 1].filter((b) => mask & (1 << (b - 1)));
 
+/** The event that ends the plate appearance (not always a pitch: intentional walks, pick-offs). */
+export const finalEvent = (p: PA) => { for (let i = p.events.length - 1; i >= 0; i--) if (p.events[i].t !== 'SUB') return p.events[i]; return undefined; };
+export const QUIET: Record<string, string> = { SO: '三振', uBB: '四壞球保送', IBB: '故意四壞保送', HBP: '觸身球保送' };
+/** Can this plate appearance be shown yet? */
+export const playable = (p: PA) => isHit(p) || (p.result in QUIET && !!finalEvent(p) && (p.result === 'IBB' || !!lastPitch(p)));
+export const labelOf = (p: PA) => HITS[p.result] ?? QUIET[p.result] ?? p.result;
+
 /** One runner's journey on this ball: 0 = the batter's box, 4 = home. */
 export interface Leg { name: string | null; from: number; to: number; /** Thrown or tagged out on the way to `to`. */ out: boolean }
 export function legsOf(pa: PA): Leg[] {
-  const ev = lastPitch(pa)!, end = basesOf(pa.bases1), scored = new Set(ev.moves.filter((m) => m.run).map((m) => m.n)), out = new Set(ev.moves.filter((m) => m.out).map((m) => m.n));
+  const ev = finalEvent(pa)!, end = basesOf(pa.bases1), scored = new Set(ev.moves.filter((m) => m.run).map((m) => m.n)), out = new Set(ev.moves.filter((m) => m.out).map((m) => m.n));
   const dest = (n: string | null, from: number) => { if (n && scored.has(n)) return 4; const i = pa.onEnd.indexOf(n); return i >= 0 ? end[i] : from; };
   const start = basesOf(pa.bases0), legs: Leg[] = ev.on0.map((n, i) => ({ name: n, from: start[i], to: dest(n, start[i]), out: !!n && out.has(n) })).filter((l) => l.from);
-  const took = { '1B': 1, '2B': 2, '3B': 3 }[pa.result] ?? 4, gone = out.has(pa.batter);
-  legs.push({ name: pa.batter, from: 0, to: scored.has(pa.batter) ? 4 : gone ? Math.min(4, took + 1) : dest(pa.batter, took), out: gone });
+  const took = { '1B': 1, '2B': 2, '3B': 3, uBB: 1, IBB: 1, HBP: 1, SO: 1 }[pa.result] ?? 4, gone = out.has(pa.batter);
+  if (pa.result !== 'SO' || pa.onEnd.includes(pa.batter)) legs.push({ name: pa.batter, from: 0, to: scored.has(pa.batter) ? 4 : gone ? Math.min(4, took + 1) : dest(pa.batter, took), out: gone });
   // the data does not say where a runner was retired: assume the base he was forced to try for
   for (let i = 0; i < legs.length - 1; i++) if (legs[i].out) legs[i].to = Math.min(4, Math.max(legs[i].from + took, legs[i + 1].to + 1), i ? Math.max(legs[i - 1].to, legs[i].from + 1) : 4);
   // a handful of records list pinch runners out of order; nobody may pass the runner ahead

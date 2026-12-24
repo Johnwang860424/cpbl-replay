@@ -1,9 +1,9 @@
-// Paste into the page (dev server) to sample every hit at 60 Hz and list jumps, overlaps and slips.
-// Set window.__only = [indices] first to limit it. Measures the hips, because the root can look smooth while the body jumps.
+// Paste into the page (dev server) to sample every scene of every plate appearance at 60 Hz and list jumps, overlaps and slips.
+// Set window.__only = [indices] first to limit it (window.__lastOnly = true skips the lead-up pitches). Measures the hips, because the root can look smooth while the body jumps.
 async () => { const t0=Date.now(); while(!document.getElementById('load').classList.contains('off')){ if(Date.now()-t0>40000) return 'LOADFAIL '+document.getElementById('loadText').textContent; await new Promise(r=>setTimeout(r,100)); }
- const d=window.__dbg, hits=d.game.pas.filter(p=>p.result in {'1B':1,'2B':1,'3B':1,HR:1}&&p.loc), out=[], want=window.__only??hits.map(p=>p.i); const started=Date.now(); const r2=x=>+x.toFixed(2);
+ const d=window.__dbg, want=window.__only??[...document.querySelectorAll('#hits option')].map(o=>+o.value), out=[]; const started=Date.now(); const r2=x=>+x.toFixed(2);
  const Vec=d.camera.position.constructor; const B=27.432/Math.SQRT2, BS=[[0,-.22],[B,-B],[0,-2*B],[-B,-B]];
- for(const id of want){ const pa=d.game.pas[id]; d.load(pa); const p=window.__dbg.play; const live=p.shots.filter(s=>!s.replay); const dt=1/60;
+ for(const id of want){ const pa=d.game.pas[id]; d.load(pa); const ab=window.__dbg.ab; for(const p of (window.__lastOnly?[ab.last]:ab.scenes)){ const live=p.shots.filter(s=>!s.replay); const dt=1/60, n0=ab.scenes.indexOf(p)+1;
   const names=new Map(); p.players.forEach((q,i)=>names.set(q,(q===p.batter?'BAT ':p.movers.some(m=>m.p===q)?'RUN ':i<9?'F'+(i+1)+' ':q===p.ump?'UMP ':'MATE ')+q.name));
   const ev={}; const note=(k,n,t,v,bigger=true)=>{const K=k+' '+n; const e=ev[K]??={n:0,first:r2(t),v,at:r2(t)}; e.n++; if(bigger?v>e.v:v<e.v){e.v=v;e.at=r2(t);} };
   const feet={}; p.movers.forEach(m=>feet[m.p.name]=[0,1,2,3].map(()=>[9,0]));
@@ -23,7 +23,7 @@ async () => { const t0=Date.now(); while(!document.getElementById('load').classL
     }
     const L=[...now]; for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){ const D=Math.hypot(L[i][1].h.x-L[j][1].h.x,L[i][1].h.z-L[j][1].h.z); if(D<0.6) note('overlap',names.get(L[i][0])+' x '+names.get(L[j][0]),t,r2(D),false); }
     for(const m of p.movers){ const a=now.get(m.p); if(!a) continue; BS.forEach(([x,z],k)=>{ for(const f of ['l','r']){ const D=Math.hypot(a[f].x-x,a[f].z-z); if(D<feet[m.p.name][k][0]) feet[m.p.name][k]=[r2(D),r2(t)]; } }); }
-    const b=p.ballPos(t,new Vec()); if(pb){ const v=b.distanceTo(pb)/dt; if(v>(t<p.tContact+.05?48:58)) note('ballFast','ball',t,r2(v)); if(t>p.tRelease+.02 && t<p.tReach+0.02 && b.y<0) note('ballUnder','ball',t,r2(b.y),false);} pb=b.clone(); prev=now; } }
-  out.push({id,b:pa.batter,res:pa.result,bh:pa.bh,ph:pa.ph,tr:r2(p.tRelease),tc:r2(p.tContact),cut:r2(p.tCut),reach:r2(p.tReach),f:p.ball.fielder+1,loc:pa.loc,end:r2(p.tEnd),shots:p.shots.filter(s=>!s.replay).map(s=>[r2(s.a),r2(s.b)]),legs:p.movers.map(m=>`${m.p.name} ${m.leg.from}>${m.leg.to}${m.leg.out?'X':''} foot:${feet[m.p.name].map((x,k)=>k===m.leg.to%4||(k>m.leg.from&&k<m.leg.to)?k+'='+x:'').filter(Boolean)}`),ev:Object.entries(ev).map(([k,e])=>`${k} n${e.n} from${e.first} worst ${e.v}@${e.at}`)});
+    const b=p.ballPos(t,new Vec()); if(pb){ const v=b.distanceTo(pb)/dt; if(v>(t<p.tContact+.05?48:58)) note('ballFast','ball',t,r2(v)); if(t>p.tRelease+.02 && t<(p.tReach??p.tContact)+0.02 && b.y<0) note('ballUnder','ball',t,r2(b.y),false);} pb=b.clone(); prev=now; } }
+  const list=Object.entries(ev).map(([k,e])=>`${k} n${e.n} from${e.first} worst ${e.v}@${e.at}`).filter(x=>!x.startsWith('footSlide')&&!x.startsWith('rootFast')); if(list.length||p===ab.last) out.push({id,pitch:n0,b:pa.batter,res:pa.result,code:p.pitchEv.code,tc:r2(p.tContact),end:r2(p.tEnd),ev:list,feet:p===ab.last?p.movers.filter(m=>m.run).map(m=>`${m.p.name} ${m.leg.from}>${m.leg.to} ${feet[m.p.name].map((x,k)=>k===m.leg.to%4||(k>m.leg.from&&k<m.leg.to)?k+'='+x[0]:'').filter(Boolean)}`):undefined}); }
   if(Date.now()-started>40000){ out.push('STOPPED at '+id); break; } await new Promise(r=>setTimeout(r)); }
  return out; }

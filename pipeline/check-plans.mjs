@@ -1,23 +1,23 @@
-// Run the play planner over every hit of the season and check it against the data.  node pipeline/check-plans.mjs <converted dir>
+// Run the play planner over every plate appearance the site can show and check it against the data.  node pipeline/check-plans.mjs <converted dir>
 import { readFileSync, readdirSync } from 'node:fs';
 const P = await import('../web/src/plan.ts'), D = await import('../web/src/diamond.ts'); const dir = process.argv[2];
 const bad = {}, n = {}; const fail = (k, s) => { (bad[k] ??= []).push(s); }; let maxV = 0, late = 0, total = 0, sumReach = 0;
 for (const f of readdirSync(dir)) {
   const g = JSON.parse(readFileSync(`${dir}/${f}`, 'utf8'));
   for (const p of g.pas) {
-    if (!(p.result in P.HITS)) continue; total++; const id = `${g.id}#${p.i}`; if (!P.isHit(p) || !P.lastPitch(p)) { fail('not playable', id); continue; }
+    const id = `${g.id}#${p.i}`; if (!(p.result in P.HITS) && !(p.result in P.QUIET)) continue; total++; if (!P.playable(p)) { fail('not playable', id); continue; }
     const legs = P.legsOf(p), runs = p.score1[p.half] - p.score0[p.half], home = legs.filter((l) => l.to === 4 && !l.out).length;
     if (home !== runs) fail('runs differ', id);
     const ends = legs.filter((l) => l.to < 4 && !l.out).map((l) => l.to).sort((a, b) => b - a), want = P.basesOf(p.bases1); if (ends.join() !== want.join()) fail('bases differ', `${id} ${ends}|${want}`);
     for (let i = 1; i < legs.length; i++) if (legs[i].to > legs[i - 1].to || (legs[i].to === legs[i - 1].to && legs[i].to < 4 && !legs[i].out && !legs[i - 1].out)) fail('runners cross', id);
     for (const l of legs) if (l.to < l.from) fail('runs backwards', id);
+    n[p.result] = (n[p.result] ?? 0) + 1; if (!P.isHit(p)) continue;
     const b = P.planBall(p), [, x, z] = D.SPOTS[b.fielder], d = Math.hypot(b.pick.x - x, b.pick.z - z), v = d / (b.reach - 0.75); if (!b.homer) maxV = Math.max(maxV, v); sumReach += b.reach;
     if (![b.hang, b.rest, b.reach, b.land.x, b.pick.z].every(Number.isFinite)) fail('not finite', id);
     if (!b.homer && Math.hypot(b.pick.x, b.pick.z) > P.wallAt(b.pick.x, b.pick.z)) fail('beyond wall', id);
     if (b.homer && Math.hypot(b.land.x, b.land.z) < P.wallAt(b.land.x, b.land.z)) fail('homer inside', id);
     if (!b.homer && d / Math.max(0.1, b.hang - 0.35) < 5.5 && !b.grounder && Math.hypot(b.land.x - x, b.land.z - z) / Math.max(0.1, b.hang - 0.35) < 5.5) late++;
-    n[p.result] = (n[p.result] ?? 0) + 1;
   }
 }
-console.log('hits', total, n, '| fastest fielder', maxV.toFixed(1), 'm/s | mean time to field', (sumReach / total).toFixed(1), 's | could look catchable', late);
+console.log('plate appearances', total, n, '| fastest fielder', maxV.toFixed(1), 'm/s | mean time to field', (sumReach / total).toFixed(1), 's | could look catchable', late);
 for (const [k, v] of Object.entries(bad)) console.log(k, v.length, v.slice(0, 5));

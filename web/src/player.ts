@@ -112,6 +112,10 @@ export class Player {
     if (w2 < 1) { const a = this.actions.get(clip)!; if (clip2 !== clip) set(clip, frame, 1 - w2); else a.weight = 1; }
     this.mixer.update(0);
   }
+  /** Fade the current pose toward another one. */
+  blendTo(clip: string, frame: number, w: number) {
+    const a = this.actions.get(clip)!; this.actions.forEach((x) => { x.weight *= 1 - w; }); a.time = THREE.MathUtils.clamp((frame - 1) / FPS, 0, a.getClip().duration - 1e-4); a.weight += w; this.mixer.update(0);
+  }
   loop(clip: string, t: number) { const n = this.frames(clip) - 1; return 1 + ((((t * FPS) % n) + n) % n); }
   frames(clip: string) { return Math.round(this.actions.get(clip)!.getClip().duration * FPS) + 1; }
   /** Keep hips over the root: running clips carry forward motion we drive ourselves. */

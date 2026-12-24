@@ -1,93 +1,32 @@
 import * as THREE from 'three';
-import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { BASES, MOUND_H, SPOTS } from './diamond.ts';
-import { moundHeight } from './field';
 import { pickDistinct } from './looks';
-import { covers, coverSpot, lastPitch, legsOf, planBall, walkOff, type BallPlan, type Ev, type Game, type Leg, type PA } from './plan.ts';
-import { Player, type Kit, type Team } from './player';
+import { covers, coverSpot, lastPitch, legsOf, planBall, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
+import type { Player } from './player';
 import { basePath, leadOff, Run } from './run.ts';
+import { BALL_R, Pitch, PITCH, ss, Stage, SWINGS, V, wrap, type Mark, type Squad, type Swing, type Teams, type View } from './stage';
 
-export const PITCH: Record<string, [string, string]> = {
-  FF: ['四縫線速球', '#ff4d4d'], SI: ['伸卡／二縫', '#ff9a3c'], FC: ['卡特球', '#c97b4a'], SL: ['滑球', '#ffd23c'], SW: ['橫掃球', '#e8c86a'],
-  CU: ['曲球', '#4cc3ff'], CH: ['變速球', '#4fd18b'], FO: ['指叉球', '#3fb5a3'], FS: ['快速指叉', '#3fb5a3'], KN: ['蝴蝶球', '#b48cff'], EP: ['小便球', '#b48cff'],
-};
-/** Extra acceleration (m/s2) from spin, for a right-hander: x toward first base is glove side. Gravity is added separately. */
-const BREAK: Record<string, [number, number]> = { FF: [-3, 6.2], SI: [-6.5, 3.4], FC: [1.5, 4.4], SL: [4, 0.8], SW: [8, 0.6], CU: [4, -5.5], CH: [-5.5, 2.4], FO: [-2.5, 0.8], FS: [-2.5, 1.2], KN: [0, 1], EP: [0, 0] };
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-export const ss = (a: number, b: number, x: number) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-/** Angle folded into -PI..PI. */
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const PLATE_Z = -0.432, RELEASE_F = 97;
-/** Swing clips: frame the barrel meets the ball, and frame the batter breaks into a run. */
-const SWINGS = { hit_single: [63, 90], hit_double: [83, 110], hit_hr: [85, 150] } as const;
-type Swing = keyof typeof SWINGS;
-const BALL_R = 0.0368;
-
-/** Keeps player models between plays: building one means drawing its shirt and cloning a skeleton. */
-export class Squad {
-  private pool = new Map<string, Player>(); private n = 0;
-  constructor(private gltf: GLTF, private group: THREE.Group, private hq: boolean) {}
-  get(team: Team, name: string, role: string, kit: Kit, num: string, mirror = false) {
-    const k = [team.jersey, name, role, kit, mirror].join('|'); let p = this.pool.get(k);
-    if (!p) { p = new Player(this.gltf, team, name, num, role, kit, this.hq, this.n++, mirror); this.pool.set(k, p); this.group.add(p.root); }
-    p.root.visible = true; p.tagged = true; p.unpin(); return p;
-  }
-  hideAll() { this.pool.forEach((p) => { p.root.visible = false; p.tag.visible = false; }); }
-}
-
-interface Mover { p: Player; leg: Leg; run: Run | null; from: THREE.Vector3 }
-export interface Shot { a: number; b: number; rate: number; replay: boolean }
-
-export class Play {
-  group = new THREE.Group(); players: Player[] = []; mates: { p: Player; run: Run }[] = [];
-  readonly tRelease = 0.5 + (RELEASE_F - 1) / 60; tContact = 0; tEnd = 0; tLand = 0; tReach = 0;
-  /** When each run crosses the plate, in order. */
-  scores: number[] = [];
-  readonly pitchEv: Ev; readonly ball: BallPlan; readonly walkoff: boolean;
-  contact = V();
-  /** Live action first, then the slow-motion second look. */
-  shots: Shot[] = [];
-  private pitcher: Player; private catcher: Player; private batter: Player; private ump: Player; private movers: Mover[] = []; private fielder: Player;
-  private ballMesh: THREE.Mesh; private p0 = V(); private p1 = V(); private accel = V(); private v0 = V(); private hitV = V();
+/** The ball is put in play: contact, the fielder, the runners, and a walk-off party if it comes to that. */
+export class Play extends Stage {
+  mates: { p: Player; run: Run }[] = []; tLand = 0; tReach = 0;
+  readonly ball: BallPlan; readonly pitch: Pitch; contact = V();
+  private fielder: Player; private hitV = V();
   private swing: Swing; private lean = 0; private dip = 0; private tSwing = 0; private tCut = 0; private home0 = V(); private cutFrame = 0;
   private chaseA = V(); private chaseDir = V(); private chaseV = 0; private chaseStart = 0; private pickAnim = true;
-  private cover: { p: Player; run: Run; base: number }[] = []; private catchRun: Run | null = null; private umpRun: Run | null = null; private now = 0;
-  private pitchTrail: THREE.Mesh; private hitTrail: THREE.Mesh; private zone = new THREE.Group(); private landing: THREE.Mesh; private loose: THREE.Mesh; private looseFrom = V(); private mitt = V(); private mittAt = V();
+  private cover: { p: Player; run: Run; base: number }[] = []; private catchRun: Run | null = null; private umpRun: Run | null = null;
+  private hitTrail: THREE.Mesh; private landing: THREE.Mesh; private loose: THREE.Mesh; private looseFrom = V();
 
-  constructor(private squad: Squad, game: Game, public pa: PA, teams: { bat: Team; field: Team; crew: Team }, hq: boolean) {
-    squad.hideAll();
-    this.pitchEv = lastPitch(pa)!; this.ball = planBall(pa); this.walkoff = walkOff(pa);
-    const bn = pa.half ? game.numbers.home : game.numbers.away, fn = pa.half ? game.numbers.away : game.numbers.home, names = this.pitchEv.field ?? pa.field ?? [];
-    const add = (p: Player) => { this.players.push(p); return p; };
-    SPOTS.forEach(([role, x, z], i) => {
-      const n = (i === 0 ? pa.pitcher : names[i]) ?? '', p = add(squad.get(teams.field, n, role, i === 0 ? 'pitch' : i === 1 ? 'catch' : 'field', fn[n] ?? '', i === 0 && pa.ph === 'L'));
-      p.root.position.set(x, i ? 0 : MOUND_H, z); p.root.rotation.y = i === 1 ? Math.PI : i === 0 ? 0 : Math.atan2(-x, -z);
-    });
-    [this.pitcher, this.catcher] = this.players; this.fielder = this.players[this.ball.fielder];
-    const lefty = pa.bh === 'L', b = (this.batter = add(squad.get(teams.bat, pa.batter, '打者', 'bat', bn[pa.batter] ?? '', lefty)));
-    this.ump = add(squad.get(teams.crew, '', '', 'ump', '')); this.ump.tagged = false;
-
-    this.ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 20, 14), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55, emissive: '#ffffff', emissiveIntensity: 0.25 })); this.ballMesh.castShadow = true; this.group.add(this.ballMesh);
-
-    // --- pitch: hand position at release -> recorded plate location. Pitcher's right is -X.
-    this.pitcher.pose('pitch_b', RELEASE_F); this.pitcher.bonePos('RightHandMiddle3', this.p0);
-    this.p1.set(-(this.pitchEv.x ?? 0) * 0.005, Math.max(0.12, 0.762 + (this.pitchEv.y ?? 0) * 0.005), PLATE_Z);
-    const kph = this.pitchEv.kph ?? 136, flight = (this.p1.z - this.p0.z) / ((kph / 3.6) * 0.95), [bx, by] = BREAK[this.pitchEv.type ?? ''] ?? BREAK.FF;
-    this.accel.set(pa.ph === 'L' ? -bx : bx, -9.81 + by, 0);
-    this.v0.copy(this.p1).sub(this.p0).addScaledVector(this.accel, -0.5 * flight ** 2).divideScalar(flight);
-    this.tContact = this.tRelease + flight; this.pitchPos(this.tContact, this.contact);
-    this.pitchPos(this.tContact + 1.25 / this.v0.z, this.mittAt); this.mittAt.y -= 0.13; // wrist sits below the pocket
+  constructor(squad: Squad, game: Game, pa: PA, teams: Teams, marks: Mark[], hq: boolean) {
+    super(squad, game, pa, teams, lastPitch(pa)!, marks, hq);
+    this.ball = planBall(pa); this.walkoff = walkOff(pa); this.fielder = this.players[this.ball.fielder]; this.active = [this.fielder];
+    const lefty = pa.bh === 'L', b = this.batter, bn = this.bn, add = this.add;
+    const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, pa.ph === 'L')); this.tContact = pitch.arrive; this.grab = this.tContact + 0.15; this.contact.copy(pitch.end);
+    pitch.pos(this.tContact + pitch.beyond(1.25), this.mittAt); this.mittAt.y -= 0.13; // wrist sits below the pocket
 
     // --- batter: choose the swing that needs the least adjusting, then stand him so the barrel meets the ball
-    b.root.rotation.y = Math.PI; b.root.position.set(lefty ? 1 : -1, 0, 0);
-    const sweet = () => { const o = b.bone('Bat'), at = o.getWorldPosition(V()), up = V().setFromMatrixColumn(o.matrixWorld, 1).normalize(); return at.addScaledVector(up, 0.7); };
-    const fit = (clip: Swing) => { let lo = -0.42, hi = 0.42; for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; b.pose(clip, SWINGS[clip][0]); b.lean(m); if (sweet().y < this.contact.y === this.rises) lo = m; else hi = m; } return (lo + hi) / 2; };
-    b.pose('hit_single', 63); b.lean(0.1); const y1 = sweet().y; b.pose('hit_single', 63); b.lean(-0.1); this.rises = y1 > sweet().y;
     const options: Swing[] = pa.result === 'HR' ? ['hit_hr', 'hit_double'] : pa.result === '1B' ? ['hit_single'] : ['hit_double'];
-    this.swing = options.map((c) => [Math.abs(fit(c)), c] as const).sort((x, y) => x[0] - y[0])[0][1]; this.lean = fit(this.swing);
-    b.pose(this.swing, SWINGS[this.swing][0]); b.lean(this.lean); this.dip = THREE.MathUtils.clamp(this.contact.y - sweet().y, -0.2, 0.16);
-    b.pose(this.swing, SWINGS[this.swing][0]); b.lean(this.lean, this.dip); const s = sweet(); b.root.position.x += this.contact.x - s.x; b.root.position.z += this.contact.z - s.z; this.home0.copy(b.root.position);
-    this.tSwing = this.tContact - (SWINGS[this.swing][0] - 1) / 60;
+    const best = options.map((c) => this.fit(c, this.contact)).sort((x, y) => Math.abs(x.lean) - Math.abs(y.lean))[0], { home } = this.fit(best.clip, this.contact);
+    this.swing = best.clip; this.lean = best.lean; this.dip = best.dip; this.home0.copy(home); this.tSwing = this.tContact - (SWINGS[this.swing][0] - 1) / 60;
 
     // --- batted ball
     const B = this.ball; this.tLand = this.tContact + B.hang; this.tReach = this.tContact + B.reach;
@@ -141,22 +80,15 @@ export class Play {
 
     // --- overlays
     const color = PITCH[this.pitchEv.type ?? '']?.[1] ?? '#ffffff';
-    const tube = (n: number, r: number, f: (u: number) => THREE.Vector3, col: string, op: number) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: n }, (_, i) => f(i / (n - 1)))), n * 2, r, 8), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false })); this.group.add(m); return m; };
-    this.pitchTrail = tube(24, 0.017, (u) => this.pitchPos(this.tRelease + u * flight, V()), color, 0.75);
-    this.hitTrail = tube(40, 0.034, (u) => this.hitPos(this.tContact + u * B.hang, V()), '#ffe9a8', 0.5);
-    const line = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }), thin = line.clone(); thin.opacity = 0.3;
-    const bar = (w: number, h: number, x: number, y: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(x, y, 0); this.zone.add(o); };
-    for (const k of [-1, 1]) { bar(0.508, 0.01, 0, k * 0.305, line); bar(0.01, 0.61, k * 0.254, 0, line); bar(0.508, 0.005, 0, k * 0.1017, thin); bar(0.005, 0.61, k * 0.0847, 0, thin); }
-    const dot = new THREE.Mesh(new THREE.RingGeometry(0.03, 0.043, 32), new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, depthWrite: false })); dot.name = 'dot'; dot.position.set(this.p1.x, this.p1.y - 0.762, 0.002);
-    this.zone.add(dot); this.zone.position.set(0, 0.762, PLATE_Z); this.group.add(this.zone);
+    this.pitchTrail = this.tube(24, 0.017, (u) => pitch.pos(this.tRelease + u * pitch.time, V()), color, 0.75);
+    this.hitTrail = this.tube(40, 0.034, (u) => this.hitPos(this.tContact + u * B.hang, V()), '#ffe9a8', 0.5);
+    this.dot = this.mark({ n: marks.length + 1, at: pitch.end, color }, 1);
     const glow = document.createElement('canvas'); glow.width = glow.height = 256; { const g = glow.getContext('2d')!, k = g.createRadialGradient(128, 128, 10, 128, 128, 126); k.addColorStop(0, 'rgba(255,220,110,.5)'); k.addColorStop(0.75, 'rgba(255,215,90,.22)'); k.addColorStop(0.93, 'rgba(255,215,90,.75)'); k.addColorStop(1, 'rgba(255,215,90,0)'); g.fillStyle = k; g.fillRect(0, 0, 256, 256); }
     const spot = B.grounder ? B.pick : B.land, size = spot.length() > 45 ? 13 : 6; this.landing = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(glow), transparent: true, opacity: 0, depthWrite: false })); this.landing.position.copy(spot).setY(0.03); this.landing.visible = !B.homer; this.group.add(this.landing);
     const prof = [[0, 0], [0.025, 0.004], [0.014, 0.026], [0.013, 0.26], [0.025, 0.55], [0.033, 0.78], [0.024, 0.853], [0, 0.856]].map(([x, y]) => new THREE.Vector2(x, y));
     this.loose = new THREE.Mesh(new THREE.LatheGeometry(prof, 18).translate(0, -0.45, 0), new THREE.MeshStandardMaterial({ color: '#c79a62', roughness: 0.4 })); this.loose.castShadow = true; this.group.add(this.loose);
   }
-  private rises = true;
 
-  private pitchPos(t: number, o: THREE.Vector3) { const u = t - this.tRelease; return o.copy(this.p0).addScaledVector(this.v0, u).addScaledVector(this.accel, 0.5 * u * u); }
   private hitPos(t: number, o: THREE.Vector3) {
     const B = this.ball, u = t - this.tContact;
     if (u <= B.hang) { o.copy(this.contact).addScaledVector(this.hitV, u); o.y -= 4.905 * u * u; return o; }
@@ -167,34 +99,15 @@ export class Play {
   }
   ballPos(t: number, o = V()) {
     if (t < this.tRelease) return this.pitcher.bonePos('RightHandMiddle3', o);
-    if (t < this.tContact) return this.pitchPos(t, o);
+    if (t < this.tContact) return this.pitch.pos(t, o);
     if (t < this.tReach || this.ball.homer) return this.hitPos(t, o);
     return this.fielder.bonePos('LeftHand', o);
   }
 
-  /** `yaw0` is the way he faced before setting off; the turn is spread over the fade. */
-  private runPose(p: Player, run: Run, t: number, from?: [string, number], fade = 0.18, yaw0?: number) {
-    const k = from ? ss(run.start, run.start + fade, t) : 1, h = run.heading(t); p.root.position.copy(run.at(t)); p.root.rotation.y = yaw0 === undefined ? h : yaw0 + wrap(h - yaw0) * k;
-    p.pose('sprint', run.frame(t), from?.[0], from?.[1], 1 - k); p.pinHips();
-  }
-  /** Come to rest from a run. The sprint clip travels, so the hips stay pinned until it has faded out. */
-  private stopPose(p: Player, run: Run, t: number, stand: string, frame: number) {
-    p.root.position.copy(run.at(t)); p.pose(stand, frame, 'sprint', run.frame(t), 1 - ss(run.end, run.end + 0.35, t)); p.pinHips(1 - ss(run.end + 0.35, run.end + 1, t));
-  }
-  /** Stand ready, easing the hips over the feet just before a run so it starts without a hitch. */
-  private readyPose(p: Player, at: THREE.Vector3, yaw: number, frame: number, start = 1e9) {
-    p.unpin(); p.root.position.copy(at); p.root.rotation.y = yaw; p.pose('field_idle', frame); const k = ss(start - 0.5, start, this.now); if (k > 0) p.pinHips(k);
-  }
-  /** Run, then settle into a standing pose. */
-  private runAndStand(p: Player, run: Run, t: number, from: [string, number], stand: string, frame: number, yaw0: number) {
-    if (t < run.end) return this.runPose(p, run, t, from, 0.35, yaw0);
-    this.stopPose(p, run, t, stand, frame);
-  }
-
   update(t: number, camera: THREE.Camera) {
-    this.now = t;
-    const { batter: b, pitcher: P, catcher: C, fielder: F, ball: B, tContact: tc, tReach: tr } = this, idle = (p: Player, k = 0) => p.loop('field_idle', t + k);
-    P.pose('pitch_b', Math.min(237, 1 + Math.max(0, t - 0.5) * 60), 'field_idle', idle(P), ss(3.6, 4.3, t));
+    this.now = t; this.enter();
+    const { batter: b, catcher: C, fielder: F, ball: B, tContact: tc, tReach: tr } = this, idle = (p: Player, k = 0) => p.loop('field_idle', t + k);
+    this.pitching(t);
     // fielders who are not involved turn with the ball
     const covering = new Map(this.cover.map((c) => [c.p, c]));
     this.players.slice(2, 9).forEach((p, i) => {
@@ -205,12 +118,8 @@ export class Play {
       p.root.rotation.y = c ? base : base + last * ss(tc + 0.25 + i * 0.05, tc + 1.3 + i * 0.06, t);
     });
     // catcher: hold the crouch, present the mitt, then stand (and clear the baseline when a run is coming)
-    const up = this.catchRun?.start ?? tc + 1;
-    if (t < up || !this.catchRun) {
-      C.unpin(); C.root.position.set(0, 0, 1.55); C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', this.catchRun ? 1 : idle(C), ss(tc + 0.3, up, t));
-      const track = ss(this.tRelease + 0.1, tc - 0.03, t), hold = ss(0.7, 1.3, t) * (1 - ss(tc + 0.15, tc + 0.5, t));
-      C.reach('Left', this.mitt.set(-0.08, 0.62, 0.92).lerp(this.mittAt, track), hold); C.palm('Left', V(0, 0.05, -1), V(-0.25, 1, 0), hold);
-    } else if (t < this.catchRun.end) this.runPose(C, this.catchRun, t, ['field_idle', 1], 0.35, Math.PI);
+    if (!this.catchRun || t < this.catchRun.start) this.crouch(t, this.catchRun?.start ?? tc + 1, !!this.catchRun);
+    else if (t < this.catchRun.end) this.runPose(C, this.catchRun, t, ['field_idle', 1], 0.35, Math.PI);
     else { const r = this.catchRun, h = r.heading(r.end); this.stopPose(C, r, t, 'victory', 1); C.root.rotation.y = h + wrap(Math.atan2(-1, 0.05) - h) * ss(r.end, r.end + 0.6, t); }
     const U = this.ump, ur = this.umpRun;
     if (ur && t >= ur.start) { if (t < ur.end) this.runPose(U, ur, t, ['victory', 1], 0.35, Math.PI); else { const h = ur.heading(ur.end); this.stopPose(U, ur, t, 'victory', 1); U.root.rotation.y = h + wrap(Math.PI / 2 - h) * ss(ur.end, ur.end + 0.6, t); } }
@@ -229,20 +138,15 @@ export class Play {
     b.show('BatMesh', t < this.tCut);
     // other runners
     for (const m of this.movers) {
-      if (m.p === b) continue; const { p, run, leg } = m, to = BASES[(leg.from + 1) % 4], face = Math.atan2(to.x - m.from.x, to.z - m.from.z) - Math.PI / 2; // side-on, watching the pitcher
-      if (!run || t < run.start) { this.readyPose(p, m.from, face, idle(p, leg.from), run?.start); if (!run && t > tc + 0.8) p.root.position.lerp(BASES[leg.from], ss(tc + 0.8, tc + 2.2, t) * 0.85); }
-      else if (t < run.end) this.runPose(p, run, t, ['field_idle', idle(p, leg.from)], 0.35, face); else this.settle(m, t);
+      if (m.p === b) continue; const { p, run, leg } = m;
+      if (!run || t < run.start) this.waiting(m, t, tc + 0.8);
+      else if (t < run.end) { const to = BASES[(leg.from + 1) % 4]; this.runPose(p, run, t, ['field_idle', idle(p, leg.from)], 0.35, Math.atan2(to.x - m.from.x, to.z - m.from.z) - Math.PI / 2); } else this.settle(m, t);
     }
     for (const { p, run } of this.mates) {
       p.root.visible = t > run.start; if (!p.root.visible) continue;
       if (t < run.end) this.runPose(p, run, t); else { const c = this.movers.find((m) => m.leg.to === 4)!.p.root.position; p.root.rotation.y = Math.atan2(c.x - p.root.position.x, c.z - p.root.position.z); this.stopPose(p, run, t, 'victory', 1 + ((t - run.end) * 66) % 220); const y = Math.atan2(c.x - p.root.position.x, c.z - p.root.position.z), h = run.heading(run.end); p.root.rotation.y = h + wrap(y - h) * ss(run.end, run.end + 0.75, t); }
     }
     this.props(t, camera as THREE.PerspectiveCamera); this.heads(t); this.tags(camera as THREE.PerspectiveCamera);
-  }
-
-  /** The end of a run: celebrate a walk-off, otherwise stand on the bag. */
-  private settle(m: Mover, t: number) {
-    const run = m.run!, party = this.walkoff && !m.leg.out; this.stopPose(m.p, run, t, 'victory', party ? Math.min(225, 1 + (t - run.end) * 60) : 1);
   }
 
   private chase(t: number) {
@@ -268,11 +172,10 @@ export class Play {
     const tc = this.tContact, B = this.ball, m = this.ballMesh; this.loose.visible = t >= this.tCut;
     if (this.loose.visible) { const s = this.batter.mirror ? -1 : 1, k = Math.min(0.5, t - this.tCut) / 0.5; this.loose.position.set(this.looseFrom.x + 0.9 * k * (s > 0 ? 1 : 0.6), Math.max(0.035, this.looseFrom.y * (1 - k * k)), this.looseFrom.z + 0.5 * k); this.loose.rotation.set(0.3 + k * 1.27, k * 1.6 * s, 0.4 * (1 - k)); }
     this.ballPos(t, m.position); m.visible = t > 0.4 && t < (B.homer ? this.tLand + 0.4 : this.tReach);
-    m.scale.setScalar(Math.max(1, (m.position.distanceTo(pc.position) * Math.tan((pc.fov * Math.PI) / 360) * 0.0052) / BALL_R)); // never smaller than ~3 px
-    const reveal = (o: THREE.Mesh, k: number, tail = 9) => { const n = o.geometry.index!.count / 48, a = Math.floor(n * THREE.MathUtils.clamp(k - tail, 0, 1)), e = Math.floor(n * THREE.MathUtils.clamp(k, 0, 1)); o.visible = e > a; o.geometry.setDrawRange(a * 48, (e - a) * 48); };
-    reveal(this.pitchTrail, (t - this.tRelease) / (tc - this.tRelease)); if (t > tc + 2) this.pitchTrail.visible = false;
-    reveal(this.hitTrail, (t - tc) / B.hang, 0.4); (this.hitTrail.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - ss(this.tLand + 0.6, this.tLand + 1.8, t));
-    this.zone.visible = t > 0.9 && t < tc + 1.2; this.zone.getObjectByName('dot')!.visible = t > tc - 0.03;
+    this.sizeBall(pc);
+    this.reveal(this.pitchTrail!, (t - this.tRelease) / (tc - this.tRelease)); if (t > tc + 2) this.pitchTrail!.visible = false;
+    this.reveal(this.hitTrail, (t - tc) / B.hang, 0.4); (this.hitTrail.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - ss(this.tLand + 0.6, this.tLand + 1.8, t));
+    this.zone.visible = t > 0.9 && t < tc + 1.2; this.dot!.visible = t > tc - 0.03;
     const at = tc + (B.grounder ? B.rest : B.hang); (this.landing.material as THREE.MeshBasicMaterial).opacity = 0.5 * ss(tc + Math.min(0.4, B.hang * 0.5), tc + Math.min(1, B.hang), t) * (1 - ss(at + 1.2, at + 2.6, t));
   }
 
@@ -288,26 +191,10 @@ export class Play {
     if (this.catchRun && t > this.catchRun.start && t < this.catchRun.end) ahead(this.catcher, this.catchRun);
   }
 
-  private tags(pc: THREE.PerspectiveCamera) {
-    const run = new Set(this.movers.map((m) => m.p));
-    for (const p of this.players) {
-      p.root.position.y = run.has(p) || p === this.pitcher ? moundHeight(p.root.position.x, p.root.position.z) : 0;
-      const head = p.bonePos('HeadTop_End'), d = head.distanceTo(pc.position), k = pc.fov / 30; p.tag.visible = p.tagged && !!p.name && d > 7 && (!this.only || this.only.has(p));
-      p.root.worldToLocal(head); p.tag.position.set(head.x, head.y + 0.1 + d * k * 0.0085, head.z); p.tag.scale.set(0.12 * k, 0.03 * k, 1).multiplyScalar(0.62);
-    }
-  }
-  private only: Set<Player> | null = null;
-  /** Which names matter for the current shot. */
-  setTags(shot: string) { const r = this.movers.map((m) => m.p); this.only = shot === 'tv' ? new Set([this.pitcher, this.batter, this.catcher]) : shot === 'fly' ? new Set([this.fielder, ...r]) : shot === 'run' ? new Set(r) : null; }
-  hideTags() { for (const p of this.players) p.tag.visible = false; }
-
-  /** Runner worth watching at time t: the next one to score, else whoever is still going furthest. */
-  star(t: number): { p: Player; to: number } {
-    const live = this.movers.filter((m) => m.run && !(m.leg.to === 4 && t > m.run.when(BASES[0]) + (this.walkoff ? 99 : 0.9)));
-    const scoring = live.filter((m) => m.leg.to === 4).sort((x, y) => x.run!.when(BASES[0]) - y.run!.when(BASES[0]))[0], m = scoring ?? live.sort((x, y) => y.leg.to - x.leg.to || y.leg.from - x.leg.from).find((q) => t < q.run!.end + 0.6) ?? this.movers.find((q) => q.p === this.batter)!;
-    return { p: m.p, to: m.leg.to };
-  }
-  dispose() { this.squad.hideAll(); this.group.removeFromParent(); this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const q = m.material as THREE.MeshBasicMaterial; q.map?.dispose(); q.dispose(); } }); }
-  /** Names of everyone who scores, in order. */
-  get scorers() { return this.movers.filter((m) => m.leg.to === 4 && !m.leg.out).map((m) => m.p.name); }
+  private get seen() { return this.ball.homer ? this.tLand + 0.9 : Math.max(this.tContact + 1.6, this.tReach - 0.15); }
+  /** How far the camera has got through following the ball, 0-1. */
+  follow(t: number) { return ss(this.tContact, this.seen, t); }
+  view(t: number, replay: boolean): View { return replay ? 'side' : t < this.tContact + 0.28 ? 'tv' : t < this.seen ? 'fly' : this.star(t).to === 4 ? 'home' : 'base'; }
+  get told() { const n = this.scores.length; return n ? this.scores[n - 1] - 0.2 : Math.max(this.tReach, this.tContact + 2); }
+  noise(t: number) { const last = this.scores[this.scores.length - 1]; return (0.6 * ss(this.tContact, this.tContact + 0.7, t) + (last ? 0.4 * ss(last - 0.6, last + 0.2, t) : 0)) * (last ? 1 : 1 - ss(this.tReach + 1, this.tReach + 3, t)); }
 }
