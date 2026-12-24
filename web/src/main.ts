@@ -143,16 +143,17 @@ async function main() {
   };
   const step = (dir: 1 | -1) => { if (dir < 0 && !card && T > 3) { T = 0; setPlaying(true); return; } const p = beside(dir, here().i); if (p) go(p); else if (dir < 0) { T = 0; setPlaying(true); } };
   for (const [id, dir] of [['prev', -1], ['next', 1]] as const) $(id).onclick = (e) => { step(dir); if (e.detail) (e.currentTarget as HTMLElement).blur(); }; // after a click, Space should pause, not skip again
-  const curve = new Timeline($('curve'), { game, keys: reel, home: LINES[game.home] ?? team(game.home).jersey, away: LINES[game.away] ?? team(game.away).jersey, label: labelOf, pick: (p) => { if (playable(p)) go(p); } });
-  for (const [id, n] of [['weHome', game.home], ['weAway', game.away]]) { $(id).textContent = n; $(id).style.setProperty('--t', LINES[n] ?? team(n).jersey); }
+  const alike = team(game.home).jersey === team(game.away).jersey, line = (n: string) => LINES[n] ?? (alike && n === game.away ? '#d9774a' : team(n).jersey);
+  const curve = new Timeline($('curve'), { game, keys: reel, home: line(game.home), away: line(game.away), label: labelOf, pick: (p) => { if (playable(p)) go(p); } });
+  for (const [id, n] of [['weHome', game.home], ['weAway', game.away]]) { $(id).textContent = n; $(id).style.setProperty('--t', line(n)); }
   const setMode = (m: typeof mode) => { mode = m; for (const b of $('mode').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.m === m)); };
   setMode(mode);
   for (const b of $('mode').querySelectorAll('button')) b.onclick = () => { // the full game starts from the top; the reel picks up at the next key moment
-    if (b.dataset.m === mode) return; setMode(b.dataset.m as typeof mode); if (mode === 'full') go(shown[0]); else if (reel.includes(here())) { cue(); address(); } else go(beside(1, here().i) ?? reel[0]);
+    if (b.dataset.m === mode) return; setMode(b.dataset.m as typeof mode); T = Math.min(T, until()); if (mode === 'full') go(shown[0]); else if (reel.includes(here())) { cue(); address(); } else go(beside(1, here().i) ?? reel[0]);
   };
   $('share').onclick = async () => { const u = new URL(location.href); u.searchParams.delete('t'); let ok = true; try { await navigator.clipboard.writeText(u.href); } catch { ok = false; } $('share').textContent = ok ? '已複製' : '請複製網址列'; setTimeout(() => ($('share').textContent = '複製連結'), 1800); };
   const toggle = () => { if (!card && T >= until()) { const l = list(); if (pa === l[l.length - 1]) return go(l[0]); T = 0; } setPlaying(!playing); };
-  playBtn.onclick = toggle; seek.oninput = () => { if (card) return; T = Number(seek.value) * TOTAL; setPlaying(false); cue(); };
+  playBtn.onclick = toggle; seek.oninput = () => { if (card) return; T = Number(seek.value) * until(); setPlaying(false); cue(); };
   addEventListener('keydown', (e) => {
     const on = e.target as HTMLElement; if (e.code === 'Space' && on.tagName !== 'BUTTON') { e.preventDefault(); toggle(); }
     if (on.id === 'curve') return;
@@ -166,7 +167,7 @@ async function main() {
   const spill = (told: boolean) => { for (const p of new Set([pa, here()])) { const o = pick.querySelector(`option[value="${p.i}"]`), s = entry(p, told && p === pa && !card); if (o && o.textContent !== s) o.textContent = s; } for (const o of pick.querySelectorAll('option')) { const i = Number(o.value); if (i !== pa.i && i !== here().i && hushed.delete(i)) o.textContent = entry(game.pas[i], true); } hushed.add(pa.i); hushed.add(here().i); };
   const hushed = new Set<number>();
   pick.onchange = () => { go(shown.find((p) => p.i === Number(pick.value))!); pick.blur(); };
-  load(shown.find((p) => p.i === Number(q.get('pa') ?? -1)) ?? reel[0] ?? shown[0]); cue();
+  load(shown.find((p) => String(p.i) === q.get('pa')) ?? list()[0] ?? shown[0]); cue();
   const portrait = () => Math.max(1, 1.25 / camera.aspect);
   function direct(play: Stage, t: number, replay: boolean, dt: number) {
     play.ballPos(t, bp); let fov = 30, name = '', follow = 0;
@@ -198,7 +199,7 @@ async function main() {
 
   function frame(dt: number, hidden = false) {
     if (!hidden && card) { if (carding(playing ? dt : 0)) dt = 0; }
-    if (playing && !card && !hidden) { const was = T; T += dt; if (T >= until() && (T < until() + 0.2 || T >= TOTAL)) { T = Math.min(T, TOTAL); const p = list().includes(pa) ? beside(1, pa.i) : undefined; if (p) go(p); else setPlaying(false); } if (was < 1.5 !== T < 1.5) cue(); }
+    if (playing && !card && !hidden) { const was = T; T += dt; if (T >= until()) { T = until(); const p = list().includes(pa) ? beside(1, pa.i) : undefined; if (p) go(p); else setPlaying(false); } if (was < 1.5 !== T < 1.5) cue(); }
     const { scene: play, t, replay } = ab.at(T); if (play !== scene_) { ab.scenes.forEach((x) => { x.group.visible = x === play; }); scene_ = play; if (shot !== 'tv') shot = ''; } play.group.visible = true;
     play.update(t, camera); direct(play, t, replay, playing ? dt : 0); play.update(t, camera);
     play.setTags(shot.startsWith('base') || shot === 'home' ? 'run' : shot); if (replay || shot === 'side' || shot === 'plate') play.hideTags();
@@ -207,7 +208,7 @@ async function main() {
     const f = orbit.target; const near = shot === 'side'; const s = near ? 4.5 : shot === 'tv' ? 13 : 26;
     const c = key.shadow.camera; if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 160; c.updateProjectionMatrix(); }
     const fx = shot === 'tv' ? 0 : f.x, fz = shot === 'tv' ? -9 : f.z; key.target.position.set(fx, 0, fz); key.position.set(fx + 22, 62, fz + 26);
-    seek.value = String(T / TOTAL); if (!hidden) curve.move(card ? (card.loaded || card.to.i === pa.i ? card.to.i : pa.i + 0.999) : pa.i + Math.min(1, T / Math.max(LIVE, 0.1)) * 0.999);
+    seek.value = String(Math.min(1, T / until())); if (!hidden) curve.move(card ? (card.loaded || card.to.i === pa.i ? card.to.i : pa.i + 0.999) : pa.i + Math.min(1, T / Math.max(LIVE, 0.1)) * 0.999);
     const landed = t > play.tContact - 0.03, told = play.told, i = ab.scenes.indexOf(play), before = ab.scenes.slice(0, Math.max(0, i)).reverse().find((x) => x.pitchEv.t === 'PITCH')?.pitchEv, ev = play.pitchEv, quiet = play instanceof Quiet, thrown = !quiet || !!play.pitch;
     $('pitch').classList.toggle('on', thrown && t > play.tRelease + 0.1 && (replay || !last || t < told + (quiet ? 0.2 : -0.6))); if (i !== callKey) { callKey = i; if (calls[i]) $('call').innerHTML = calls[i]; } $('call').classList.toggle('on', !replay && t > told); $('replayTag').classList.toggle('on', replay); spill(last && (replay || t > told));
     const pk = `${i}|${landed}`; if (thrown && pk !== pitchKey) { pitchKey = pk; drawPitch(play, landed); }

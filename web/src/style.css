@@ -21,7 +21,7 @@ section { position:fixed; pointer-events:none; }
 #pick { position:fixed; left:20px; top:122px; z-index:2; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--dim); background:var(--panel); border-radius:6px; padding:6px 10px; }
 #pick select { font:inherit; font-size:14px; color:var(--ink); background:#151c29; border:1px solid rgba(255,255,255,.18); border-radius:4px; padding:5px 8px; max-width:230px; } #share { font-size:13px; color:var(--dim); min-height:30px; padding:0 8px; }
 #replayTag { position:fixed; top:22px; left:50%; transform:translateX(-50%); font-size:14px; font-weight:700; padding:6px 14px; border-radius:4px; background:var(--gold); color:#16130a; opacity:0; transition:.2s; } #replayTag.on { opacity:1; }
-footer { position:fixed; left:20px; right:20px; bottom:max(44px,calc(env(safe-area-inset-bottom) + 34px)); display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; background:var(--panel); border-radius:6px; padding:8px 12px 6px; }
+footer { position:fixed; left:20px; right:20px; bottom:max(44px,calc(env(safe-area-inset-bottom) + 34px)); display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; background:rgba(10,14,22,.92); border-radius:6px; padding:8px 12px 6px; }
 #we { flex:1 0 100%; display:flex; gap:10px; } #we .sides { display:flex; flex-direction:column; justify-content:space-between; padding:0 0 14px; font-size:12px; line-height:1.3; white-space:nowrap; } #we .sides i { font-style:normal; color:var(--dim); font-size:11px; } #we .sides span { border-left:3px solid var(--t); padding-left:6px; }
 #curve { position:relative; flex:1; min-width:0; height:64px; cursor:pointer; touch-action:pan-y; border-radius:4px; } #curve:focus-visible { outline:2px solid var(--gold); outline-offset:2px; } #curve svg { display:block; width:100%; height:64px; overflow:visible; }
 #curve text { font-size:11px; fill:var(--dim); font-variant-numeric:tabular-nums; } #curve .inning { stroke:rgba(255,255,255,.07); } #curve .even { stroke:rgba(255,255,255,.22); } #curve .ahead { fill:none; stroke:#6d7685; stroke-width:1.5; }
@@ -52,5 +52,15 @@ footer,#note,#call,#pitch { z-index:2; }
   #card .when { font-size:32px; } #card .score { font-size:16px; gap:12px; } #card .score b { font-size:36px; } #nth { min-width:36px; }
   #pick { left:12px; top:100px; padding:4px 8px; }
   #note { left:12px; right:12px; font-size:10.5px; bottom:10px; } #replayTag { top:150px; }
+}
+@media (max-height:480px) and (min-width:560px) { /* a phone on its side */
+  #bug { top:10px; left:12px; } #bug .team { font-size:13px; padding:3px 9px; } #bug .team b { font-size:16px; } #bug .teams { min-width:112px; } #bug .state { padding:2px 10px; }
+  #pick { top:74px; left:12px; padding:3px 8px; } #pick select { max-width:170px; padding:3px 6px; }
+  #pitch { top:10px; right:12px; min-width:0; padding:7px 11px; } #pitch .kph { font-size:20px; } #pitch .t,#pitch .r { font-size:12px; } #pitch .z { width:92px; height:92px; margin-top:3px; } #pitch .m { display:none; }
+  #call { left:calc(50% + 48px); bottom:auto; top:10px; translate:-50% 0; padding:7px 13px; max-width:330px; } #call h1 { font-size:18px; } #call p { font-size:12px; margin-top:1px; line-height:1.45; }
+  footer { left:12px; right:12px; bottom:28px; padding:5px 10px 3px; gap:0 10px; } #curve,#curve svg { height:52px; } #we .sides { padding-bottom:11px; font-size:11px; } #we .sides i { display:none; } button { min-height:32px; }
+  #note { left:12px; right:12px; bottom:7px; font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } #replayTag { top:10px; }
+  #card .in { gap:8px; padding-bottom:110px; } #card .when { font-size:26px; } #card .score { font-size:16px; } #card .score b { font-size:28px; } #card .sit,#card .vs { font-size:14px; } #card .sit svg { width:44px; height:32px; }
+  body::after { height:170px; }
 }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }

@@ -8,28 +8,28 @@ export interface TimelineOptions {
   label: (p: PA) => string;
   pick: (p: PA) => void;
 }
-const NS = 'http://www.w3.org/2000/svg', H = 64, TOP = 5, BOTTOM = 16;
+const NS = 'http://www.w3.org/2000/svg', TOP = 5, BOTTOM = 16;
 
 /** The home side's win probability through the game. It is the way round the game too: any point leads to its plate appearance. */
 export class Timeline {
-  private svg = document.createElementNS(NS, 'svg'); private tip = document.createElement('div'); private w = 0; private at = 0; private probe = -1; private commit = 0; private readonly end: number;
+  private svg = document.createElementNS(NS, 'svg'); private tip = document.createElement('div'); private w = 0; private h = 64; private at = 0; private probe = -1; private aim = -1; private commit = 0; private readonly end: number;
   constructor(private root: HTMLElement, private o: TimelineOptions) {
     const { game } = o, z = game.pas[game.pas.length - 1]; this.end = z.homeWE + (z.half ? z.wpa : -z.wpa);
     this.svg.setAttribute('aria-hidden', 'true'); this.tip.className = 'tip'; root.append(this.svg, this.tip);
     root.tabIndex = 0; root.setAttribute('role', 'slider'); root.setAttribute('aria-label', '勝率曲線，選擇打席'); root.setAttribute('aria-valuemin', '1'); root.setAttribute('aria-valuemax', String(game.pas.length));
     new ResizeObserver(() => this.draw()).observe(root);
     root.addEventListener('pointermove', (e) => this.show(this.near(e))); root.addEventListener('pointerleave', () => this.show(-1));
-    root.addEventListener('pointerdown', (e) => { e.preventDefault(); root.focus({ focusVisible: false } as FocusOptions); }); root.addEventListener('click', (e) => { const i = this.near(e); this.show(-1); o.pick(game.pas[i]); });
+    root.addEventListener('pointerdown', (e) => { e.preventDefault(); root.focus({ focusVisible: false } as FocusOptions); }); root.addEventListener('click', (e) => { const i = this.near(e); this.show(-1); this.aim = i; o.pick(game.pas[i]); });
     root.addEventListener('blur', () => { clearTimeout(this.commit); this.show(-1); });
     root.addEventListener('keydown', (e) => {
-      const n = game.pas.length, from = this.probe < 0 ? Math.floor(this.at) : this.probe, half = (d: 1 | -1) => { const p = game.pas[from]; let i = from; while (i + d >= 0 && i + d < n && game.pas[i].inn === p.inn && game.pas[i].half === p.half) i += d; if (d < 0) while (i > 0 && game.pas[i - 1].inn === game.pas[i].inn && game.pas[i - 1].half === game.pas[i].half) i--; return i; };
+      const n = game.pas.length, from = this.probe >= 0 ? this.probe : this.aim >= 0 ? this.aim : Math.floor(this.at), half = (d: 1 | -1) => { const p = game.pas[from]; let i = from; while (i + d >= 0 && i + d < n && game.pas[i].inn === p.inn && game.pas[i].half === p.half) i += d; if (d < 0) while (i > 0 && game.pas[i - 1].inn === game.pas[i].inn && game.pas[i - 1].half === game.pas[i].half) i--; return i; };
       const to = { ArrowLeft: from - 1, ArrowDown: from - 1, ArrowRight: from + 1, ArrowUp: from + 1, Home: 0, End: n - 1, PageUp: half(-1), PageDown: half(1), Enter: from }[e.key]; if (to === undefined) return;
       e.preventDefault(); e.stopPropagation(); clearTimeout(this.commit); const i = Math.max(0, Math.min(n - 1, to)); this.show(i);
-      const go = () => { this.show(-1); o.pick(game.pas[i]); }; if (e.key === 'Enter') go(); else this.commit = window.setTimeout(go, 700); // time to keep walking along
+      const go = () => { this.show(-1); this.aim = i; o.pick(game.pas[i]); }; if (e.key === 'Enter') go(); else this.commit = window.setTimeout(go, 700); // time to keep walking along
     });
   }
   private x(i: number) { return 4 + (i / this.o.game.pas.length) * (this.w - 8); }
-  private y(p: number) { return TOP + (1 - p) * (H - TOP - BOTTOM); }
+  private y(p: number) { return TOP + (1 - p) * (this.h - TOP - BOTTOM); }
   /** Win probability at a point along the game. */
   private we(i: number) { const P = this.o.game.pas, k = Math.min(P.length - 1, Math.floor(i)), a = P[k].homeWE, b = P[k + 1]?.homeWE ?? this.end; return a + (b - a) * (i - k); }
   private near(e: PointerEvent | MouseEvent) {
@@ -40,6 +40,7 @@ export class Timeline {
 
   /** Move the playhead: plate appearance plus how far through it we are. */
   move(at: number) {
+    if (Math.floor(at) === this.aim) this.aim = -1; // arrived where the last jump was going
     at = Math.max(0, Math.min(this.o.game.pas.length - 1e-3, at));
     if (Math.abs(at - this.at) < 1e-3 && this.svg.firstChild) return; const was = Math.floor(this.at); this.at = at; if (!this.w) return;
     const x = this.x(at); this.svg.querySelector('#tlSeen rect')?.setAttribute('width', String(x)); const h = this.svg.querySelector('.head'); h?.setAttribute('transform', `translate(${x} ${this.y(this.we(at))})`); this.svg.querySelector('.now')?.setAttribute('x1', String(x)); this.svg.querySelector('.now')?.setAttribute('x2', String(x));
@@ -56,16 +57,16 @@ export class Timeline {
   }
 
   private draw() {
-    const w = this.root.clientWidth; if (!w || w === this.w) return; this.w = w; const { game, keys, home, away } = this.o, P = game.pas, n = P.length, S = this.svg, mid = this.y(0.5); S.setAttribute('viewBox', `0 0 ${w} ${H}`); S.replaceChildren();
+    const w = this.root.clientWidth, h = this.root.clientHeight; if (!w || (w === this.w && h === this.h && this.svg.firstChild)) return; this.w = w; this.h = h; const { game, keys, home, away } = this.o, P = game.pas, n = P.length, S = this.svg, mid = this.y(0.5); S.setAttribute('viewBox', `0 0 ${w} ${this.h}`); S.replaceChildren();
     const pts = [...P.map((p, i) => [this.x(i), this.y(p.homeWE)]), [this.x(n), this.y(this.end)]].map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`), line = `M${pts.join('L')}`, area = `${line}L${this.x(n)} ${mid}L${this.x(0)} ${mid}Z`;
     const defs = this.el('defs', {}), clip = (id: string, x: number, y: number, cw: number, ch: number) => { const c = this.el('clipPath', { id }); c.append(this.el('rect', { x, y, width: cw, height: ch })); defs.append(c); };
-    clip('tlSeen', 0, 0, 0, H); clip('tlHome', 0, 0, w, mid); clip('tlAway', 0, mid, w, H); S.append(defs);
+    clip('tlSeen', 0, 0, 0, this.h); clip('tlHome', 0, 0, w, mid); clip('tlAway', 0, mid, w, this.h); S.append(defs);
     // innings along the bottom, a hairline where each begins
-    P.forEach((p, i) => { if (i && P[i - 1].inn === p.inn) return; if (i) S.append(this.el('line', { class: 'inning', x1: this.x(i), x2: this.x(i), y1: TOP, y2: H - BOTTOM })); const e = P.findIndex((q) => q.inn > p.inn); S.append(this.el('text', { x: this.x((i + (e < 0 ? n : e)) / 2), y: H - 3, 'text-anchor': 'middle' }, String(p.inn))); });
+    P.forEach((p, i) => { if (i && P[i - 1].inn === p.inn) return; if (i) S.append(this.el('line', { class: 'inning', x1: this.x(i), x2: this.x(i), y1: TOP, y2: this.h - BOTTOM })); const e = P.findIndex((q) => q.inn > p.inn); S.append(this.el('text', { x: this.x((i + (e < 0 ? n : e)) / 2), y: this.h - 3, 'text-anchor': 'middle' }, String(p.inn))); });
     S.append(this.el('line', { class: 'even', x1: this.x(0), x2: this.x(n), y1: mid, y2: mid }), this.el('path', { class: 'ahead', d: line }));
     const seen = this.el('g', { 'clip-path': 'url(#tlSeen)' }); for (const [id, c] of [['tlHome', home], ['tlAway', away]]) { const g = this.el('g', { 'clip-path': `url(#${id})` }); g.append(this.el('path', { d: area, fill: c, 'fill-opacity': 0.28 }), this.el('path', { d: line, fill: 'none', stroke: c, 'stroke-width': 2, 'stroke-linejoin': 'round' })); seen.append(g); } S.append(seen);
     for (const p of keys) S.append(this.el('circle', { class: 'key', 'data-i': p.i, cx: this.x(p.i + 0.5), cy: this.y(this.we(p.i + 0.5)), r: 4 }));
-    const cross = this.el('line', { class: 'cross', y1: 0, y2: H - BOTTOM }); cross.style.display = 'none'; const head = this.el('circle', { class: 'head', r: 5.5 });
-    S.append(cross, this.el('line', { class: 'now', y1: 0, y2: H - BOTTOM }), head); const at = this.at; this.at = -1; this.move(at);
+    const cross = this.el('line', { class: 'cross', y1: 0, y2: this.h - BOTTOM }); cross.style.display = 'none'; const head = this.el('circle', { class: 'head', r: 5.5 });
+    S.append(cross, this.el('line', { class: 'now', y1: 0, y2: this.h - BOTTOM }), head); const at = this.at; this.at = -1; this.move(at);
   }
 }
