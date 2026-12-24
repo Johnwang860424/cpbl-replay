@@ -158,7 +158,7 @@ async function main() {
     const landed = t > play.tContact - 0.03, told = play.told, i = ab.scenes.indexOf(play), before = ab.scenes[i - 1]?.pitchEv, ev = play.pitchEv, quiet = play instanceof Quiet, thrown = !quiet || !!play.pitch;
     $('pitch').classList.toggle('on', thrown && t > play.tRelease + 0.1 && (replay || !last || t < told + (quiet ? 0.2 : -0.6))); $('call').classList.toggle('on', last && !replay && t > told); $('replayTag').classList.toggle('on', replay);
     const pk = `${i}|${landed}`; if (thrown && pk !== pitchKey) { pitchKey = pk; drawPitch(play, landed); }
-    const over = last && !replay && t > (quiet ? play.tContact + 0.3 : isHit(pa) ? play.tContact + 1.5 : told), count = quiet && landed && thrown ? ev : before;
+    const over = last && !replay && t > (quiet ? play.tContact + 0.3 : isHit(pa) || !(play instanceof Play) ? play.tContact + 1.5 : play.outAt), count = quiet && landed && thrown ? ev : before;
     const now: Now = { runs: n, on: last && !replay && t > (quiet || isHit(pa) ? play.tContact + 1.5 : told) ? pa.bases1 : pa.bases0, b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: over ? pa.outs1 : pa.outs0, done: over };
     const k = JSON.stringify(now); if (k !== bugKey) { bugKey = k; drawBug(now); }
     if (hq) composer.render(); else renderer.render(scene, camera);

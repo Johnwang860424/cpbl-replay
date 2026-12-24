@@ -82,8 +82,8 @@ export function planBall(pa: PA): BallPlan {
   let r = Math.min(zone.length(), wallR - 1.5); const outfield = r > 50;
   if (isCaught(pa)) {
     const deep = r > 50, who = nearest(dir.clone().multiplyScalar(r), deep, r > 8), [, sx, sz] = SPOTS[who], land = dir.clone().multiplyScalar(r), to = flat(sx - land.x, sz - land.z), gap = to.length();
-    land.addScaledVector(to.normalize(), Math.min(gap * 0.6, deep ? 4 : 2.2)); // somewhere in the zone he can get to
-    const d = Math.hypot(land.x - sx, land.z - sz), natural = pa.traj === 'L' ? Math.max(0.5, r / 34) : pa.traj === 'P' ? 3.8 : 2.6 + r / 42, hang = Math.max(natural, who === 1 ? 2.6 : 0, REACT + 0.75 + d / 7.4);
+    land.addScaledVector(to.normalize(), Math.min(gap * (pa.traj === 'L' && !deep ? 0.85 : 0.6), deep ? 4 : pa.traj === 'L' ? 4.5 : 2.2)); // somewhere in the zone he can get to
+    const d = Math.hypot(land.x - sx, land.z - sz), natural = pa.traj === 'L' ? Math.max(0.5, r / 34) : pa.traj === 'P' ? 3.8 : 2.6 + r / 42, hang = Math.max(natural, who === 1 ? 2.6 : 0, REACT + 0.35 + (d < 2.2 ? 0.45 : d < 4.5 ? Math.sqrt((d + 1.7) / 3) : 1.43 + (d - 4.5) / 8.4)); // time to run there and set himself
     return { grounder: false, homer, land, hang, pick: land.clone(), rest: hang, wall: null, fielder: who, reach: hang, caught: true, cut: false, zone: dir.clone().multiplyScalar(r) };
   }
   if (!isHit(pa) && (pa.traj === 'G' || pa.traj == null || !/^(E|SF_E|FO)$/.test(pa.result))) { // an infielder steps into its path
@@ -114,6 +114,9 @@ function finish(b: Omit<BallPlan, 'fielder' | 'reach' | 'caught' | 'cut' | 'zone
   const fielder = nearest(b.pick, outfield || b.pick.length() > 52), [, x, z] = SPOTS[fielder], d = Math.hypot(b.pick.x - x, b.pick.z - z);
   return { ...b, fielder, reach: Math.max(b.rest, REACT + 0.5 + d / 7.2), caught: false, cut: false, zone: b.grounder ? b.pick : b.land };
 }
+
+/** Forced to run on a grounder that ended the inning: the data leaves him where he was, but nobody stands still. */
+export const cutShort = (pa: PA, leg: Leg, legs: Leg[]) => !isHit(pa) && !isCaught(pa) && pa.outs1 === 3 && leg.from > 0 && leg.to === leg.from && !leg.out && legs.filter((l) => l.from < leg.from).length === leg.from;
 
 /** Who covers which base while the ball is in play. */
 export function covers(ball: BallPlan): [number, number][] {
