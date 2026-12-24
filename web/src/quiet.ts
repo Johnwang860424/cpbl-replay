@@ -72,7 +72,7 @@ export class Quiet extends Stage {
       return o;
     }
     const got = tc + p.beyond(1.45); if (t < got) return p.pos(t, o); // then it is in the mitt
-    this.catcher.bonePos('LeftHand', o); const f = this.catcher.bonePos('LeftHandMiddle1', this.mitt); o.lerp(f, 1.6).add(V(0, 0.03, -0.035)); const k = (t - got) / 0.07; return k < 1 ? o.lerp(p.pos(t, V()), 1 - k) : o;
+    this.catcher.bonePos('LeftHand', o); const f = this.catcher.bonePos('LeftHandMiddle1', this.mitt); o.lerp(f, 1.6).add(V(0, 0.03, -0.035)); const k = (t - got) / 0.07; return k < 1 ? o.lerp(p.pos(got, V()), 1 - k) : o;
   }
 
   update(t: number, camera: THREE.Camera) {
@@ -113,7 +113,6 @@ export class Quiet extends Stage {
     // takes a short stride as the ball comes, then settles back
     const k = ss(tc - 0.7, tc - 0.12, t) * (1 - ss(tc + 0.25, tc + 0.95, t)); b.pose('hit_single', 1 + 36 * k, 'bat_idle', idle, 1 - k);
     if (this.deed === 'hurt') { const h = ss(tc - 0.12, tc + 0.05, t) * (1 - ss(tc + 0.35, tc + 1, t)); b.lean(-0.42 * h * this.back, -0.07 * h); }
-    if (this.last && this.pa.result === 'SO') { const w = ss(tc + 0.95, tc + 1.7, t); if (w > 0) b.blendTo('swing_miss', 250, w); } // drops the bat to his side and stares
     if (this.tGo < 1e8) this.easeOff(t);
   }
   /** Sign that tips him away from the plate. */
@@ -125,7 +124,8 @@ export class Quiet extends Stage {
     const tc = this.tContact, bp = this.ballPos(t, V()), out = this.last && this.pa.result === 'SO', b = this.batter;
     this.pitcher.look(t < tc ? V(0, 1.1, 0) : bp, t < this.tRelease ? 0.9 : ss(this.tRelease + 0.25, this.tRelease + 0.6, t) * 0.9);
     if (t < tc + 0.1 || this.deed === 'foul' || this.deed === 'hurt') { if (t < this.tGo) b.look(t < tc + 0.7 ? bp : V(0, 1.3, -8), 0.9); } else if (out) b.look(V(b.root.position.x * 0.4, 0.3, -2.2), 0.8 * ss(tc + 0.9, tc + 1.5, t)); else if (t < this.tGo) b.look(V(10, 1.4, -10), 0.9 * ss(tc + 0.2, tc + 0.6, t));
-    { const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.catcher.look(t < tc + 0.7 ? c : V(0, 1.6, -18), 0.9); } // never at a point inside his own mitt this.ump.look(t < tc + 0.5 ? bp : V(0, 1.3, -6), 0.85);
+    { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.catcher.look(t < tc + 0.7 ? c : V(0, 1.6, -18), 0.9); }
+    this.ump.look(t < tc + 0.5 ? bp : V(0, 1.3, -6), 0.85);
     this.players.slice(2, 9).forEach((p) => p.look(t < tc ? V(0, 1, 0) : bp, 0.85));
     for (const { p, run } of this.movers) { if (p === b && (!run || t < run.start)) continue; if (run && t > run.start && t < run.end) { const h = run.heading(t), at = p.root.position; p.look(V(at.x + Math.sin(h) * 12, 1.35, at.z + Math.cos(h) * 12), 0.85); } else p.look(V(0, 1.2, -4), 0.85); }
   }

@@ -123,7 +123,7 @@ export abstract class Stage {
   /** Let go of the bat at time `at`, from the pose the batter is in now. */
   protected letGo(at: number, drift: THREE.Vector3) {
     const prof = [[0, 0], [0.025, 0.004], [0.014, 0.026], [0.013, 0.26], [0.025, 0.55], [0.033, 0.78], [0.024, 0.853], [0, 0.856]].map(([x, y]) => new THREE.Vector2(x, y));
-    const mesh = new THREE.Mesh(new THREE.LatheGeometry(prof, 18).translate(0, -0.45, 0), new THREE.MeshStandardMaterial({ color: '#c79a62', roughness: 0.4 })); mesh.castShadow = true; this.group.add(mesh);
+    const mesh = new THREE.Mesh(new THREE.LatheGeometry(prof, 18).translate(0, -0.45, 0), this.batter.wood.clone()); mesh.castShadow = true; this.group.add(mesh);
     this.batter.root.updateWorldMatrix(true, true); const bone = this.batter.bone('Bat'), up = V().setFromMatrixColumn(bone.matrixWorld, 1).normalize(), from = V().setFromMatrixPosition(bone.matrixWorld).addScaledVector(up, 0.45), flat = V(up.x, 0, up.z); if (flat.lengthSq() < 0.02) flat.set(0.8, 0, 0.6);
     this.drop = { mesh, at, from, q0: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), up), q1: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), flat.normalize()), drift };
   }

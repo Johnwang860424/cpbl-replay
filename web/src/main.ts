@@ -121,7 +121,7 @@ async function main() {
     const dbg = (window as unknown as { __cam?: number[] }).__cam;
     if (import.meta.env.DEV && dbg) { camera.position.fromArray(dbg); camera.fov = dbg[6]; camera.updateProjectionMatrix(); camera.lookAt(dbg[3], dbg[4], dbg[5]); orbit.target.set(dbg[3], dbg[4], dbg[5]); return; }
     if (mode === 'free') { orbit.enabled = true; orbit.update(); return; }
-    if (mode === 'tv') { const k = ss(0, play.tRelease, t); pos.set(7.6, 5.4, -66 + 2 * k); look.set(-0.15, 1.12, -4); fov = 7.6 - 0.7 * k; name = 'tv'; if (cam === 'tv' && t > play.tContact + 0.3) fov = 24; }
+    if (mode === 'tv') { const k = ss(0, play.tRelease, t); pos.set(7.6, 5.4, -66 + 2 * k); look.set(-0.15, 1.12, -4); fov = 7.6 - 0.7 * k; name = 'tv'; if (cam === 'tv' && t > play.tContact + 0.3) fov = play instanceof Play ? 24 : play.movers.some((m) => m.p === play.batter) ? 16 : fov; }
     else if (mode === 'fly' && play instanceof Play) {
       const k = play.follow(t), far = play.ball.pick.length(), sx = play.ball.pick.x > 6 ? -1 : 1, z = Math.min(1, far / 70);
       pos.set((4 - 5 * k) * sx, 5.5 + (play.ball.homer ? 3 : 5) * k, 11 - 16 * k * z); look.copy(bp).setY(bp.y * (play.ball.homer ? 0.55 : 0.6) + 0.6); fov = play.ball.homer ? 50 - 22 * ss(0.45, 1, k) : 40 - 20 * k * z; name = 'fly'; follow = 9;

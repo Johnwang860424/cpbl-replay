@@ -72,6 +72,7 @@ export class Player {
       cap: std(team.cap, 0.8), brim: std(team.trim, 0.75), helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
       leather: std(['#7a3b1b', '#8f4a22', '#3a2418', '#a3622e'][seed % 4], 0.6), wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
     };
+    this.wood = mats.wood;
     const look = name ? playerLook(name) : lookFor(`extra ${seed}`);
     const show = new Set([...COMMON, ...KITS[kit]]);
     this.model.traverse((o) => {
@@ -99,6 +100,8 @@ export class Player {
     this.tag = nameTag(name, role); this.tag.position.y = 2.08; this.root.add(this.tag);
   }
 
+  /** What his bat is made of, for the one he drops. */
+  wood!: THREE.Material;
   show(mesh: string, on: boolean) { const m = this.meshes.get(mesh); if (m) m.visible = on; }
 
   /** Deterministic pose: clip at source frame, optionally cross-faded with another. */
