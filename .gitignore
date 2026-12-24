@@ -1,0 +1,12 @@
+node_modules/
+dist/
+__pycache__/
+*.blend
+*.blend1
+
+# rebas.tw source data: re-download, see README
+data/raw/
+
+# Mixamo sources and anything built from them must not be redistributed as files
+assets/
+web/public/models/
