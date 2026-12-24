@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BASES, MOUND_H, SPOTS } from './diamond.ts';
 import { pickDistinct } from './looks';
-import { covers, coverSpot, cutShort, isHit, lastPitch, legsOf, planBall, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
+import { covers, coverSpot, cutShort, lastPitch, legsOf, planBall, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
 import type { Player } from './player';
 import { basePath, leadOff, Run } from './run.ts';
 import { BALL_R, Pitch, PITCH, ss, Stage, SWINGS, V, wrap, type Mark, type Squad, type Swing, type Teams, type View } from './stage';
@@ -235,6 +235,6 @@ export class Play extends Stage {
   get still() { return Math.max(this.tContact + 1.5, ...this.movers.filter((m) => m.run && m.leg.to !== m.leg.from).map((m) => (m.leg.to === 4 && !m.leg.out ? m.run!.when(BASES[0]) : m.run!.end - 0.6))); }
   /** When the last out of the play can be seen. */
   get outAt() { return this.ball.caught ? this.tReach + 0.3 : Math.max(this.tReach + 0.2, ...this.movers.filter((m) => m.leg.out && m.run).map((m) => m.run!.end - 0.6)); }
-  get told() { const n = this.scores.length, B = this.ball; if (!isHit(this.pa) && (B.caught || this.movers.some((m) => m.leg.out))) return Math.max(this.outAt, n ? this.scores[n - 1] - 0.2 : 0); return n ? this.scores[n - 1] - 0.2 : Math.max(this.tReach, this.tContact + 2); }
+  get told() { const n = this.scores.length, B = this.ball; if (B.caught || this.movers.some((m) => m.leg.out)) return Math.max(this.outAt, n ? this.scores[n - 1] - 0.2 : 0); return n ? this.scores[n - 1] - 0.2 : Math.max(this.tReach, this.tContact + 2); }
   noise(t: number) { const last = this.scores[this.scores.length - 1]; return (0.6 * ss(this.tContact, this.tContact + 0.7, t) + (last ? 0.4 * ss(last - 0.6, last + 0.2, t) : 0)) * (last ? 1 : 1 - ss(this.tReach + 1, this.tReach + 3, t)); }
 }

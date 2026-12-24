@@ -36,6 +36,7 @@ class Runner:
 
     def __init__(self, name, since):
         self.names = [(since, name)]
+        self.guess = False
 
     @property
     def name(self):
@@ -94,6 +95,17 @@ def convert(game, stats):
     held, nine = [], {}   # bases they hold; last known line-up per half
     runs_for, seen = [], None   # substitutions that can only be a pinch runner; last (pitcher, catcher)
     rows = ordered_pas(game)
+    # The box score lists every player under his place in the batting order, in the order they came in.
+    order = [{b["playerName"]: b["order"] for b in game[side + "BatterBox"] or []} for side in ("away", "home")]
+    played = [set(), set()]
+
+    def heir(side, x):
+        """The next man in the same place in the order, if he has not been in the game yet."""
+        spot = order[side].get(x.name)
+        line = [n for n, o in order[side].items() if o == spot] if spot is not None else []
+        after = line[line.index(x.name) + 1:] if x.name in line else []
+        return after[0] if after and after[0] not in played[side] else None
+
     for idx, (inning, half, _, p) in enumerate(rows):
         fixes = []
         if (inning, half) != half_key:
@@ -124,7 +136,14 @@ def convert(game, stats):
             if e["type"] == "SUB" and on and battery == seen and not e.get("fielderNames"):
                 same_nine = not p["fielderNames"] or p["fielderNames"] == nine.get(half, p["fielderNames"])
                 if same_nine and not (p["isPH"] and not any(x["type"] == "PITCH" for x in events[:i])):
-                    runs_for.append((idx, i))
+                    pairs = [(x, h) for x in on for h in [heir(half, x)] if h]
+                    if len(pairs) == 1:   # only one man on base has somebody waiting to take his place
+                        pairs[0][0].rename(pairs[0][1], (idx, i))
+                        pairs[0][0].guess = True
+                        played[half].add(pairs[0][1])
+                        stats["pinch-runner-by-order"] += 1
+                    else:
+                        runs_for.append((idx, i))
             seen = battery
             if i == last and len(on) != want:
                 stats["bad-before"] += 1
@@ -136,6 +155,10 @@ def convert(game, stats):
             sub = max((k for k in range(i) if events[k]["type"] == "SUB"), default=-1)
             for n in [n for n in dict.fromkeys(movers) if n not in names and n != p["batterName"]]:
                 slot = next((k for k, x in enumerate(on) if x.name is None), None)
+                spot = order[half].get(n)
+                same = [k for k, x in enumerate(on) if x.name and x.name not in movers and spot is not None and order[half].get(x.name) == spot]
+                if slot is None and len(same) == 1:
+                    slot = same[0]
                 if slot is None:
                     idle = [k for k, x in enumerate(on) if x.name not in movers]
                     slot = idle[0] if idle else None
@@ -153,7 +176,12 @@ def convert(game, stats):
                 if when in runs_for:
                     runs_for.remove(when)
                     stats["pinch-runner-dated"] += 1
+                if on[slot].guess:   # the order pointed at the wrong man; he came on just the same
+                    when = on[slot].names.pop()[0]
+                    on[slot].guess = False
+                    stats["order-guess-corrected"] += 1
                 on[slot].rename(n, when)
+                played[half].add(n)
             before = list(on)
             moves, who = [], []
             for r in rs:
@@ -191,6 +219,8 @@ def convert(game, stats):
             evs[0]["field"] = nine[half]
         if p["fielderNames"]:
             nine[half] = p["fielderNames"]
+        played[half].add(p["batterName"])
+        played[1 - half].update(n for n in p["fielderNames"] or [] if n)
         end = bases_of(end_mask)
         if len(on) != len(end):
             stats["bad-after"] += 1
