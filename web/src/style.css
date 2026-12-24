@@ -40,8 +40,8 @@ footer,#note,#call,#pitch { z-index:2; }
 #load div { width:260px; display:grid; gap:8px; } #load b { font-size:20px; } #load span { color:var(--dim); font-size:14px; } #load i { height:3px; background:#222a36; } #load em { display:block; height:100%; width:0; background:var(--gold); }
 @media (max-width:720px) {
   #bug { left:12px; top:12px; } #bug .team { font-size:14px; padding:5px 10px; } #bug .teams { min-width:112px; } #bug .state { padding:4px 10px; }
-  #pitch { top:auto; right:12px; bottom:150px; min-width:0; padding:8px 12px; } #pitch .kph { font-size:24px; } #pitch .m { display:none; } #pitch .z { width:96px; height:96px; }
-  #call { left:12px; bottom:146px; padding:8px 12px; } #call h1 { font-size:19px; } #call p { font-size:12px; }
+  #pitch { top:auto; right:12px; bottom:172px; min-width:0; padding:8px 12px; } #pitch .kph { font-size:24px; } #pitch .m { display:none; } #pitch .z { width:96px; height:96px; }
+  #call { left:12px; bottom:172px; padding:8px 12px; } #call h1 { font-size:19px; } #call p { font-size:12px; }
   footer { left:12px; right:12px; bottom:50px; flex-wrap:wrap; gap:4px 10px; } #seek { flex:1 1 70%; } #cams { width:100%; justify-content:space-between; } #cams button { padding:0 8px; font-size:13px; }
   #card .when { font-size:32px; } #card .score { font-size:16px; gap:12px; } #card .score b { font-size:36px; } #nth { min-width:36px; }
   #pick { left:12px; top:100px; padding:4px 8px; }
