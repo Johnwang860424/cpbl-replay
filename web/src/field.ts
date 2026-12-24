@@ -1,23 +1,6 @@
 import * as THREE from 'three';
+import { BASE, BASES, MOUND_H, MOUND_Z } from './diamond';
 import { edge } from './outline';
-
-/** Metres. Home plate at origin, centre field toward -Z, first base toward +X. */
-export const BASE = 27.432 / Math.SQRT2;
-export const MOUND_Z = -18.44;
-export const MOUND_H = 0.254;
-export const BASES = [
-  new THREE.Vector3(0, 0, 0), new THREE.Vector3(BASE, 0, -BASE),
-  new THREE.Vector3(0, 0, -2 * BASE), new THREE.Vector3(-BASE, 0, -BASE),
-];
-
-/** rebas.tw location codes -> metres, measured from the published zone chart (12.3 px = 1 m). */
-const CHART: Record<string, [number, number]> = {
-  '7S': [513, 935], '7': [418, 775], '78S': [710, 843], '8': [963, 626], '9S': [1417, 935],
-};
-export function zoneCenter(code: string) {
-  const [px, py] = CHART[code];
-  return new THREE.Vector3((px - 965) / 12.3, 0, (py - 1690) / 12.3);
-}
 
 export const moundHeight = (x: number, z: number) => {
   const d = Math.hypot(x, z - MOUND_Z), t = Math.min(1, Math.max(0, (d - 0.75) / 2.05));

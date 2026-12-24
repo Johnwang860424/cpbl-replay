@@ -1,6 +1,6 @@
 # 中職 3D 逐球重播
 
-用野球革命的公開逐球資料，在瀏覽器裡以 3D 重播中職比賽。目前可播放 2026 台灣大賽第 4 戰的再見安打。
+用野球革命的公開逐球資料，在瀏覽器裡以 3D 重播中職比賽。目前可播放 2026 台灣大賽第 4 戰的任一支安打。網址參數 `?pa=` 指定打席，`?game=CPBL-2026-TaiwanSeries-G2` 可換成第 2 戰（有全壘打）。
 
 - **紀錄資料**：球種、球速、進壘點、落點分區、比分、勝率。
 - **示意**：球路弧線、球員動作、跑位、球場外觀。
@@ -35,6 +35,13 @@ cd web && npm run dev
 ```
 
 球場平面尺寸只定義在 `web/src/outline.ts`，網頁與 Blender 共用。
+
+`web/src/plan.ts` 只負責計算：球落在哪、誰去接、每位跑者跑到哪；`play.ts` 照它演出。要檢查全季安打：
+
+```bash
+python pipeline/convert.py data/raw <暫存資料夾> --write CPBL
+node pipeline/check-plans.mjs <暫存資料夾>
+```
 
 `convert.py` 每次都會驗證全部比賽，並列出無法對上的打席數。
 

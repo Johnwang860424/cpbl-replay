@@ -18,10 +18,12 @@ section { position:fixed; pointer-events:none; }
 #pitch .t { font-size:14px; } #pitch .m { font-size:13px; color:var(--dim); margin-top:6px; line-height:1.55; }
 #call { left:20px; bottom:112px; opacity:0; transform:translateY(8px); transition:.35s; border-left:5px solid var(--gold); background:var(--panel); border-radius:0 6px 6px 0; padding:12px 18px; max-width:min(440px,calc(100vw - 40px)); }
 #call h1 { font-size:26px; line-height:1.25; } #call p { font-size:14px; color:var(--dim); margin-top:4px; line-height:1.6; } #call p b { color:var(--ink); }
+#pick { position:fixed; left:20px; top:122px; z-index:2; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--dim); background:var(--panel); border-radius:6px; padding:6px 10px; }
+#pick select { font:inherit; font-size:14px; color:var(--ink); background:#151c29; border:1px solid rgba(255,255,255,.18); border-radius:4px; padding:5px 8px; max-width:230px; }
 #replayTag { position:fixed; top:22px; left:50%; transform:translateX(-50%); font-size:14px; font-weight:700; padding:6px 14px; border-radius:4px; background:var(--gold); color:#16130a; opacity:0; transition:.2s; } #replayTag.on { opacity:1; }
 footer { position:fixed; left:20px; right:20px; bottom:max(44px,calc(env(safe-area-inset-bottom) + 34px)); display:flex; align-items:center; gap:14px; background:var(--panel); border-radius:6px; padding:8px 12px; }
 button { font:inherit; color:var(--ink); background:none; border:0; border-radius:4px; cursor:pointer; min-height:36px; }
-button:hover { background:rgba(255,255,255,.1); } button:focus-visible,input:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
+button:hover { background:rgba(255,255,255,.1); } button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
 #play { width:40px; font-size:16px; } #seek { flex:1; min-width:60px; accent-color:var(--gold); }
 #cams { display:flex; gap:2px; } #cams button { font-size:14px; padding:0 10px; white-space:nowrap; } #cams button[aria-pressed=true] { background:var(--gold); color:#16130a; font-weight:700; }
 body::after { content:''; position:fixed; inset:auto 0 0; height:150px; background:linear-gradient(transparent,rgba(5,7,11,.85)); pointer-events:none; }
@@ -34,6 +36,7 @@ footer,#note,#call,#pitch { z-index:2; }
   #pitch { top:auto; right:12px; bottom:150px; min-width:0; padding:8px 12px; } #pitch .kph { font-size:24px; } #pitch .m { display:none; }
   #call { left:12px; bottom:146px; padding:8px 12px; } #call h1 { font-size:19px; } #call p { font-size:12px; }
   footer { left:12px; right:12px; bottom:50px; flex-wrap:wrap; gap:4px 10px; } #seek { flex:1 1 70%; } #cams { width:100%; justify-content:space-between; } #cams button { padding:0 8px; font-size:13px; }
-  #note { left:12px; right:12px; font-size:10.5px; bottom:10px; } #replayTag { top:96px; }
+  #pick { left:12px; top:100px; padding:4px 8px; }
+  #note { left:12px; right:12px; font-size:10.5px; bottom:10px; } #replayTag { top:150px; }
 }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }

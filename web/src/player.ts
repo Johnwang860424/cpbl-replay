@@ -13,20 +13,22 @@ const KITS: Record<Kit, string[]> = {
   catch: ['CatcherMask', 'ChestGuard', 'ShinGuards', 'Mitt'],
 };
 
-function jerseyTexture(t: Team, name: string, num: string) {
+function jerseyTexture(t: Team, name: string, num: string, mirror: boolean) {
   const W = 2048, H = 717, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const g = cv.getContext('2d')!, font = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
   g.fillStyle = t.jersey; g.fillRect(0, 0, W, H);
   g.textAlign = 'center'; g.textBaseline = 'middle';
+  // a left-hander is a mirrored model, so his lettering is drawn mirrored to read correctly
+  const flip = (x: number, f: () => void) => { if (!mirror) return f(); const c = x < 1024 ? 512 : 1536; g.save(); g.translate(2 * c, 0); g.scale(-1, 1); f(); g.restore(); };
   // side panels, placket, hem
   g.fillStyle = t.trim; g.fillRect(511, 0, 3, H);
   for (const x of [507, 517]) { g.globalAlpha = 0.45; g.fillRect(x, 0, 1.5, H); g.globalAlpha = 1; }
   for (let y = 210; y < 560; y += 62) { g.beginPath(); g.arc(512, y, 4, 0, 7); g.fillStyle = '#f2eee2'; g.fill(); }
-  const text = (s: string, x: number, y: number, px: number, weight = 900) => {
+  const text = (s: string, x: number, y: number, px: number, weight = 900) => flip(x, () => {
     g.font = `${weight} ${px}px ${font}`; g.lineJoin = 'round'; g.lineWidth = px * 0.12;
     if (t.ink !== t.trim) { g.strokeStyle = t.trim; g.strokeText(s, x, y); }
     g.fillStyle = t.ink; g.fillText(s, x, y);
-  };
+  });
   text(t.name[0], 436, 262, 96, 800); text(t.name[1], 588, 262, 96, 800);
   text(num, 590, 366, 66, 800);
   text(name, 1536, 186, 50, 800);
@@ -58,14 +60,14 @@ export class Player {
   private leaned: [THREE.Bone, THREE.Matrix4][] = [];
   private meshes = new Map<string, THREE.Object3D>();
 
-  constructor(gltf: GLTF, public team: Team, public name: string, num: string, role: string, kit: Kit, hq: boolean, seed: number) {
-    this.model = clone(gltf.scene); this.root.add(this.model);
+  constructor(gltf: GLTF, public team: Team, public name: string, num: string, role: string, kit: Kit, hq: boolean, seed: number, public mirror = false) {
+    this.model = clone(gltf.scene); this.root.add(this.model); if (mirror) this.root.scale.x = -1;
     const std = (color: string, rough: number, normal?: THREE.Texture | null, metal = 0) =>
       new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, normalMap: hq ? normal ?? null : null });
     let normal: THREE.Texture | null = null;
     this.model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.name === 'Ch38_body') normal = m.normalMap; });
     const mats: Record<string, THREE.Material> = {
-      jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num) }),
+      jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num, mirror) }),
       pants: std(team.pants, 0.88), pantsLeg: std(team.pants, 0.88), undershirt: std(team.trim, 0.85, normal), socks: std(team.trim, 0.9),
       cap: std(team.cap, 0.8), brim: std(team.trim, 0.75), helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
       leather: std(['#7a3b1b', '#8f4a22', '#3a2418', '#a3622e'][seed % 4], 0.6), wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
@@ -118,61 +120,54 @@ export class Player {
   bone(n: string) { return this.bones.get(n)!; }
   bonePos(n: string, out = new THREE.Vector3()) { this.root.updateWorldMatrix(true, true); return this.bones.get(n)!.getWorldPosition(out); }
 
+  // Posing helpers work in root space, where a mirrored left-hander is an ordinary right-hander.
+  private inv = new THREE.Matrix4();
+  private begin() { this.root.updateWorldMatrix(true, true); this.inv.copy(this.root.matrixWorld).invert(); }
+  private rel(o: THREE.Object3D) { return new THREE.Matrix4().multiplyMatrices(this.inv, o.matrixWorld); }
+  private rot(o: THREE.Object3D) { const q = new THREE.Quaternion(); this.rel(o).decompose(new THREE.Vector3(), q, new THREE.Vector3()); return q; }
+  private at(o: THREE.Object3D) { return new THREE.Vector3().setFromMatrixPosition(this.rel(o)); }
+  private keep(b: THREE.Bone) { this.leaned.push([b, new THREE.Matrix4().compose(b.position, b.quaternion, b.scale)]); }
+  private toLocal(p: THREE.Vector3) { return p.clone().applyMatrix4(this.inv); }
+  private dirLocal(d: THREE.Vector3) { return d.clone().transformDirection(this.inv); }
+
   /** Two-bone IK: pull a wrist toward a world point. */
   reach(side: 'Left' | 'Right', target: THREE.Vector3, w: number) {
     if (w < 0.001) return;
-    this.root.updateWorldMatrix(true, true);
+    this.begin();
     const A = this.bones.get(side + 'Arm')!, B = this.bones.get(side + 'ForeArm')!, C = this.bones.get(side + 'Hand')!;
-    const pos = (o: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
-    const turn = (o: THREE.Bone, R: THREE.Quaternion) => {
-      this.leaned.push([o, new THREE.Matrix4().compose(o.position, o.quaternion, o.scale)]);
-      const P = o.parent!.getWorldQuaternion(new THREE.Quaternion()); o.quaternion.premultiply(P.clone().invert().multiply(R).multiply(P)); o.updateWorldMatrix(false, true);
-    };
-    const a = pos(A), b = pos(B), c = pos(C), l1 = a.distanceTo(b), l2 = b.distanceTo(c);
-    const goal = c.clone().lerp(target, w), dir = goal.clone().sub(a), d = THREE.MathUtils.clamp(dir.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.995); goal.copy(a).addScaledVector(dir.normalize(), d);
+    const turn = (o: THREE.Bone, R: THREE.Quaternion) => { this.keep(o); const P = this.rot(o.parent!); o.quaternion.premultiply(P.clone().invert().multiply(R).multiply(P)); o.updateWorldMatrix(false, true); };
+    const a = this.at(A), b = this.at(B), c = this.at(C), l1 = a.distanceTo(b), l2 = b.distanceTo(c);
+    const goal = c.clone().lerp(this.toLocal(target), w), dir = goal.clone().sub(a), d = THREE.MathUtils.clamp(dir.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.995); goal.copy(a).addScaledVector(dir.normalize(), d);
     const ang = (x: number) => Math.acos(THREE.MathUtils.clamp((l1 * l1 + l2 * l2 - x * x) / (2 * l1 * l2), -1, 1));
     const n = a.clone().sub(b).cross(c.clone().sub(b)); if (n.lengthSq() < 1e-8) n.set(0, 1, 0); n.normalize();
     turn(B, new THREE.Quaternion().setFromAxisAngle(n, ang(d) - ang(a.distanceTo(c))));
-    turn(A, new THREE.Quaternion().setFromUnitVectors(pos(C).sub(a).normalize(), goal.clone().sub(a).normalize()));
+    turn(A, new THREE.Quaternion().setFromUnitVectors(this.at(C).sub(a).normalize(), goal.clone().sub(a).normalize()));
   }
   /** Turn the head toward a world point, within what a neck can do. */
   look(target: THREE.Vector3, w = 1) {
     if (w < 0.01) return;
-    this.root.updateWorldMatrix(true, true);
-    const chest = new THREE.Vector3(0, 0, 1).applyQuaternion(this.bones.get('Spine2')!.getWorldQuaternion(new THREE.Quaternion()));
-    const head = this.bones.get('Head')!, from = head.getWorldPosition(new THREE.Vector3()), dir = target.clone().sub(from).normalize();
-    // clamp yaw to 80 degrees off the chest, pitch to +-35
+    this.begin();
+    const chest = new THREE.Vector3(0, 0, 1).applyQuaternion(this.rot(this.bones.get('Spine2')!)), dir = this.toLocal(target).sub(this.at(this.bones.get('Head')!)).normalize();
     const cy = Math.atan2(chest.x, chest.z); let yaw = Math.atan2(dir.x, dir.z) - cy; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); yaw = cy + THREE.MathUtils.clamp(yaw, -1.4, 1.4);
-    const pitch = THREE.MathUtils.clamp(Math.asin(dir.y), -0.5, 0.6);
-    const goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch, yaw, 0, 'YXZ'));
-    for (const [n, k] of [['Neck', 0.45], ['Head', 1]] as const) {
-      const b = this.bones.get(n)!; this.leaned.push([b, new THREE.Matrix4().compose(b.position, b.quaternion, b.scale)]);
-      const now = b.getWorldQuaternion(new THREE.Quaternion()), P = b.parent!.getWorldQuaternion(new THREE.Quaternion());
-      b.quaternion.copy(P.invert().multiply(now.slerp(goal, k * w))); b.updateWorldMatrix(false, true);
-    }
+    const goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(-THREE.MathUtils.clamp(Math.asin(dir.y), -0.5, 0.6), yaw, 0, 'YXZ'));
+    for (const [n, k] of [['Neck', 0.45], ['Head', 1]] as const) this.orient(this.bones.get(n)!, goal, k * w);
   }
+  private orient(b: THREE.Bone, goal: THREE.Quaternion, w: number) { this.keep(b); const now = this.rot(b), P = this.rot(b.parent!); b.quaternion.copy(P.invert().multiply(now.slerp(goal, w))); b.updateWorldMatrix(false, true); }
   /** Point a hand: palm normal and finger direction in world space. */
   palm(side: 'Left' | 'Right', normal: THREE.Vector3, fingers: THREE.Vector3, w: number) {
     if (w < 0.001) return;
-    const b = this.bones.get(side + 'Hand')!; this.leaned.push([b, new THREE.Matrix4().compose(b.position, b.quaternion, b.scale)]);
-    const z = normal.clone().normalize(), y = fingers.clone().addScaledVector(z, -fingers.dot(z)).normalize(), x = y.clone().cross(z);
-    const goal = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
-    const now = b.getWorldQuaternion(new THREE.Quaternion()), P = b.parent!.getWorldQuaternion(new THREE.Quaternion());
-    b.quaternion.copy(P.invert().multiply(now.slerp(goal, w))); b.updateWorldMatrix(false, true);
+    this.begin(); const z = this.dirLocal(normal), f = this.dirLocal(fingers), y = f.addScaledVector(z, -f.dot(z)).normalize(), x = y.clone().cross(z);
+    this.orient(this.bones.get(side + 'Hand')!, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), w);
   }
   dispose() { this.model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && (m.name === '' || m.name === 'skin')) { if (m.map && m.name !== 'skin') m.map.dispose(); m.dispose(); } }); }
 
-  /** Rotate torso + bat rigidly about the hips (world axis), preserving the grip. */
-  lean(axis: THREE.Vector3, angle: number) {
-    if (Math.abs(angle) < 1e-4) return;
-    this.root.updateWorldMatrix(true, true);
-    const spine = this.bones.get('Spine')!, bat = this.bones.get('Bat')!, pivot = spine.getWorldPosition(new THREE.Vector3());
-    const R = new THREE.Matrix4().makeTranslation(pivot).multiply(new THREE.Matrix4().makeRotationAxis(axis, angle)).multiply(new THREE.Matrix4().makeTranslation(pivot.clone().negate()));
-    for (const b of [spine, bat]) {
-      this.leaned.push([b, new THREE.Matrix4().compose(b.position, b.quaternion, b.scale)]);
-      const m = b.parent!.matrixWorld.clone().invert().multiply(R).multiply(b.matrixWorld);
-      m.decompose(b.position, b.quaternion, b.scale);
-    }
+  /** Tip torso + bat about the hips toward or away from the plate, and dip or stretch, keeping the grip. */
+  lean(angle: number, dip = 0) {
+    if (Math.abs(angle) < 1e-4 && Math.abs(dip) < 1e-4) return;
+    this.begin();
+    const spine = this.bones.get('Spine')!, bat = this.bones.get('Bat')!, p = this.at(spine);
+    const R = new THREE.Matrix4().makeTranslation(p.x, p.y + dip, p.z).multiply(new THREE.Matrix4().makeRotationZ(angle)).multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
+    for (const b of [spine, bat]) { this.keep(b); this.rel(b.parent!).invert().multiply(R).multiply(this.rel(b)).decompose(b.position, b.quaternion, b.scale); }
     this.root.updateWorldMatrix(true, true);
   }
 }

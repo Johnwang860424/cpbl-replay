@@ -14,12 +14,13 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => 
 
 // ------------------------------------------------------------------ crowd impostors
 const COLS = 8, ROWS = 4, CW = 1.5, CH = 2.25;
-const FANS: [string, string, 0 | 1][] = [ // jersey, trim, 1 = supports the batting side
-  ['#f3b200', '#14213f', 1], ['#f3b200', '#14213f', 1], ['#e9e6db', '#f3b200', 1], ['#1c2b4d', '#f3b200', 1],
-  ['#b3141f', '#15181f', 0], ['#a9adb2', '#b3141f', 0], ['#2b2f38', '#2b2f38', 0], ['#c61c28', '#ffffff', 0],
+type Fan = [jersey: string, trim: string, home: 0 | 1];
+const fansOf = (home: Team, away: Team): Fan[] => [
+  [home.jersey, home.trim, 1], [home.jersey, home.trim, 1], ['#e9e6db', home.jersey, 1], [home.trim, home.jersey, 1],
+  [away.jersey, away.trim, 0], ['#a9adb2', away.jersey, 0], ['#2b2f38', '#2b2f38', 0], [away.jersey, '#ffffff', 0],
 ];
 
-function crowdAtlas(renderer: THREE.WebGLRenderer, gltf: GLTF, px: number) {
+function crowdAtlas(renderer: THREE.WebGLRenderer, gltf: GLTF, px: number, fans: Fan[]) {
   const W = px * COLS, H = px * 1.5 * ROWS;
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const s = new THREE.Scene(); s.add(new THREE.HemisphereLight('#ffffff', '#59606b', 2.6));
@@ -28,7 +29,7 @@ function crowdAtlas(renderer: THREE.WebGLRenderer, gltf: GLTF, px: number) {
   const poses: [string, number][] = [['sit_clap', 20], ['sit_clap', 58], ['victory', 60], ['victory', 150]];
   const old = renderer.getRenderTarget(), color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), tm = renderer.toneMapping, sh = renderer.shadowMap.enabled;
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = false; renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.autoClear = false; rt.scissorTest = true;
-  FANS.forEach(([jersey, trim], c) => {
+  fans.forEach(([jersey, trim], c) => {
     const team: Team = { name: '  ', jersey, trim, ink: trim, pants: ['#23283a', '#3b4250', '#6b6457', '#191c22'][c % 4], cap: trim };
     const p = new Player(gltf, team, '', '', '', 'fan', false, c * 5 + 2); p.tag.visible = false; s.add(p.root);
     p.root.rotation.y = ((c * 7) % 5 - 2) * 0.09;
@@ -47,17 +48,17 @@ function buildCrowd(tex: THREE.Texture, seats: { s: SeatSpot; lum: number; r: nu
   const pos: number[] = [], info: number[] = [], lum: number[] = [];
   for (const { s, lum: l } of seats) {
     const home = rnd() < (s.p.x > 0 ? 0.88 : 0.45), v = Math.floor(rnd() * 4) + (home ? 0 : 4);
-    pos.push(s.p.x, s.p.y, s.p.z); info.push(v, rnd(), 0.93 + rnd() * 0.14, FANS[v][2]); lum.push(l);
+    pos.push(s.p.x, s.p.y, s.p.z); info.push(v, rnd(), 0.93 + rnd() * 0.14, v < 4 ? 1 : 0); lum.push(l);
   }
   const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(CW, CH).translate(0, CH / 2, 0);
   g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
   g.setAttribute('seat', new THREE.InstancedBufferAttribute(new Float32Array(pos), 3)); g.setAttribute('info', new THREE.InstancedBufferAttribute(new Float32Array(info), 4)); g.setAttribute('lum', new THREE.InstancedBufferAttribute(new Float32Array(lum), 1));
   g.instanceCount = lum.length;
   const mat = new THREE.ShaderMaterial({
-    uniforms: { map: { value: tex }, time: { value: 0 }, cheer: { value: 0 }, dim: { value: 0.62 * LEVEL } }, side: THREE.DoubleSide,
-    vertexShader: `attribute vec3 seat; attribute vec4 info; attribute float lum; uniform float time, cheer; varying vec2 vUv; varying float vD;
+    uniforms: { map: { value: tex }, time: { value: 0 }, cheer: { value: 0 }, side: { value: 1 }, dim: { value: 0.62 * LEVEL } }, side: THREE.DoubleSide,
+    vertexShader: `attribute vec3 seat; attribute vec4 info; attribute float lum; uniform float time, cheer, side; varying vec2 vUv; varying float vD;
       void main() {
-        float up = step(info.y, cheer * info.w * 1.05);
+        float up = step(info.y, cheer * mix(1.0 - info.w, info.w, side) * 1.05);
         float beat = fract(time * mix(0.55, 1.5, up) + info.y * 7.0);
         float row = up * 2.0 + step(0.5, beat);
         float fx = mix(uv.x, 1.0 - uv.x, step(0.5, fract(info.y * 31.0)));
@@ -78,8 +79,9 @@ function buildCrowd(tex: THREE.Texture, seats: { s: SeatSpot; lum: number; r: nu
 }
 
 // ------------------------------------------------------------------ building
-export interface Board { away: string; home: string; awayScores: string[]; homeScores: string[]; inn: number; half: 0 | 1; batter: string; number: string }
-export interface Stadium { group: THREE.Group; update(t: number, cheer: number, scored: boolean): void }
+/** What the main board and LED ribbon say. `rows` are runs by inning, away first; null = not batted yet. */
+export interface Board { rows: (number | null)[][]; text: string; big: boolean; ribbon: string }
+export interface Stadium { group: THREE.Group; show(b: Board): void; update(t: number, cheer: number, homeFans: boolean): void }
 export interface StadiumAssets { model: GLTF; light: THREE.Texture; field: THREE.Texture; meta: { bowl: [number, number][][]; len: Record<string, number>; pad: number } }
 
 export async function loadStadium(gltf: GLTFLoader): Promise<StadiumAssets> {
@@ -101,7 +103,7 @@ function lightReader({ light, meta }: StadiumAssets) {
   };
 }
 
-export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: StadiumAssets, board: Board, hq: boolean): Stadium {
+export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: StadiumAssets, teams: { away: string; home: string; kits: { home: Team; away: Team } }, hq: boolean): Stadium {
   const G = new THREE.Group(); G.add(assets.model.scene);
   const len = assets.meta.len, tile = (t: THREE.Texture, w: number, h: number) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.repeat.set(1 / w, 1 / h); t.offset.y = 1 - 1 / h; return t; };
   const lit = (color: string, map: THREE.Texture | null = null) => new THREE.MeshBasicMaterial({ color, map, lightMap: assets.light, lightMapIntensity: 2 * LEVEL * Math.PI, side: THREE.DoubleSide });
@@ -127,12 +129,12 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
     g.fillStyle = '#2b323d'; for (let i = 0; i <= 8; i++) g.fillRect(i * 128 - 2, 0, 4, 128);
   });
   const ribbon = (s: string, col: string, bg: string) => tile(canvasTex(2048, 96, (g) => { g.fillStyle = bg; g.fillRect(0, 0, 2048, 96); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = col; let px = 66; do g.font = `800 ${px--}px ${FONT}`; while (g.measureText(s).width > 900); for (const x of [512, 1536]) g.fillText(s, x, 50); g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 96; y += 3) g.fillRect(0, y, 2048, 1); }), 42, 1.4);
-  const calm = ribbon(`台灣大賽 第四戰　${board.away} VS ${board.home}`, '#ffd35a', '#0a1430'), hot = ribbon(`再見安打！　${board.batter}　${board.home} 勝利`, '#14213f', '#ffbe0a');
+  const ribbons = new Map<string, THREE.Texture>(), strip = (text: string, hot: boolean) => { const k = text + hot; if (!ribbons.has(k)) ribbons.set(k, hot ? ribbon(text, '#14213f', '#ffbe0a') : ribbon(text, '#ffd35a', '#0a1430')); return ribbons.get(k)!; };
   const netTex = canvasTex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = 'rgba(8,8,10,.9)'; g.lineWidth = 5; g.strokeRect(0, 0, 64, 64); }); netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping; netTex.repeat.set(14, 14);
   const cv = document.createElement('canvas'); cv.width = 1536; cv.height = 512; const bt = new THREE.CanvasTexture(cv); bt.colorSpace = THREE.SRGBColorSpace; bt.anisotropy = 8; bt.flipY = false;
 
   // --- materials by object name
-  const led = new THREE.MeshBasicMaterial({ map: calm, side: THREE.DoubleSide }), concrete = tile(speck, 3, 3);
+  const led = new THREE.MeshBasicMaterial({ map: strip(`${teams.away} VS ${teams.home}`, false), side: THREE.DoubleSide }), concrete = tile(speck, 3, 3);
   const mats: Record<string, THREE.Material> = {
     Bowl: lit('#6d7480', concrete), Ledge: lit('#6d7480', concrete), Cap: lit('#e2aa10'), LEDCap: lit('#3a424e'), ClubWall: lit('#4a515c', concrete), Soffit: lit('#3a424e'), Rim: lit('#39414d'),
     WallOF: lit('#ffffff', tile(pad(8192, 192, len.WallOF, true), len.WallOF, 2.6)), WallFoul: lit('#ffffff', tile(pad(960, 128, 24, false), 24, 1.5)),
@@ -152,7 +154,7 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
   // --- people and seats
   const lum = lightReader(assets); let q = 5; const rnd = () => ((q = (q * 16807) % 2147483647) / 2147483647);
   const spots = seating().map((s) => ({ s, lum: lum(s), r: rnd() })), taken = spots.filter((x) => x.r > 0.07 && (hq || x.r > 0.45));
-  const crowd = buildCrowd(crowdAtlas(renderer, gltf, hq ? 192 : 96), taken); G.add(crowd);
+  const crowd = buildCrowd(crowdAtlas(renderer, gltf, hq ? 192 : 96, fansOf(teams.kits.home, teams.kits.away)), taken); G.add(crowd);
   const seen = spots.filter((x) => x.r <= 0.07 || (hq && x.s.tier === 0 && x.s.row < 5));
   if (seatMesh) {
     const root = seatMesh as THREE.Object3D; root.removeFromParent(); root.updateMatrixWorld(true);
@@ -164,29 +166,23 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
     });
   }
 
-  const drawBoard = (scored: boolean) => {
+  const drawBoard = (b: Board) => {
     const g = cv.getContext('2d')!; g.fillStyle = '#070b14'; g.fillRect(0, 0, 1536, 512); g.textBaseline = 'middle';
-    const n = Math.max(9, board.inn), x0 = 330, cw = (1536 - x0 - 150) / n;
+    const n = Math.max(9, b.rows[0].length, b.rows[1].length), x0 = 330, cw = (1536 - x0 - 150) / n;
     g.font = `600 40px ${FONT}`; g.textAlign = 'center'; g.fillStyle = '#8fa0bd';
     for (let i = 0; i < n; i++) g.fillText(String(i + 1), x0 + cw * (i + 0.5), 56); g.fillText('R', 1450, 56);
-    ([[board.away, board.awayScores, 0], [board.home, board.homeScores, 1]] as const).forEach(([name, sc, h], r) => {
-      const y = 150 + r * 104; g.fillStyle = r ? '#2b2205' : '#2a0c10'; g.fillRect(0, y - 46, 1536, 92);
-      g.textAlign = 'left'; g.font = `800 56px ${FONT}`; g.fillStyle = r ? '#ffc52e' : '#ff6a70'; g.fillText(name, 26, y);
-      g.textAlign = 'center'; g.fillStyle = '#f4f1ea'; let sum = 0;
-      sc.forEach((v, i) => { const now = i + 1 === board.inn && h === board.half; if (i + 1 > board.inn) return; const val = now && !scored ? '' : v; sum += Number(val) || 0; g.fillText(val, x0 + cw * (i + 0.5), y); });
+    [teams.away, teams.home].forEach((name, r) => {
+      const y = 150 + r * 104, kit = r ? teams.kits.home : teams.kits.away, c = new THREE.Color(kit.jersey), hex = (k: number, l: number) => '#' + c.clone().multiplyScalar(k).lerp(new THREE.Color('#ffffff'), l).getHexString(); g.fillStyle = hex(0.05, 0); g.fillRect(0, y - 46, 1536, 92);
+      g.textAlign = 'left'; g.font = `800 56px ${FONT}`; g.fillStyle = hex(1, 0.22); g.fillText(name, 26, y);
+      g.textAlign = 'center'; g.fillStyle = '#f4f1ea'; let sum = 0; b.rows[r].forEach((v, i) => { sum += v ?? 0; g.fillText(v === null ? '' : String(v), x0 + cw * (i + 0.5), y); });
       g.font = `900 64px ${FONT}`; g.fillStyle = '#ffc52e'; g.fillText(String(sum), 1450, y);
     });
-    g.textAlign = 'left'; g.font = `800 ${scored ? 104 : 72}px ${FONT}`; g.fillStyle = scored ? '#ffc52e' : '#f4f1ea';
-    g.fillText(scored ? `再見安打！ ${board.batter}` : `打者　${board.number}　${board.batter}`, 40, 410); bt.needsUpdate = true;
+    g.textAlign = 'left'; let px = b.big ? 104 : 72; do g.font = `800 ${px--}px ${FONT}`; while (g.measureText(b.text).width > 1440); g.fillStyle = b.big ? '#ffc52e' : '#f4f1ea'; g.fillText(b.text, 40, 410); bt.needsUpdate = true;
   };
-  let state: boolean | null = null;
+  let state = '';
   return {
     group: G,
-    update(t, cheer, scored) {
-      const u = (crowd.material as THREE.ShaderMaterial).uniforms; u.time.value = t; u.cheer.value = cheer;
-      calm.offset.x = hot.offset.x = t * 0.03;
-      if (scored !== state) { state = scored; drawBoard(scored); led.map = scored ? hot : calm; }
-    },
+    show(b) { const k = JSON.stringify(b); if (k === state) return; state = k; drawBoard(b); led.map = strip(b.ribbon, b.big); },
+    update(t, cheer, homeFans) { const u = (crowd.material as THREE.ShaderMaterial).uniforms; u.time.value = t; u.cheer.value = cheer; u.side.value = homeFans ? 1 : 0; led.map!.offset.x = t * 0.03; },
   };
 }
-
