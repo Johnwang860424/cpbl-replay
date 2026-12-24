@@ -61,6 +61,7 @@ async function main() {
   // reflections come from the dome itself, seen from the plate
   scene.environment = new THREE.PMREMGenerator(renderer).fromScene(scene, 0, 0.5, 400, { position: new THREE.Vector3(0, 1.4, -2) }).texture; scene.environmentIntensity = 0.85;
   const cast = new THREE.Group(); scene.add(cast); const squad = new Squad(gltf, cast, hq), hits = game.pas.filter(isHit), title = /TaiwanSeries-G(\d+)/.exec(game.id);
+  document.title = `${title ? `${game.date.slice(0, 4)} 台灣大賽第 ${title[1]} 戰` : `${game.season} ${game.away} VS ${game.home}`} 3D 重播`;
   let pa!: PA, play!: Play, LIVE = 0, TOTAL = 0;
   /** Screen time -> play time through the shot list. */
   const map = (T: number): [number, boolean] => { let u = T; for (const s of play.shots) { const d = (s.b - s.a) / s.rate; if (u <= d) return [s.a + u * s.rate, s.replay]; u -= d; } const e = play.shots[play.shots.length - 1]; return [e.b, e.replay]; };
