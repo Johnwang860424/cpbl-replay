@@ -12,4 +12,7 @@ $T resize ../assets/build/raw.glb ../assets/build/a.glb --width 1024 --height 10
 $T webp ../assets/build/a.glb ../assets/build/b.glb --quality 88 >/dev/null
 $T resample ../assets/build/b.glb ../assets/build/c.glb >/dev/null
 $T meshopt ../assets/build/c.glb public/models/player.glb --level medium >/dev/null
-ls -la public/models/player.glb
+node -e "
+const s=require('module').createRequire(process.cwd()+'/node_modules/@gltf-transform/cli/package.json')('sharp');
+s('../assets/build/facemask.png').webp({quality:90}).toFile('public/models/facemask.webp').catch(e=>{console.error(e);process.exit(1)})"
+ls -la public/models/player.glb public/models/facemask.webp

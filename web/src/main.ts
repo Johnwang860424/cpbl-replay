@@ -42,12 +42,14 @@ const CAMS: [Cam, string][] = [['auto', '導播'], ['tv', '中外野'], ['catche
 
 async function main() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [game, gltf, dome] = await Promise.all([
+  const [game, gltf, dome, mask] = await Promise.all([
     fetch('games/CPBL-2026-TaiwanSeries-G4.json').then((r) => r.json() as Promise<Game>),
     loader.loadAsync('models/player.glb', (e) => { if (e.total) $('bar').style.width = `${(e.loaded / e.total) * 100}%`; }),
     loadStadium(loader),
+    new THREE.TextureLoader().loadAsync('models/facemask.webp'),
     document.fonts.ready,
   ]);
+  mask.flipY = false; mask.anisotropy = 4; gltf.userData.mask = mask;
   const pa = game.pas[game.pas.length - 1];
   const stadium = buildStadium(renderer, gltf, dome, { away: game.away, home: game.home, awayScores: game.awayScores, homeScores: game.homeScores, inn: pa.inn, half: pa.half, batter: pa.batter, number: (pa.half ? game.numbers.home : game.numbers.away)[pa.batter] }, hq);
   scene.add(buildField(hq, dome.field), stadium.group);

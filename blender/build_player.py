@@ -105,6 +105,14 @@ shirt = part["Shirt"]
 jersey = duplicate(shirt, "Jersey", lambda c: abs(c.x) <= SLEEVE_CUT)
 under = duplicate(shirt, "Undershirt", lambda c: abs(c.x) > SLEEVE_CUT - 0.07)
 
+bm = bmesh.new(); bm.from_mesh(jersey.data)          # square off the sleeve hem: the cut follows ragged triangles
+mw_, inv_ = jersey.matrix_world, jersey.matrix_world.inverted()
+for v in bm.verts:
+    c = mw_ @ v.co
+    if v.is_boundary and abs(c.x) > SLEEVE_CUT - 0.07:
+        c.x = math.copysign(SLEEVE_CUT, c.x); v.co = inv_ @ c
+bm.to_mesh(jersey.data); bm.free()
+
 
 def loosen(co, n):
     s = smooth(0.2, SLEEVE_CUT, abs(co.x))
@@ -497,6 +505,129 @@ def glove(name, size, mitt):
 glove("Glove", 1.25, False)
 glove("Mitt", 1.4, True)
 
+# ------------------------------------------------------------------ faces and builds
+# Generic variation only: nothing here is modelled on a real player.
+import numpy as np
+U0, V0, US, VS = 0.5, 0.46, 0.5, 0.54          # part of the source atlas that holds head, hands and eyes
+SKIN = 1024
+body_mat = body.data.materials[0]
+src_img = {}
+for n in body_mat.node_tree.nodes:
+    if n.type == "TEX_IMAGE" and n.outputs[0].links:
+        src_img[n.outputs[0].links[0].to_node.type + "." + n.outputs[0].links[0].to_socket.name] = n.image
+
+
+def crop(img, name, data):
+    w, h = img.size
+    a = np.empty(w * h * 4, np.float32); img.pixels.foreach_get(a); a = a.reshape(h, w, 4)
+    c = a[int(V0 * h):, int(U0 * w):]
+    im = bpy.data.images.new(name, c.shape[1], c.shape[0]); im.colorspace_settings.name = "Non-Color" if data else "sRGB"
+    im.pixels.foreach_set(c.ravel()); im.scale(SKIN, SKIN); im.pack()
+    return im
+
+
+M_SKIN = material("skin", (1, 1, 1), 0.6)
+nt = M_SKIN.node_tree; bsdf = nt.nodes["Principled BSDF"]
+tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = crop(src_img["BSDF_PRINCIPLED.Base Color"], "skin_color", False)
+nt.links.new(tex.outputs[0], bsdf.inputs["Base Color"])
+ntx = nt.nodes.new("ShaderNodeTexImage"); ntx.image = crop(src_img["NORMAL_MAP.Color"], "skin_normal", True)
+nm_ = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(ntx.outputs[0], nm_.inputs["Color"]); nt.links.new(nm_.outputs[0], bsdf.inputs["Normal"])
+uvd = body.data.uv_layers[0].data
+buf = np.empty(len(uvd) * 2, np.float32); uvd.foreach_get("uv", buf); buf = buf.reshape(-1, 2)
+assert buf[:, 0].min() > U0 - 0.02 and buf[:, 1].min() > V0 - 0.02, (buf.min(0))
+buf = (buf - (U0, V0)) / (US, VS); uvd.foreach_set("uv", buf.astype(np.float32).ravel())
+set_material(body, M_SKIN)
+
+# position map: rasterise head triangles into the skin atlas, then paint hair masks from 3D landmarks
+RES = 512
+mwb = np.array(body.matrix_world)
+vco = np.empty(len(body.data.vertices) * 3, np.float32); body.data.vertices.foreach_get("co", vco)
+vco = (np.c_[vco.reshape(-1, 3), np.ones(len(vco) // 3)] @ mwb.T)[:, :3]
+body.data.calc_loop_triangles()
+pos = np.full((RES, RES, 3), np.nan)
+for t in body.data.loop_triangles:
+    P3 = vco[list(t.vertices)]
+    if P3[:, 2].min() < 1.44 or np.abs(P3[:, 0]).max() > 0.2:
+        continue
+    T2 = buf[list(t.loops)] * RES
+    if T2[:, 1].max() < 0.19 * RES and T2[:, 0].min() > 0.6 * RES:      # eyeballs
+        continue
+    lo, hi = np.maximum(np.floor(T2.min(0)).astype(int) - 1, 0), np.minimum(np.ceil(T2.max(0)).astype(int) + 2, RES)
+    if (hi <= lo).any():
+        continue
+    X, Y = np.meshgrid(np.arange(lo[0], hi[0]) + 0.5, np.arange(lo[1], hi[1]) + 0.5)
+    (x1, y1), (x2, y2), (x3, y3) = T2
+    d = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3)
+    if abs(d) < 1e-9:
+        continue
+    a = ((y2 - y3) * (X - x3) + (x3 - x2) * (Y - y3)) / d; b = ((y3 - y1) * (X - x3) + (x1 - x3) * (Y - y3)) / d; c = 1 - a - b
+    m = (a > -0.08) & (b > -0.08) & (c > -0.08)
+    pos[Y[m].astype(int), X[m].astype(int)] = a[m][:, None] * P3[0] + b[m][:, None] * P3[1] + c[m][:, None] * P3[2]
+ok = ~np.isnan(pos[..., 0]); px, py, pz = (np.nan_to_num(pos[..., i], nan=9.0) for i in range(3)); ax_ = np.abs(px)
+st = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+g = lambda x, m, w: np.exp(-((x - m) / w) ** 2)
+MZ = 1.572                                      # mouth line
+front = st(0.03, -0.02, py)
+lips = np.exp(-((px / 0.030) ** 2 + ((pz - MZ) / 0.0105) ** 2) ** 2) * st(-0.09, -0.11, py)
+cheek_line = 1.548 + 0.062 * np.clip((ax_ - 0.028) / 0.05, 0, 1) ** 1.25    # beard rises toward the ears
+beard = st(0.010, -0.004, pz - cheek_line) * st(1.488, 1.512, pz) * front
+beard = np.maximum(beard, st(0.020, 0.012, ax_ - 0.0) * st(1.60, 1.585, pz) * st(1.49, 1.51, pz) * front) * (1 - lips)
+stache = g(pz, MZ + 0.0165 - 0.10 * ax_, 0.0068) * st(0.040, 0.030, ax_) * st(-0.085, -0.10, py) * (1 - 0.35 * g(px, 0, 0.004))
+goatee = np.exp(-((px / 0.025) ** 2 + ((pz - 1.543) / 0.0165) ** 2) ** 2) * st(-0.08, -0.10, py) * (1 - lips)
+arch = 1.6665 + 0.0065 * np.sin(np.clip((ax_ - 0.012) / 0.046, 0, 1) * 2.3)
+brow = g(pz, arch, 0.0052) * st(0.010, 0.016, ax_) * st(0.062, 0.052, ax_) * st(-0.05, -0.075, py)
+side = st(0.076, 0.082, ax_) * st(-0.055, -0.045, py) * st(-0.012, -0.022, py) * st(1.60, 1.612, pz) * st(1.70, 1.68, pz)
+scalp = np.maximum(st(1.688, 1.712, pz), st(-0.01, 0.018, py) * st(1.57, 1.60, pz))
+mask = np.zeros((RES, RES * 2, 4), np.float32); mask[..., 3] = 1
+for i, ch in enumerate((beard, stache, goatee)):
+    mask[:, :RES, i] = ch * ok
+for i, ch in enumerate((brow, scalp, side)):
+    mask[:, RES:, i] = ch * ok
+mi = bpy.data.images.new("facemask", RES * 2, RES); mi.colorspace_settings.name = "Non-Color"; mi.pixels.foreach_set(mask.ravel())
+mi.file_format = "PNG"; mi.filepath_raw = os.path.join(os.path.dirname(OUT), "facemask.png"); mi.save()
+
+
+def shape(o, name, fn):
+    """Shape key from fn(world_co, world_normal) -> offset."""
+    if not o.data.shape_keys:
+        o.shape_key_add(name="Basis")
+    k = o.shape_key_add(name=name); mw = o.matrix_world; inv = mw.inverted(); nmm = mw.to_3x3().inverted().transposed()
+    for v in o.data.vertices:
+        c = mw @ v.co; d = fn(c, (nmm @ v.normal).normalized())
+        if d.length > 1e-6:
+            k.data[v.index].co = inv @ (c + d)
+    k.value = 0
+
+
+def ball(c, m, r):
+    return math.exp(-(((c.x - m[0]) / r[0]) ** 2 + ((c.y - m[1]) / r[1]) ** 2 + ((c.z - m[2]) / r[2]) ** 2))
+
+
+def head_only(fn):
+    return lambda c, n: fn(c, n) if c.z > 1.49 and abs(c.x) < 0.2 else Vector()
+
+
+low = lambda z: smooth(1.612, 1.56, z) * smooth(1.495, 1.535, z)
+shape(body, "JawWide", head_only(lambda c, n: Vector((c.x * 0.15 * low(c.z), 0, 0))))
+shape(body, "ChinLong", head_only(lambda c, n: Vector((0, -0.004, -0.011)) * smooth(1.575, 1.535, c.z) * smooth(1.495, 1.525, c.z) * smooth(-0.02, -0.09, c.y)))
+shape(body, "NoseWide", head_only(lambda c, n: Vector((c.x * 0.42, 0, 0)) * ball(c, (0, -0.13, 1.607), (0.028, 0.03, 0.018))))
+shape(body, "NoseFlat", head_only(lambda c, n: Vector((0, 0.0085, -0.001)) * ball(c, (0, -0.147, 1.614), (0.014, 0.022, 0.024))))
+shape(body, "CheekFull", head_only(lambda c, n: n * 0.0055 * (ball(c, (0.056, -0.085, 1.600), (0.030, 0.05, 0.034)) + ball(c, (-0.056, -0.085, 1.600), (0.030, 0.05, 0.034)))))
+shape(body, "LipsFull", head_only(lambda c, n: Vector((0, -0.0026, (c.z - MZ) * 0.35)) * ball(c, (0, -0.128, MZ), (0.026, 0.02, 0.011))))
+
+
+def bulk(c, n):
+    """Belly, chest and thigh; sleeves a little. Negative influence gives a lean build."""
+    torso = smooth(0.95, 1.08, c.z) * smooth(1.47, 1.32, c.z) * smooth(0.26, 0.16, abs(c.x))
+    legs_ = smooth(0.42, 0.62, c.z) * smooth(1.06, 0.98, c.z)
+    arm_ = smooth(0.18, 0.26, abs(c.x)) * smooth(1.2, 1.3, c.z)
+    belly = ball(c, (0, -0.12, 1.12), (0.15, 0.12, 0.13))
+    return n * (0.014 * torso + 0.012 * legs_ + 0.007 * arm_) + Vector((0, -0.024 * belly, 0))
+
+
+for o in (jersey, under, pants, leg_objs[0], chest):
+    shape(o, "Bulk", bulk)
+
 # ------------------------------------------------------------------ bat: its own bone so clips can animate it
 activate(arm)
 bpy.ops.object.mode_set(mode="EDIT")
@@ -696,5 +827,5 @@ if PREVIEW:
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format="GLB", export_animation_mode="ACTIONS", export_image_format="JPEG",
                           export_jpeg_quality=85, export_force_sampling=True, export_optimize_animation_size=True,
-                          export_yup=True, export_apply=False)
+                          export_yup=True, export_apply=False, export_morph=True, export_morph_normal=False)
 print("EXPORTED", OUT, os.path.getsize(OUT) // 1024, "KB")
