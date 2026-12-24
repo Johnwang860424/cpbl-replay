@@ -13,6 +13,7 @@ import { BASES } from './diamond.ts';
 import { AtBat } from './atbat';
 import { finalEvent, inPlay, isHit, labelOf, lineScore, playable, ranLabel, ranOut, type Game, type PA } from './plan.ts';
 import { Play } from './play';
+import { Timeline } from './timeline';
 import { Quiet } from './quiet';
 import { PITCH, Squad, ss, type Stage } from './stage';
 import type { Team } from './player';
@@ -45,6 +46,8 @@ addEventListener('resize', resize); resize();
 
 const FIELD: Record<string, string> = { '7': '左外野', '8': '中外野', '9': '右外野', '78': '左中外野', '89': '右中外野', '3': '一壘方向', '4': '二壘方向', '5': '三壘方向', '6': '游擊方向', '34': '一、二壘間', '56': '三遊間', '1': '投手前', '13': '投手前', '15': '投手前', '2': '本壘前', '23': '本壘前', '25': '本壘前' };
 const where = (pa: PA) => pa.loc?.endsWith('F') ? '界外' : FIELD[/^\d+/.exec(pa.loc ?? '')?.[0] ?? ''] ?? '', how = (pa: PA) => ({ G: '滾地', L: '平飛', F: '高飛', P: '內野高飛' })[pa.traj ?? ''] ?? '';
+/** Team colours stepped to read as lines on the dark panel. */
+const LINES: Record<string, string> = { 中信兄弟: '#c89200', 味全龍: '#e0484c' };
 type Cam = 'auto' | 'tv' | 'catcher' | 'side' | 'free';
 const CAMS: [Cam, string][] = [['auto', '導播'], ['tv', '中外野'], ['catcher', '捕手後方'], ['side', '打擊區'], ['free', '自由']];
 
@@ -112,34 +115,47 @@ async function main() {
   const playBtn = $('play'), seek = $<HTMLInputElement>('seek');
   const setPlaying = (p: boolean) => { playing = p; playBtn.textContent = p ? '❚❚' : '▶'; };
   // --- the reel: the game's key plate appearances in order, joined by a card that also hides the loading
-  const reel = game.key.map((i) => shown.find((p) => p.i === i)).filter((p): p is PA => !!p), CARD = 2.1, COVER = 0.34;
-  let card: { to: PA; t: number; loaded: boolean; warm: number[] } | null = null;
-  const beside = (dir: 1 | -1, from: number) => (dir > 0 ? reel.find((p) => p.i > from) : [...reel].reverse().find((p) => p.i < from));
+  const reel = game.key.map((i) => shown.find((p) => p.i === i)).filter((p): p is PA => !!p), COVER = 0.34;
+  let mode: 'reel' | 'full' = q.get('mode') === 'full' ? 'full' : 'reel';
+  const list = () => (mode === 'full' ? shown : reel);
+  /** In the full game only the key moments get their slow-motion replay. */
+  const until = () => (mode === 'full' && !reel.includes(pa) ? LIVE : TOTAL);
+  let card: { to: PA; len: number; t: number; loaded: boolean; warm: number[] } | null = null;
+  const beside = (dir: 1 | -1, from: number) => (dir > 0 ? list().find((p) => p.i > from) : [...list()].reverse().find((p) => p.i < from));
   const here = () => card?.to ?? pa;
-  const cue = () => { const i = reel.indexOf(here()); $('nth').textContent = i < 0 ? '' : `${i + 1} / ${reel.length}`; $<HTMLButtonElement>('next').disabled = !beside(1, here().i); $<HTMLButtonElement>('prev').disabled = !beside(-1, here().i) && T < 1.5; };
+  const cue = () => { const l = list(), i = l.indexOf(here()); $('nth').textContent = i < 0 ? '' : `${i + 1} / ${l.length}`; $<HTMLButtonElement>('next').disabled = !beside(1, here().i); $<HTMLButtonElement>('prev').disabled = !beside(-1, here().i) && T < 1.5; };
   const drawCard = (p: PA) => {
-    const e = p.events.find((x) => x.t !== 'SUB')!, on = e.at.reduce((m, b) => m | (1 << (b - 1)), 0), outs = e.outs - e.moves.filter((m) => m.out).length, names = e.at.slice().sort().map((b) => '一二三'[b - 1]), s = [...p.score0], n = reel.indexOf(p);
+    const e = p.events.find((x) => x.t !== 'SUB')!, on = e.at.reduce((m, b) => m | (1 << (b - 1)), 0), outs = e.outs - e.moves.filter((m) => m.out).length, names = e.at.slice().sort().map((b) => '一二三'[b - 1]), s = [...p.score0], n = reel.indexOf(p), k = shown.indexOf(p);
     s[p.half] -= p.events.slice(0, -1).flatMap((x) => (x === finalEvent(p) ? [] : x.moves)).filter((m) => m.run).length;
     const d = (x: number, y: number, f: boolean) => `<rect x="${x - 7}" y="${y - 7}" width="14" height="14" transform="rotate(45 ${x} ${y})" fill="${f ? '#f5b700' : 'none'}" stroke="#f5b700" stroke-width="1.5"/>`;
-    $('card').innerHTML = `<div class="in"><div class="n">${n < 0 ? '單一打席' : `關鍵打席 ${n + 1} / ${reel.length}`}</div><div class="when">${p.inn} 局${p.half ? '下' : '上'}</div><div class="score"><span style="--t:${team(game.away).jersey}">${game.away}</span><b>${s[0]} : ${s[1]}</b><span style="--t:${team(game.home).jersey}">${game.home}</span></div><div class="sit"><svg viewBox="0 0 54 38" aria-hidden="true">${d(41, 26, !!(on & 1))}${d(27, 12, !!(on & 2))}${d(13, 26, !!(on & 4))}</svg><span>${outs ? `${outs} 出局` : '無人出局'}，${names.length === 3 ? '滿壘' : names.length ? `${names.join('、')}壘有人` : '壘上無人'}</span></div><div class="vs">投手 <b>${e.pitcher}</b>　對　打者 <b>${p.batter}</b></div></div>`;
+    $('card').innerHTML = `<div class="in"><div class="n">${mode === 'full' || n < 0 ? `第 ${k + 1} 個打席${n < 0 ? '' : '　★ 關鍵打席'}` : `關鍵打席 ${n + 1} / ${reel.length}`}</div><div class="when">${p.inn} 局${p.half ? '下' : '上'}</div><div class="score"><span style="--t:${team(game.away).jersey}">${game.away}</span><b>${s[0]} : ${s[1]}</b><span style="--t:${team(game.home).jersey}">${game.home}</span></div><div class="sit"><svg viewBox="0 0 54 38" aria-hidden="true">${d(41, 26, !!(on & 1))}${d(27, 12, !!(on & 2))}${d(13, 26, !!(on & 4))}</svg><span>${outs ? `${outs} 出局` : '無人出局'}，${names.length === 3 ? '滿壘' : names.length ? `${names.join('、')}壘有人` : '壘上無人'}</span></div><div class="vs">投手 <b>${e.pitcher}</b>　對　打者 <b>${p.batter}</b></div></div>`;
   };
-  const address = () => { const u = new URLSearchParams(Object.fromEntries(q)); u.delete('t'); u.set('pa', String(pa.i)); history.replaceState(null, '', `?${u}`); };
+  const address = () => { const u = new URLSearchParams(Object.fromEntries(q)); u.delete('t'); u.set('pa', String(pa.i)); if (mode === 'full') u.set('mode', 'full'); else u.delete('mode'); history.replaceState(null, '', `?${u}`); };
   /** Cut to a plate appearance behind its card. */
-  const go = (p: PA, run = true) => { drawCard(p); $('card').classList.add('on'); card = { to: p, t: 0, loaded: false, warm: [] }; $<HTMLSelectElement>('hits').value = String(p.i); cue(); if (run) setPlaying(true); };
+  const go = (p: PA, run = true) => { const quick = mode === 'full' && p.i === here().i + 1 && p.half === here().half && p.inn === here().inn; /* same half-inning: a short card */ drawCard(p); $('card').classList.add('on'); card = { to: p, len: quick ? 1.2 : 2.1, t: 0, loaded: false, warm: [] }; $<HTMLSelectElement>('hits').value = String(p.i); cue(); if (run) setPlaying(true); };
   /** Runs the card; false once the plate appearance may play. */
   const carding = (dt: number) => {
     if (!card) return false; card.t += dt;
     if (!card.loaded && card.t > COVER) { card.loaded = true; load(card.to); T = 0; address(); const w = ab.last.tContact; card.warm = [LIVE + 1, LIVE - 0.4, LIVE * 0.8, ...[w + 1.4, w + 0.6, w - 0.1].map((x) => ab.when(x)), 0.2].filter((x) => x >= 0); }
     else if (card.warm.length) { T = card.warm.pop()!; frame(0, true); T = 0; shot = ''; bugKey = pitchKey = ''; callKey = -1; } // everything it needs is on the graphics card before the lights go up
-    if (card.loaded && !card.warm.length && card.t > CARD) { card = null; $('card').classList.remove('on'); cue(); return false; }
+    if (card.loaded && !card.warm.length && card.t > card.len) { card = null; $('card').classList.remove('on'); cue(); return false; }
     return true;
   };
   const step = (dir: 1 | -1) => { if (dir < 0 && !card && T > 3) { T = 0; setPlaying(true); return; } const p = beside(dir, here().i); if (p) go(p); else if (dir < 0) { T = 0; setPlaying(true); } };
   for (const [id, dir] of [['prev', -1], ['next', 1]] as const) $(id).onclick = (e) => { step(dir); if (e.detail) (e.currentTarget as HTMLElement).blur(); }; // after a click, Space should pause, not skip again
-  const toggle = () => { if (!card && T >= TOTAL) { if (pa === reel[reel.length - 1]) return go(reel[0]); T = 0; } setPlaying(!playing); };
+  const curve = new Timeline($('curve'), { game, keys: reel, home: LINES[game.home] ?? team(game.home).jersey, away: LINES[game.away] ?? team(game.away).jersey, label: labelOf, pick: (p) => { if (playable(p)) go(p); } });
+  for (const [id, n] of [['weHome', game.home], ['weAway', game.away]]) { $(id).textContent = n; $(id).style.setProperty('--t', LINES[n] ?? team(n).jersey); }
+  const setMode = (m: typeof mode) => { mode = m; for (const b of $('mode').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.m === m)); };
+  setMode(mode);
+  for (const b of $('mode').querySelectorAll('button')) b.onclick = () => { // the full game starts from the top; the reel picks up at the next key moment
+    if (b.dataset.m === mode) return; setMode(b.dataset.m as typeof mode); if (mode === 'full') go(shown[0]); else if (reel.includes(here())) { cue(); address(); } else go(beside(1, here().i) ?? reel[0]);
+  };
+  $('share').onclick = async () => { const u = new URL(location.href); u.searchParams.delete('t'); let ok = true; try { await navigator.clipboard.writeText(u.href); } catch { ok = false; } $('share').textContent = ok ? '已複製' : '請複製網址列'; setTimeout(() => ($('share').textContent = '複製連結'), 1800); };
+  const toggle = () => { if (!card && T >= until()) { const l = list(); if (pa === l[l.length - 1]) return go(l[0]); T = 0; } setPlaying(!playing); };
   playBtn.onclick = toggle; seek.oninput = () => { if (card) return; T = Number(seek.value) * TOTAL; setPlaying(false); cue(); };
   addEventListener('keydown', (e) => {
     const on = e.target as HTMLElement; if (e.code === 'Space' && on.tagName !== 'BUTTON') { e.preventDefault(); toggle(); }
+    if (on.id === 'curve') return;
     if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && !/INPUT|SELECT/.test(on.tagName)) step(e.code === 'ArrowRight' ? 1 : -1);
   });
   setPlaying(playing);
@@ -182,7 +198,7 @@ async function main() {
 
   function frame(dt: number, hidden = false) {
     if (!hidden && card) { if (carding(playing ? dt : 0)) dt = 0; }
-    if (playing && !card && !hidden) { const was = T; T += dt; if (T >= TOTAL) { T = TOTAL; const p = reel.includes(pa) ? beside(1, pa.i) : undefined; if (p) go(p); else setPlaying(false); } if (was < 1.5 !== T < 1.5) cue(); }
+    if (playing && !card && !hidden) { const was = T; T += dt; if (T >= until() && (T < until() + 0.2 || T >= TOTAL)) { T = Math.min(T, TOTAL); const p = list().includes(pa) ? beside(1, pa.i) : undefined; if (p) go(p); else setPlaying(false); } if (was < 1.5 !== T < 1.5) cue(); }
     const { scene: play, t, replay } = ab.at(T); if (play !== scene_) { ab.scenes.forEach((x) => { x.group.visible = x === play; }); scene_ = play; if (shot !== 'tv') shot = ''; } play.group.visible = true;
     play.update(t, camera); direct(play, t, replay, playing ? dt : 0); play.update(t, camera);
     play.setTags(shot.startsWith('base') || shot === 'home' ? 'run' : shot); if (replay || shot === 'side' || shot === 'plate') play.hideTags();
@@ -191,7 +207,7 @@ async function main() {
     const f = orbit.target; const near = shot === 'side'; const s = near ? 4.5 : shot === 'tv' ? 13 : 26;
     const c = key.shadow.camera; if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 160; c.updateProjectionMatrix(); }
     const fx = shot === 'tv' ? 0 : f.x, fz = shot === 'tv' ? -9 : f.z; key.target.position.set(fx, 0, fz); key.position.set(fx + 22, 62, fz + 26);
-    seek.value = String(T / TOTAL);
+    seek.value = String(T / TOTAL); if (!hidden) curve.move(card ? (card.loaded || card.to.i === pa.i ? card.to.i : pa.i + 0.999) : pa.i + Math.min(1, T / Math.max(LIVE, 0.1)) * 0.999);
     const landed = t > play.tContact - 0.03, told = play.told, i = ab.scenes.indexOf(play), before = ab.scenes.slice(0, Math.max(0, i)).reverse().find((x) => x.pitchEv.t === 'PITCH')?.pitchEv, ev = play.pitchEv, quiet = play instanceof Quiet, thrown = !quiet || !!play.pitch;
     $('pitch').classList.toggle('on', thrown && t > play.tRelease + 0.1 && (replay || !last || t < told + (quiet ? 0.2 : -0.6))); if (i !== callKey) { callKey = i; if (calls[i]) $('call').innerHTML = calls[i]; } $('call').classList.toggle('on', !replay && t > told); $('replayTag').classList.toggle('on', replay); spill(last && (replay || t > told));
     const pk = `${i}|${landed}`; if (thrown && pk !== pitchKey) { pitchKey = pk; drawPitch(play, landed); }
