@@ -11,7 +11,7 @@ import { buildField } from './field';
 import { buildStadium, loadStadium } from './stadium';
 import { BASES } from './diamond.ts';
 import { AtBat } from './atbat';
-import { finalEvent, inPlay, isHit, labelOf, lineScore, playable, type Game, type PA } from './plan.ts';
+import { finalEvent, inPlay, isHit, labelOf, lineScore, playable, ranLabel, ranOut, type Game, type PA } from './plan.ts';
 import { Play } from './play';
 import { Quiet } from './quiet';
 import { PITCH, Squad, ss, type Stage } from './stage';
@@ -69,34 +69,37 @@ async function main() {
   const CALLS: Record<string, string> = { S: '好球', SW: '揮空', B: '壞球', F: '界外', FT: '擦棒被捕', FOUL_BUNT: '觸擊界外', TRY_BUNT: '觸擊落空', BUNT: '觸擊', H: '擊出' };
   const load = (p: PA) => {
     ab?.dispose(); pa = p; ab = new AtBat(squad, game, pa, { bat: team(pa.half ? game.home : game.away), field: team(pa.half ? game.away : game.home), crew: TEAMS.crew }, hq); ab.scenes.forEach((x, i) => { cast.add(x.group); x.group.visible = !i; });
-    scene_ = ab.scenes[0]; LIVE = ab.live; TOTAL = ab.total; shot = ''; bugKey = ''; pitchKey = '';
+    scene_ = ab.scenes[0]; LIVE = ab.live; TOTAL = ab.total; shot = ''; bugKey = ''; pitchKey = ''; callKey = -1;
     const last = ab.last, side = pa.half, team_ = side ? game.home : game.away, we = side ? pa.homeWE : 1 - pa.homeWE, names = last.scorers.filter((n) => n !== pa.batter), runs = last.scores.length, code = last.pitchEv.code;
     const gone = (finalEvent(pa)?.moves ?? []).filter((m) => m.out && m.n !== pa.batter).map((m) => m.n);
     const how_ = inPlay(pa) ? `${where(pa)}${code === 'BUNT' ? '觸擊' : how(pa)}${gone.length ? `，${gone.join('、')} 出局` : ''}` : pa.result === 'SO' ? (code === 'S' ? '站著不動被三振' : code === 'FT' ? '擦棒被捕，三振出局' : code === 'FOUL_BUNT' ? '兩好球後觸擊界外，三振出局' : '揮棒落空') : pa.result === 'HBP' ? '被投球擊中，上一壘' : pa.result === 'IBB' ? '未投球，直接上一壘' : '選到四壞球，上一壘';
-    $('call').innerHTML = `<h1>${pa.batter} ${last.walkoff ? '再見' : ''}${last.walkoff && pa.result === '1B' ? '安打' : labelOf(pa)}</h1><p>${how_}${pa.result === 'HR' ? '，' + (runs > 1 ? `${runs} 分砲` : '陽春砲') : names.length ? `，${names.join('、')} 回本壘得分` : ''}<br>${team_}勝率 <b>${(we * 100).toFixed(1)}%</b> → <b>${THREE.MathUtils.clamp((we + pa.wpa) * 100, 0, 100).toFixed(1).replace(/\.0$/, '')}%</b></p>`;
+    const thrown = ranOut(pa);
+    calls = ab.scenes.map((x) => x.pitchEv.moves.filter((m) => m.t !== 'PA').map((m) => { const i = x.pitchEv.on0.indexOf(m.n), to = m.run ? 4 : x.pitchEv.to[i]; return `<h1>${m.n} ${ranLabel(m)}</h1><p>${m.out ? `在${'一二三本'[(to ?? 1) - 1]}壘${to === 4 ? '前' : ''}出局` : to === 4 ? '回本壘得分' : to ? `上${'一二三'[to - 1]}壘` : ''}</p>`; }).join(''));
+    if (thrown) calls[calls.length - 1] = `<h1>${thrown.n} ${ranLabel(thrown)}</h1><p>三人出局，${pa.batter} 的打席下一局重新開始<br>${team_}勝率 <b>${(we * 100).toFixed(1)}%</b> → <b>${THREE.MathUtils.clamp((we + pa.wpa) * 100, 0, 100).toFixed(1).replace(/\.0$/, '')}%</b></p>`;
+    else calls[calls.length - 1] = `<h1>${pa.batter} ${last.walkoff ? '再見' : ''}${last.walkoff && pa.result === '1B' ? '安打' : labelOf(pa)}</h1><p>${how_}${pa.result === 'HR' ? '，' + (runs > 1 ? `${runs} 分砲` : '陽春砲') : names.length ? `，${names.join('、')} 回本壘得分` : ''}<br>${team_}勝率 <b>${(we * 100).toFixed(1)}%</b> → <b>${THREE.MathUtils.clamp((we + pa.wpa) * 100, 0, 100).toFixed(1).replace(/\.0$/, '')}%</b></p>`;
     $<HTMLSelectElement>('hits').value = String(pa.i);
     Object.assign(window, { __dbg: { play: last, ab, scene, camera, renderer, LIVE, TOTAL, game, load } });
   };
 
   let T = Number(q.get('t') ?? 0), playing = !q.has('t'), cam: Cam = (q.get('cam') as Cam) ?? 'auto';
   /** Count, outs, runs and bases as they stand on screen. */
-  interface Now { runs: number; on: number; b: number; s: number; outs: number; done: boolean }
-  const drawBug = ({ runs: n, on, b, s: st, outs, done: over }: Now) => {
-    const s = [...pa.score0]; s[pa.half] += n; const walk = ab.last.walkoff && n > 0;
+  interface Now { /** Batting side's runs when the scene opened. */ base: number; runs: number; on: number; b: number; s: number; outs: number; done: boolean }
+  const drawBug = ({ base, runs: n, on, b, s: st, outs, done: over }: Now) => {
+    const s = [...pa.score0]; s[pa.half] = base + n; const walk = ab.last.walkoff && n > 0;
     const d = (x: number, y: number, f: boolean) => `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" transform="rotate(45 ${x} ${y})" fill="${f ? '#f5b700' : 'none'}" stroke="#f5b700" stroke-width="1.5"/>`;
     $('bug').innerHTML = `<div class="teams"><div class="team" style="--t:${team(game.away).jersey}">${game.away}<b>${s[0]}</b></div><div class="team" style="--t:${team(game.home).jersey}">${game.home}<b>${s[1]}</b></div></div><div class="state"><span>${pa.inn} 局${pa.half ? '下' : '上'}</span><svg class="bases" viewBox="0 0 44 32">${d(33, 21, !!(on & 1))}${d(22, 10, !!(on & 2))}${d(11, 21, !!(on & 4))}</svg><span class="count">${b}–${st}</span><span class="outs" aria-label="${outs} 出局">${[0, 1].map((i) => `<i class="${i < outs ? 'on' : ''}"></i>`).join('')}</span></div>`;
-    const rows = lineScore(game, pa.i, false), now = rows[pa.half], done = walk; now[pa.inn - 1] = (now[pa.inn - 1] ?? 0) + n; if (!done && pa.half === 1 && !now[pa.inn - 1] && !n && pa.inn > 9) now[pa.inn - 1] = null;
+    const before_ = game.pas.filter((p) => p.i < pa.i).at(-1)?.score1[pa.half] ?? 0, rows = lineScore(game, pa.i, false), now = rows[pa.half], done = walk; now[pa.inn - 1] = (now[pa.inn - 1] ?? 0) + n + base - before_; if (!done && pa.half === 1 && !now[pa.inn - 1] && !n && pa.inn > 9) now[pa.inn - 1] = null;
     const finish = pa.result === 'HR' ? '全壘打' : isHit(pa) ? '安打' : pa.result === 'HBP' ? '觸身球' : inPlay(pa) ? labelOf(pa) : '保送', num = (pa.half ? game.numbers.home : game.numbers.away)[pa.batter] ?? '', label = title ? `台灣大賽 第 ${title[1]} 戰` : game.season;
     stadium.show({ rows, big: n > 0, text: done ? `再見${finish}！ ${pa.batter}` : n ? `${pa.batter} ${n} 分打點！` : over && !isHit(pa) ? `${pa.batter}　${labelOf(pa)}` : `打者　${num}　${pa.batter}`, ribbon: done ? `再見${finish}！　${pa.batter}　${game.home} 勝利` : n ? `得分！　${pa.batter}　${pa.half ? game.home : game.away}` : `${label}　${game.away} VS ${game.home}` });
   };
-  let bugKey = '', shot = '', pitchKey = '';
+  let callKey = -1, calls: string[] = [], bugKey = '', shot = '', pitchKey = '';
   /** The panel for the pitch on screen. */
   const drawPitch = (sc: Stage, landed: boolean) => {
     // the zone from the pitcher's side, as the broadcast camera sees it; 100 units = half the plate width plus a ball
-    const upto = ab.scenes.indexOf(sc) + (landed ? 1 : 0), dots = ab.scenes.slice(0, upto).map((x, i) => ({ e: x.pitchEv, i })).filter(({ e }) => e.x != null && e.y != null && e.t === 'PITCH');
+    const all = ab.scenes.filter((x) => x.pitchEv.t === 'PITCH'), upto = all.indexOf(sc) + (landed ? 1 : 0), dots = all.slice(0, upto).map((x, i) => ({ e: x.pitchEv, i })).filter(({ e }) => e.x != null && e.y != null && e.t === 'PITCH');
     const cl = (v: number, m: number) => Math.max(-m, Math.min(m, v)), dot = ({ e, i }: { e: Stage['pitchEv']; i: number }) => { const x = cl(e.x!, 118), y = -cl(e.y!, 118), now = i === upto - 1 && landed; return `<g opacity="${now || !landed ? 1 : 0.72}"><circle cx="${x}" cy="${y}" r="${now ? 15 : 12}" fill="${PITCH[e.type ?? '']?.[1] ?? '#fff'}" stroke="${now ? '#fff' : 'rgba(0,0,0,.5)'}" stroke-width="${now ? 3.5 : 1.5}"/><text x="${x}" y="${y + 5.5}" text-anchor="middle" font-size="16" font-weight="800" fill="#10141c">${i + 1}</text></g>`; };
     const zone = `<svg class="z" viewBox="-135 -135 270 270" role="img" aria-label="進壘點"><rect x="-50.8" y="-61" width="101.6" height="122" fill="rgba(255,255,255,.06)" stroke="#fff" stroke-width="3"/><path d="M-17-61V61M17-61V61M-50.8-20.3H50.8M-50.8 20.3H50.8" stroke="rgba(255,255,255,.28)" stroke-width="1.5"/>${dots.map(dot).join('')}</svg>`;
-    const e = sc.pitchEv, n = ab.scenes.indexOf(sc) + 1; $('pitch').innerHTML = `<div class="kph">${e.kph ?? '–'}<small>km/h</small></div><div class="t">${PITCH[e.type ?? '']?.[0] ?? ''}</div><div class="r">第 ${n} 球${landed ? ` · ${sc === ab.last && pa.result === 'HBP' ? '觸身球' : CALLS[e.code ?? ''] ?? ''}` : ''}</div>${zone}<div class="m">投手 ${pa.pitcher}<br>打者 ${pa.batter}</div>`;
+    const e = sc.pitchEv, n = all.indexOf(sc) + 1; $('pitch').innerHTML = `<div class="kph">${e.kph ?? '–'}<small>km/h</small></div><div class="t">${PITCH[e.type ?? '']?.[0] ?? ''}</div><div class="r">第 ${n} 球${landed ? ` · ${sc === ab.last && pa.result === 'HBP' ? '觸身球' : CALLS[e.code ?? ''] ?? ''}` : ''}</div>${zone}<div class="m">投手 ${e.pitcher}<br>打者 ${pa.batter}</div>`;
   };
 
   const camsEl = $('cams');
@@ -130,7 +133,7 @@ async function main() {
     else if (mode === 'field' && play instanceof Play) { // close on the man under the ball, from the infield side
       const p = play.ball.pick, d = rp.set(-p.x, 0, -18 - p.z); if (d.length() < 9) d.set(0, 0, 1); d.normalize(); pos.set(p.x + d.x * 14 - d.z * 4, 1.9, p.z + d.z * 14 + d.x * 4); const y = THREE.MathUtils.clamp(bp.y, 1.1, 4.5); look.set(p.x, 0.75 + y * 0.42, p.z); fov = 17 + y * 2.2; name = 'field'; follow = 8;
     }
-    else if (mode === 'home') { star.p.bonePos('Hips', rp); pos.set(9.6, 2.1, 6.4); look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.8 / rp.distanceTo(pos)) * 57.3, 8, 34); name = 'home'; follow = 12; }
+    else if (mode === 'home') { star.p.bonePos('Hips', rp); if (play instanceof Quiet && pa.bh === 'L' && !play.movers.some((m) => m.p === play.batter)) pos.set(4.6, 2.1, 8.6); else pos.set(9.6, 2.1, 6.4); /* round a left-hander still in the box */ look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.8 / rp.distanceTo(pos)) * 57.3, 8, 34); name = 'home'; follow = 12; }
     else if (mode === 'base') { // beyond the bag he is heading for, so he runs into the lens
       const b = BASES[star.to % 4], d = b.clone().sub(BASES[star.to - 1]).normalize(); star.p.bonePos('Hips', rp);
       pos.copy(b).addScaledVector(d, 9).add(rp.clone().set(-d.z, 0, d.x).multiplyScalar(3.2)).setY(2.2); look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.9 / rp.distanceTo(pos)) * 57.3, 9, 36); name = 'base' + star.to; follow = 12;
@@ -155,11 +158,11 @@ async function main() {
     const c = key.shadow.camera; if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 160; c.updateProjectionMatrix(); }
     const fx = shot === 'tv' ? 0 : f.x, fz = shot === 'tv' ? -9 : f.z; key.target.position.set(fx, 0, fz); key.position.set(fx + 22, 62, fz + 26);
     seek.value = String(T / TOTAL);
-    const landed = t > play.tContact - 0.03, told = play.told, i = ab.scenes.indexOf(play), before = ab.scenes[i - 1]?.pitchEv, ev = play.pitchEv, quiet = play instanceof Quiet, thrown = !quiet || !!play.pitch;
-    $('pitch').classList.toggle('on', thrown && t > play.tRelease + 0.1 && (replay || !last || t < told + (quiet ? 0.2 : -0.6))); $('call').classList.toggle('on', last && !replay && t > told); $('replayTag').classList.toggle('on', replay);
+    const landed = t > play.tContact - 0.03, told = play.told, i = ab.scenes.indexOf(play), before = ab.scenes.slice(0, Math.max(0, i)).reverse().find((x) => x.pitchEv.t === 'PITCH')?.pitchEv, ev = play.pitchEv, quiet = play instanceof Quiet, thrown = !quiet || !!play.pitch;
+    $('pitch').classList.toggle('on', thrown && t > play.tRelease + 0.1 && (replay || !last || t < told + (quiet ? 0.2 : -0.6))); if (i !== callKey) { callKey = i; if (calls[i]) $('call').innerHTML = calls[i]; } $('call').classList.toggle('on', !replay && t > told); $('replayTag').classList.toggle('on', replay);
     const pk = `${i}|${landed}`; if (thrown && pk !== pitchKey) { pitchKey = pk; drawPitch(play, landed); }
-    const over = last && !replay && t > (quiet ? play.tContact + 0.3 : isHit(pa) || !(play instanceof Play) ? play.tContact + 1.5 : play.outAt), count = quiet && landed && thrown ? ev : before;
-    const now: Now = { runs: n, on: last && !replay && t > (quiet || isHit(pa) ? play.tContact + 1.5 : told) ? pa.bases1 : pa.bases0, b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: over ? pa.outs1 : pa.outs0, done: over };
+    const st = ab.states[i], moved = !replay && t > (last && (isHit(pa) || (quiet && !!pa.result)) ? Math.max(play.tContact + 1.5, quiet ? told : 0) : told), out = !replay && t > (last && isHit(pa) ? play.tContact + 1.5 : play.outAt), count = quiet && landed && thrown ? ev : before;
+    const now: Now = { base: st.runs, runs: n, on: moved ? st.on1 : st.on0, b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: out ? st.outs1 : st.outs0, done: last && !replay && t > (quiet ? Math.min(told, play.tContact + 0.3) : isHit(pa) ? play.tContact + 1.5 : play.outAt) };
     const k = JSON.stringify(now); if (k !== bugKey) { bugKey = k; drawBug(now); }
     if (hq) composer.render(); else renderer.render(scene, camera);
   }

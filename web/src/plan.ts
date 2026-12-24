@@ -3,7 +3,7 @@ import { BASES, SPOTS, zoneCenter } from './diamond.ts';
 import { edge, EYE, TIERS } from './outline.ts';
 
 export interface Move { n: string; t: string; out: boolean; run: boolean }
-export interface Ev { t: string; pitcher: string; code?: string; type?: string | null; kph?: number | null; x?: number | null; y?: number | null; b?: number; s?: number; moves: Move[]; on0: (string | null)[]; on1: (string | null)[]; outs: number; field?: string[] }
+export interface Ev { t: string; pitcher: string; code?: string; type?: string | null; kph?: number | null; x?: number | null; y?: number | null; b?: number; s?: number; moves: Move[]; /** Runners before and after, lead runner first; the bases they held and went to (4 = home, null = put out). */ on0: (string | null)[]; on1: (string | null)[]; at: number[]; to: (number | null)[]; /** Pitcher's hand, when he is not the one who finished the plate appearance. */ ph?: string; outs: number; field?: (string | null)[] }
 export interface PA {
   i: number; inn: number; half: 0 | 1; batter: string; bh: string; pitcher: string; ph: string; field: (string | null)[] | null; bases0: number; bases1: number; onEnd: (string | null)[];
   score0: [number, number]; score1: [number, number]; outs0: number; outs1: number; result: string; loc: string | null; traj: string | null; hard: string | null; homeWE: number; wpa: number; events: Ev[];
@@ -26,22 +26,33 @@ export const inPlay = (p: PA) => !!p.loc && !!lastPitch(p) && (p.result in HITS 
 const outOn = (p: PA, n: string) => !!finalEvent(p)?.moves.some((m) => m.n === n && m.out);
 /** Caught in the air: a fly-ball out that retired the batter. */
 export const isCaught = (p: PA) => (p.result === 'FO' || p.result === 'SF') && outOn(p, p.batter);
+const RAN: Record<string, string> = { SB: '盜壘成功', CS: '盜壘失敗', CS_E: '盜壘失誤上壘', PO: '牽制出局', ADVANCE: '推進' };
+export const ranLabel = (m: Move) => (m.t === 'ADVANCE' && m.out ? '推進出局' : RAN[m.t] ?? '推進');
+/** The inning ended on the bases with the batter still up. */
+export const ranOut = (p: PA) => (p.result ? undefined : finalEvent(p)?.moves.find((m) => m.out && m.n !== p.batter));
 /** Can this plate appearance be shown yet? */
-export const playable = (p: PA) => inPlay(p) || (p.result in QUIET && !!finalEvent(p) && (p.result === 'IBB' || !!lastPitch(p)));
-export const labelOf = (p: PA) => HITS[p.result] ?? QUIET[p.result] ?? (p.result === 'FO' ? { L: '平飛球接殺', P: '內野高飛接殺' }[p.traj ?? ''] : undefined) ?? FIELDED[p.result] ?? p.result;
+export const playable = (p: PA) => inPlay(p) || !!ranOut(p) || (p.result in QUIET && !!finalEvent(p) && (p.result === 'IBB' || !!lastPitch(p)));
+export const labelOf = (p: PA) => HITS[p.result] ?? QUIET[p.result] ?? (p.result === 'FO' ? { L: '平飛球接殺', P: '內野高飛接殺' }[p.traj ?? ''] : undefined) ?? FIELDED[p.result] ?? (ranOut(p) ? ranLabel(ranOut(p)!) : p.result);
 
 /** One runner's journey on this ball: 0 = the batter's box, 4 = home. */
-export interface Leg { name: string | null; from: number; to: number; /** Thrown or tagged out on the way to `to`. */ out: boolean }
+export interface Leg { name: string | null; from: number; to: number; /** Thrown or tagged out on the way to `to`. */ out: boolean; /** How he moved, if not on a batted ball. */ how?: string }
+const movesOf = (ev: Ev, n: string | null) => ev.moves.filter((m) => n && m.n === n && m.t !== 'PA');
+const ranLeg = (ev: Ev, i: number): Leg => {
+  const name = ev.on0[i], from = ev.at[i], ms = movesOf(ev, name), out = ms.some((m) => m.out), how = ms.find((m) => m.t !== 'ADVANCE')?.t ?? ms[0]?.t;
+  return { name, from, to: ev.to[i] ?? (how === 'PO' ? from : out ? Math.min(4, from + 1) : from), out, how };
+};
+/** Runners on a pitch, or between pitches, that did not end the plate appearance. */
+export const legsAt = (ev: Ev): Leg[] => ev.on0.map((_, i) => ranLeg(ev, i));
 export function legsOf(pa: PA): Leg[] {
-  const ev = finalEvent(pa)!, end = basesOf(pa.bases1), scored = new Set(ev.moves.filter((m) => m.run).map((m) => m.n)), out = new Set(ev.moves.filter((m) => m.out).map((m) => m.n));
-  const dest = (n: string | null, from: number) => { if (n && scored.has(n)) return 4; const i = pa.onEnd.indexOf(n); return i >= 0 ? end[i] : from; };
-  const start = basesOf(pa.bases0), legs: Leg[] = ev.on0.map((n, i) => ({ name: n, from: start[i], to: dest(n, start[i]), out: !!n && out.has(n) })).filter((l) => l.from);
+  const ev = finalEvent(pa)!, end = basesOf(pa.bases1), out = new Set(ev.moves.filter((m) => m.out).map((m) => m.n)), legs = legsAt(ev);
+  if (ranOut(pa)) return legs;
+  const dest = (n: string, from: number) => { const i = pa.onEnd.indexOf(n); return i >= 0 ? end[i] : from; };
   const took = { '1B': 1, '2B': 2, '3B': 3, uBB: 1, IBB: 1, HBP: 1, SO: 1, IHR: 4, HR: 4 }[pa.result] ?? 1, gone = out.has(pa.batter);
-  if (pa.result !== 'SO' || pa.onEnd.includes(pa.batter)) legs.push({ name: pa.batter, from: 0, to: scored.has(pa.batter) ? 4 : gone ? (pa.result in HITS || /E$/.test(pa.result) ? Math.min(4, took + 1) : 1) : dest(pa.batter, took), out: gone });
+  if (pa.result !== 'SO' || pa.onEnd.includes(pa.batter)) legs.push({ name: pa.batter, from: 0, to: ev.moves.some((m) => m.n === pa.batter && m.run) ? 4 : gone ? (pa.result in HITS || /E$/.test(pa.result) ? Math.min(4, took + 1) : 1) : dest(pa.batter, took), out: gone });
   // doubled off on a caught ball: nothing says where, so he is not sent anywhere
   if (isCaught(pa)) { legs.forEach((l) => { if (l.from && l.out) l.to = l.from; }); return legs; }
   // the data does not say where a runner was retired: assume the base he was forced to try for
-  for (let i = 0; i < legs.length - 1; i++) if (legs[i].out) legs[i].to = Math.min(4, Math.max(legs[i].from + took, legs[i + 1].to + 1), i ? Math.max(legs[i - 1].to, legs[i].from + 1) : 4);
+  for (let i = 0; i < legs.length - 1; i++) if (legs[i].out && !/^(CS|PO)/.test(legs[i].how ?? '')) legs[i].to = Math.min(4, Math.max(legs[i].from + took, legs[i + 1].to + 1), i ? Math.max(legs[i - 1].to, legs[i].from + 1) : 4);
   // a handful of records list pinch runners out of order; nobody may pass the runner ahead
   const safe = legs.filter((l) => !l.out), to = safe.map((l) => l.to).sort((a, b) => b - a); safe.forEach((l, i) => { l.to = Math.max(l.from, to[i]); });
   return legs;
@@ -128,10 +139,10 @@ export const coverSpot = (base: number, cut = 0) => BASES[base].clone().add(base
 
 /** Runs per half-inning up to and including plate appearance `upto`. */
 export function lineScore(game: Game, upto: number, include: boolean) {
-  const rows: (number | null)[][] = [[], []];
+  const rows: (number | null)[][] = [[], []], was = [0, 0]; // score0 already holds runs from earlier in the plate appearance
   for (const p of game.pas) {
-    if (p.i > upto) break; const row = rows[p.half]; while (row.length < p.inn) row.push(row.length === p.inn - 1 ? 0 : 0);
-    if (p.i < upto || include) row[p.inn - 1] = (row[p.inn - 1] ?? 0) + (p.score1[p.half] - p.score0[p.half]);
+    if (p.i > upto) break; const row = rows[p.half]; while (row.length < p.inn) row.push(0);
+    if (p.i < upto || include) { row[p.inn - 1] = (row[p.inn - 1] ?? 0) + (p.score1[p.half] - was[p.half]); was[p.half] = p.score1[p.half]; }
   }
   return rows;
 }

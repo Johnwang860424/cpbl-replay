@@ -21,7 +21,7 @@ export class Play extends Stage {
     super(squad, game, pa, teams, lastPitch(pa)!, marks, hq);
     this.ball = planBall(pa); this.walkoff = walkOff(pa); this.fielder = this.players[this.ball.fielder]; this.active = [this.fielder];
     const lefty = pa.bh === 'L', b = this.batter, bn = this.bn, add = this.add;
-    const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, pa.ph === 'L')); this.tContact = pitch.arrive; this.grab = this.tContact + 0.15; this.contact.copy(pitch.end);
+    const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, this.southpaw)); this.tContact = pitch.arrive; this.grab = this.tContact + 0.15; this.contact.copy(pitch.end);
     pitch.pos(this.tContact + pitch.beyond(1.25), this.mittAt);
 
     // --- batter: choose the swing that needs the least adjusting, then stand him so the barrel meets the ball

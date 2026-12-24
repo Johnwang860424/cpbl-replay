@@ -66,7 +66,7 @@ export abstract class Stage {
   readonly tRelease = 0.5 + (RELEASE_F - 1) / 60; tContact = 0; tEnd = 0;
   /** When each run crosses the plate, in order. */
   scores: number[] = [];
-  shots: Shot[] = []; walkoff = false;
+  shots: Shot[] = []; walkoff = false; protected southpaw: boolean;
   /** How long the camera stays with a runner after he scores. */
   protected linger = 0.9;
   pitcher: Player; catcher: Player; batter: Player; ump: Player;
@@ -77,10 +77,10 @@ export abstract class Stage {
   protected add = (p: Player) => { this.players.push(p); return p; };
 
   constructor(protected squad: Squad, game: Game, readonly pa: PA, protected teams: Teams, readonly pitchEv: Ev, marks: Mark[], protected hq: boolean) {
-    squad.on = null; squad.hideAll();
+    squad.on = null; squad.hideAll(); this.southpaw = (pitchEv.ph ?? pa.ph) === 'L';
     this.bn = pa.half ? game.numbers.home : game.numbers.away; const fn = pa.half ? game.numbers.away : game.numbers.home, names = pitchEv.field ?? pa.field ?? [];
     SPOTS.forEach(([role, x, z], i) => {
-      const n = (i === 0 ? pa.pitcher : names[i]) ?? '', p = this.add(squad.get(teams.field, n, role, i === 0 ? 'pitch' : i === 1 ? 'catch' : 'field', fn[n] ?? '', i === 0 && pa.ph === 'L'));
+      const n = (i === 0 ? pitchEv.pitcher || pa.pitcher : names[i]) ?? '', p = this.add(squad.get(teams.field, n, role, i === 0 ? 'pitch' : i === 1 ? 'catch' : 'field', fn[n] ?? '', i === 0 && this.southpaw));
       p.root.position.set(x, i ? 0 : MOUND_H, z); p.root.rotation.y = i === 1 ? Math.PI : i === 0 ? 0 : Math.atan2(-x, -z);
     });
     [this.pitcher, this.catcher] = this.players;
@@ -137,6 +137,8 @@ export abstract class Stage {
   abstract view(t: number, replay: boolean): View;
   /** When to put up the caption, and how loud the crowd is (0-1) without counting the stakes. */
   abstract get told(): number;
+  /** When the last out of the scene can be seen. */
+  abstract get outAt(): number;
   abstract noise(t: number): number;
 
   protected pitching(t: number) { const P = this.pitcher; P.pose('pitch_b', Math.min(237, 1 + Math.max(0, t - 0.5) * 60), 'field_idle', P.loop('field_idle', t), ss(3.6, 4.3, t)); }
