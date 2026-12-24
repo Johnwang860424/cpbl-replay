@@ -14,14 +14,14 @@ export class Play extends Stage {
   private swing: Swing; private lean = 0; private dip = 0; private tSwing = 0; private tCut = 0; private home0 = V(); private cutFrame = 0;
   private chaseA = V(); private chaseDir = V(); private chaseV = 0; private chaseStart = 0; private pickAnim = true;
   private cover: { p: Player; run: Run; base: number }[] = []; private catchRun: Run | null = null; private umpRun: Run | null = null;
-  private hitTrail: THREE.Mesh; private landing: THREE.Mesh; private loose: THREE.Mesh; private looseFrom = V();
+  private hitTrail: THREE.Mesh; private landing: THREE.Mesh; 
 
   constructor(squad: Squad, game: Game, pa: PA, teams: Teams, marks: Mark[], hq: boolean) {
     super(squad, game, pa, teams, lastPitch(pa)!, marks, hq);
     this.ball = planBall(pa); this.walkoff = walkOff(pa); this.fielder = this.players[this.ball.fielder]; this.active = [this.fielder];
     const lefty = pa.bh === 'L', b = this.batter, bn = this.bn, add = this.add;
     const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, pa.ph === 'L')); this.tContact = pitch.arrive; this.grab = this.tContact + 0.15; this.contact.copy(pitch.end);
-    pitch.pos(this.tContact + pitch.beyond(1.25), this.mittAt); this.mittAt.y -= 0.13; // wrist sits below the pocket
+    pitch.pos(this.tContact + pitch.beyond(1.25), this.mittAt);
 
     // --- batter: choose the swing that needs the least adjusting, then stand him so the barrel meets the ball
     const options: Swing[] = pa.result === 'HR' ? ['hit_hr', 'hit_double'] : pa.result === '1B' ? ['hit_single'] : ['hit_double'];
@@ -35,7 +35,7 @@ export class Play extends Stage {
     // --- batter breaks out of the box
     const full = this.swing === 'hit_single' && !lefty; // the single clip carries a right-hander out of the box by itself
     this.cutFrame = full ? 118 : SWINGS[this.swing][1]; this.tCut = this.tSwing + (this.cutFrame - 1) / 60;
-    b.pose(this.swing, this.cutFrame); const hips = b.bonePos('Hips').setY(0); this.looseFrom.copy(b.bonePos('LeftHand'));
+    b.pose(this.swing, this.cutFrame); const hips = b.bonePos('Hips').setY(0); this.letGo(this.tCut, V(0.75, 0, 0.45));
     const legs = legsOf(pa), mine = legs[legs.length - 1], trot = B.homer;
     const steps = full ? [hips, hips.clone().add(V(2.2, 0, -0.9)), hips.clone().lerp(BASES[1], 0.5).add(V(0.7, 0, 0.7))] : [hips, hips.clone().add(V(0.35, 0, -1.1)), hips.clone().add(V(2.1, 0, -3.1)), hips.clone().lerp(BASES[1], 0.5).add(V(0.5, 0, 0.5))];
     const go = (leg: Leg, head: THREE.Vector3[], start: number, vmax: number) => { const n = legs.filter((l) => l.to === 4).indexOf(leg), path = basePath(head, leg.from, leg.to, leg.out ? 1.6 : 0, this.walkoff ? undefined : [V(0.75, 0, 1.2), V(0.5 - n * 1.3, 0, 4 + (n % 2) * 0.9)]); /* peel off behind the plate, clear of the next man */ return new Run(path.curve, start, trot ? 6 : vmax, trot ? 3 : 5, path.brake, path.touch); };
@@ -85,8 +85,6 @@ export class Play extends Stage {
     this.dot = this.mark({ n: marks.length + 1, at: pitch.end, color }, 1);
     const glow = document.createElement('canvas'); glow.width = glow.height = 256; { const g = glow.getContext('2d')!, k = g.createRadialGradient(128, 128, 10, 128, 128, 126); k.addColorStop(0, 'rgba(255,220,110,.5)'); k.addColorStop(0.75, 'rgba(255,215,90,.22)'); k.addColorStop(0.93, 'rgba(255,215,90,.75)'); k.addColorStop(1, 'rgba(255,215,90,0)'); g.fillStyle = k; g.fillRect(0, 0, 256, 256); }
     const spot = B.grounder ? B.pick : B.land, size = spot.length() > 45 ? 13 : 6; this.landing = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(glow), transparent: true, opacity: 0, depthWrite: false })); this.landing.position.copy(spot).setY(0.03); this.landing.visible = !B.homer; this.group.add(this.landing);
-    const prof = [[0, 0], [0.025, 0.004], [0.014, 0.026], [0.013, 0.26], [0.025, 0.55], [0.033, 0.78], [0.024, 0.853], [0, 0.856]].map(([x, y]) => new THREE.Vector2(x, y));
-    this.loose = new THREE.Mesh(new THREE.LatheGeometry(prof, 18).translate(0, -0.45, 0), new THREE.MeshStandardMaterial({ color: '#c79a62', roughness: 0.4 })); this.loose.castShadow = true; this.group.add(this.loose);
   }
 
   private hitPos(t: number, o: THREE.Vector3) {
@@ -169,8 +167,7 @@ export class Play extends Stage {
   }
 
   private props(t: number, pc: THREE.PerspectiveCamera) {
-    const tc = this.tContact, B = this.ball, m = this.ballMesh; this.loose.visible = t >= this.tCut;
-    if (this.loose.visible) { const s = this.batter.mirror ? -1 : 1, k = Math.min(0.5, t - this.tCut) / 0.5; this.loose.position.set(this.looseFrom.x + 0.9 * k * (s > 0 ? 1 : 0.6), Math.max(0.035, this.looseFrom.y * (1 - k * k)), this.looseFrom.z + 0.5 * k); this.loose.rotation.set(0.3 + k * 1.27, k * 1.6 * s, 0.4 * (1 - k)); }
+    const tc = this.tContact, B = this.ball, m = this.ballMesh; this.fallingBat(t);
     this.ballPos(t, m.position); m.visible = t > 0.4 && t < (B.homer ? this.tLand + 0.4 : this.tReach);
     this.sizeBall(pc);
     this.reveal(this.pitchTrail!, (t - this.tRelease) / (tc - this.tRelease)); if (t > tc + 2) this.pitchTrail!.visible = false;

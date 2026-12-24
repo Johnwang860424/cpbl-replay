@@ -1,7 +1,7 @@
 import { finalEvent, isHit, type Ev, type Game, type PA } from './plan.ts';
 import { Play } from './play';
 import { Quiet } from './quiet';
-import { PITCH, V, type Mark, type Shot, type Squad, type Stage, type Teams } from './stage';
+import { PITCH, plateSpot, type Mark, type Shot, type Squad, type Stage, type Teams } from './stage';
 
 /** A whole plate appearance: a scene per pitch, cut together. The last one is the outcome. */
 export class AtBat {
@@ -9,7 +9,7 @@ export class AtBat {
   private cuts: { scene: Stage; shot: Shot; at: number; len: number }[] = [];
   constructor(squad: Squad, game: Game, readonly pa: PA, teams: Teams, hq: boolean) {
     const pitches = pa.events.filter((e) => e.t === 'PITCH'), marks: Mark[] = [], free = pa.result === 'IBB', lead = free ? pitches : pitches.slice(0, -1);
-    const note = (e: Ev) => { if (e.x != null && e.y != null) marks.push({ n: marks.length + 1, at: V(-e.x * 0.005, 0.762 + e.y * 0.005), color: PITCH[e.type ?? '']?.[1] ?? '#ffffff' }); };
+    const note = (e: Ev) => { if (e.x != null && e.y != null) marks.push({ n: marks.length + 1, at: plateSpot(e), color: PITCH[e.type ?? '']?.[1] ?? '#ffffff' }); };
     for (const e of lead) { this.scenes.push(new Quiet(squad, game, pa, teams, e, [...marks], hq, false)); note(e); }
     this.scenes.push(isHit(pa) ? new Play(squad, game, pa, teams, marks, hq) : new Quiet(squad, game, pa, teams, free ? finalEvent(pa)! : pitches[pitches.length - 1], marks, hq, true));
     if (lead.length && isHit(pa)) this.last.shots[0].a = this.last.tRelease - 1.25; // the wind-up has been seen

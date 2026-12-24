@@ -134,6 +134,12 @@ export class Player {
   private toLocal(p: THREE.Vector3) { return p.clone().applyMatrix4(this.inv); }
   private dirLocal(d: THREE.Vector3) { return d.clone().transformDirection(this.inv); }
 
+  /** Bow the upper body forward and sideways from the waist (radians, in his own frame). */
+  bow(forward: number, side: number) {
+    if (Math.abs(forward) + Math.abs(side) < 1e-3) return;
+    this.begin(); const b = this.bones.get('Spine')!; this.keep(b); const P = this.rot(b.parent!), R = new THREE.Quaternion().setFromEuler(new THREE.Euler(forward, 0, side));
+    b.quaternion.premultiply(P.clone().invert().multiply(R).multiply(P)); b.updateWorldMatrix(false, true);
+  }
   /** Two-bone IK: pull a wrist toward a world point. */
   reach(side: 'Left' | 'Right', target: THREE.Vector3, w: number) {
     if (w < 0.001) return;

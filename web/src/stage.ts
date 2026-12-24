@@ -42,16 +42,18 @@ export class Squad {
 export interface Mover { p: Player; leg: Leg; run: Run | null; from: THREE.Vector3 }
 export interface Shot { a: number; b: number; rate: number; replay: boolean }
 
+/** Where a pitch crossed the front of the plate. The data can put it below ground; the ball cannot go there. */
+export const plateSpot = (ev: Ev, o = V()) => o.set(-(ev.x ?? 0) * 0.005, Math.max(0.12, 0.762 + (ev.y ?? 0) * 0.005), PLATE_Z);
 /** Flight of one pitch, from the hand to the recorded location at the front of the plate. */
 export class Pitch {
   readonly end = V(); readonly time: number; private accel = V(); private v0 = V();
   constructor(readonly ev: Ev, private from: THREE.Vector3, readonly release: number, lefty: boolean, at?: THREE.Vector3) {
-    if (at) this.end.copy(at); else this.end.set(-(ev.x ?? 0) * 0.005, Math.max(0.12, 0.762 + (ev.y ?? 0) * 0.005), PLATE_Z);
+    if (at) this.end.copy(at); else plateSpot(ev, this.end);
     this.time = (this.end.z - from.z) / (((ev.kph ?? 136) / 3.6) * 0.95); const [bx, by] = BREAK[ev.type ?? ''] ?? BREAK.FF;
     this.accel.set(lefty ? -bx : bx, -9.81 + by, 0); this.v0.copy(this.end).sub(from).addScaledVector(this.accel, -0.5 * this.time ** 2).divideScalar(this.time);
   }
   get arrive() { return this.release + this.time; }
-  pos(t: number, o: THREE.Vector3) { const u = t - this.release; return o.copy(this.from).addScaledVector(this.v0, u).addScaledVector(this.accel, 0.5 * u * u); }
+  pos(t: number, o: THREE.Vector3) { const u = t - this.release; o.copy(this.from).addScaledVector(this.v0, u).addScaledVector(this.accel, 0.5 * u * u); if (o.y < BALL_R) o.y = BALL_R + (BALL_R - o.y) * 0.55; return o; } // skips off the dirt
   /** Seconds after the plate when it has travelled dz further back. */
   beyond(dz: number) { return dz / this.v0.z; }
 }
@@ -117,6 +119,19 @@ export abstract class Stage {
     const s = this.sweet(); b.root.position.x += at.x - s.x; b.root.position.z += at.z - s.z; return { clip, lean, dip, home: b.root.position.clone() };
   }
 
+  private drop: { mesh: THREE.Mesh; at: number; from: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; drift: THREE.Vector3 } | null = null;
+  /** Let go of the bat at time `at`, from the pose the batter is in now. */
+  protected letGo(at: number, drift: THREE.Vector3) {
+    const prof = [[0, 0], [0.025, 0.004], [0.014, 0.026], [0.013, 0.26], [0.025, 0.55], [0.033, 0.78], [0.024, 0.853], [0, 0.856]].map(([x, y]) => new THREE.Vector2(x, y));
+    const mesh = new THREE.Mesh(new THREE.LatheGeometry(prof, 18).translate(0, -0.45, 0), new THREE.MeshStandardMaterial({ color: '#c79a62', roughness: 0.4 })); mesh.castShadow = true; this.group.add(mesh);
+    this.batter.root.updateWorldMatrix(true, true); const bone = this.batter.bone('Bat'), up = V().setFromMatrixColumn(bone.matrixWorld, 1).normalize(), from = V().setFromMatrixPosition(bone.matrixWorld).addScaledVector(up, 0.45), flat = V(up.x, 0, up.z); if (flat.lengthSq() < 0.02) flat.set(0.8, 0, 0.6);
+    this.drop = { mesh, at, from, q0: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), up), q1: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), flat.normalize()), drift };
+  }
+  protected fallingBat(t: number) {
+    const d = this.drop; if (!d) return; d.mesh.visible = t >= d.at; if (!d.mesh.visible) return;
+    const fall = Math.sqrt(Math.max(0.05, d.from.y - 0.035) / 4.905), k = Math.min(1, (t - d.at) / fall); d.mesh.position.copy(d.from).addScaledVector(d.drift, k); d.mesh.position.y = Math.max(0.035, d.from.y - (d.from.y - 0.035) * k * k); d.mesh.quaternion.slerpQuaternions(d.q0, d.q1, ss(0, 1, k));
+  }
+
   abstract update(t: number, camera: THREE.Camera): void;
   abstract ballPos(t: number, o?: THREE.Vector3): THREE.Vector3;
   abstract view(t: number, replay: boolean): View;
@@ -127,9 +142,13 @@ export abstract class Stage {
   protected pitching(t: number) { const P = this.pitcher; P.pose('pitch_b', Math.min(237, 1 + Math.max(0, t - 0.5) * 60), 'field_idle', P.loop('field_idle', t), ss(3.6, 4.3, t)); }
   /** Catcher in his crouch: mitt up as a target, then onto the pitch. `rise` is when he stands. */
   protected crouch(t: number, rise: number, still: boolean) {
-    const C = this.catcher, tc = this.tContact, track = ss(this.tRelease + 0.1, tc - 0.03, t), hold = ss(0.7, 1.3, t) * (1 - ss(this.grab, this.grab + 0.35, t));
-    C.unpin(); C.root.position.set((this.mittAt.x + 0.08) * 0.55 * track * (1 - ss(this.grab + 0.2, this.grab + 1.1, t)), 0, 1.55); /* slides over with the pitch */ C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t));
-    C.reach('Left', this.mitt.set(-0.08, 0.62, 0.92).lerp(this.mittAt, track), hold); C.palm('Left', V(0, 0.05, -1), V(-0.25, 1, 0), hold);
+    const C = this.catcher, tc = this.tContact, at = this.mittAt, track = ss(this.tRelease + 0.1, tc - 0.03, t), hold = ss(0.7, 1.3, t) * (1 - ss(this.grab, this.grab + 0.35, t)), back = Math.min(this.grab + 1.1, rise - 0.05);
+    const low = 1 - ss(0.38, 0.82, at.y), down = track * (1 - ss(Math.min(this.grab + 0.1, back - 0.3), back, t)); // how far he has to get down for it
+    C.unpin(); C.root.position.set((at.x + 0.08) * 0.78 * down, 0, 1.55); /* slides over with the pitch */ C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t));
+    C.bow(0.85 * low * down, 0); C.root.updateWorldMatrix(true, true);
+    // above the knees the mitt points up and takes the ball over the wrist; below, it turns over
+    this.mitt.copy(at); this.mitt.x += 0.1; this.mitt.y += THREE.MathUtils.lerp(-0.13, 0.13, low); C.reach('Left', this.mitt.lerp(V(-0.08, 0.62, 0.92), 1 - track), hold);
+    C.palm('Left', V(0, 0.05, -1), V(-0.25, 1, 0).lerp(V(-0.3, -1, -0.25), low * track), hold);
   }
   /** Until when the catcher holds the mitt where the pitch came in. */
   protected grab = 0;
