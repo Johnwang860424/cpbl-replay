@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { BASES, MOUND_H, MOUND_Z, moundHeight, zoneCenter } from './field';
+import { pickDistinct } from './looks';
 import { Player, type Team } from './player';
 
 export interface Ev { t: string; code?: string; type?: string | null; kph?: number | null; x?: number | null; y?: number | null; moves: { n: string; t: string; out: boolean; run: boolean }[]; on0: (string | null)[] }
@@ -81,7 +82,7 @@ export class Play {
     const crew: Team = { name: '  ', jersey: '#1d2128', trim: '#0e1014', ink: '#1d2128', pants: '#5d6269', cap: '#0e1014' };
     this.ump = mk(crew, '', '', 'ump', '', 4); this.ump.root.position.set(-0.42, 0, 2.5); this.ump.root.rotation.y = Math.PI; this.ump.tagged = false;
     // team-mates who pour out of the dugout
-    const bench = Object.keys(bn).filter((n) => n !== pa.batter && n !== rn).slice(0, hq ? 5 : 2);
+    const bench = pickDistinct(Object.keys(bn).filter((n) => n !== pa.batter && n !== rn), hq ? 5 : 2, [rn]);
     bench.forEach((n, i) => { const p = mk(teams.bat, n, '', 'fan', bn[n], i * 4 + 6); p.show('Hair', false); p.show('Cap', true); p.tagged = false; this.mates.push({ p, run: null! }); });
 
     this.ball = new THREE.Mesh(new THREE.SphereGeometry(0.0368, 20, 14), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55, emissive: '#ffffff', emissiveIntensity: 0.25 }));

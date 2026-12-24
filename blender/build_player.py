@@ -211,6 +211,9 @@ for sx in (1, -1):
             v = (hit_s if hit_s and hit_s < 0.16 else low) * f + low * (1 - f) if z > hem else low
             row.append(min(v, 0.15))
         rad.append(row)
+    # a ray can slip through a gap in the cloth: drop such outliers before smoothing
+    rad = [[sorted(rad[min(30, max(0, i + di))][(k + dk) % SEG] for di in (-2, -1, 0, 1, 2) for dk in (-2, -1, 0, 1, 2))[12]
+            for k in range(SEG)] for i in range(31)]
     for _ in range(4):                                     # relax along and around the leg
         rad = [[(rad[max(0, i - 1)][k] + rad[min(30, i + 1)][k] + rad[i][k - 1] + rad[i][(k + 1) % SEG] + 2 * rad[i][k]) / 6
                 for k in range(SEG)] for i in range(31)]
@@ -232,6 +235,28 @@ for sx in (1, -1):
 # trim the shorts where the new leg takes over
 bm = bmesh.new(); bm.from_mesh(pants.data)
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if (pants.matrix_world @ f.calc_center_median()).z < TOP - 0.035], context="FACES")
+# tapering pinches the cloth into sharp creases near the seam: relax them, more toward the seam
+zs_ = {v: (pants.matrix_world @ v.co).z for v in bm.verts}
+for _ in range(14):
+    new = {v: v.co.lerp(sum((e.other_vert(v).co for e in v.link_edges), Vector()) / len(v.link_edges), 0.6 * smooth(0.90, 0.82, zs_[v]))
+           for v in bm.verts if v.link_edges and not v.is_boundary and zs_[v] < 0.9}
+    for v, c in new.items():
+        v.co = c
+# seat the cloth just outside the new legs, with a level hem, so the seam reads as one garment
+t_new = [BVHTree.FromPolygons([o.matrix_world @ v.co for v in o.data.vertices], [p.vertices[:] for p in o.data.polygons]) for o in leg_objs]
+inv_p = pants.matrix_world.inverted()
+for v in bm.verts:
+    c = pants.matrix_world @ v.co
+    if v.is_boundary and c.z < TOP:
+        c.z = TOP - 0.035
+    k = smooth(TOP + 0.075, TOP + 0.005, c.z)
+    if k > 0 and abs(c.x) > 0.02:
+        ax = leg_axis(c); d = Vector((c.x - ax.x, c.y - ax.y, 0)); z = min(c.z, TOP - 0.006)
+        ax0 = leg_axis(Vector((c.x, 0, z))); hit = t_new[0 if c.x > 0 else 1].ray_cast(ax0, d.normalized(), 0.3)[3]
+        if hit:
+            d = d.lerp(d.normalized() * (hit + 0.0025), k)
+        c = Vector((ax.x + d.x, ax.y + d.y, c.z))
+    v.co = inv_p @ c
 bm.to_mesh(pants.data); bm.free()
 set_material(pants, M_PANTS)
 bpy.data.objects.remove(src_low)
@@ -240,6 +265,12 @@ leg_objs[0].name = "PantsLegs"; pants.name = "Pants"
 socks = part["Socks"]; socks.name = "Socks"; set_material(socks, M_SOCK)
 edit_world(socks, lambda co, n: co + n * 0.002)
 bpy.data.objects.remove(shirt)
+# The FBX carries its own normals, which are stale once a garment is reshaped.
+for o in (jersey, under, pants, socks):
+    activate(o)
+    if o.data.has_custom_normals:
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons)); o.data.update()
 # Knees are hidden by the pants now.
 body = part["Body"]
 bm = bmesh.new(); bm.from_mesh(body.data)

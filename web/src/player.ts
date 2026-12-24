@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { lookFor, skinMaterial } from './looks';
+import { lookFor, playerLook, skinMaterial } from './looks';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 
 export type Kit = 'bat' | 'run' | 'field' | 'pitch' | 'catch' | 'ump' | 'fan';
@@ -66,11 +66,11 @@ export class Player {
     this.model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.name === 'Ch38_body') normal = m.normalMap; });
     const mats: Record<string, THREE.Material> = {
       jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num) }),
-      pants: std(team.pants, 0.88, normal), pantsLeg: std(team.pants, 0.88), undershirt: std(team.trim, 0.85, normal), socks: std(team.trim, 0.9),
+      pants: std(team.pants, 0.88), pantsLeg: std(team.pants, 0.88), undershirt: std(team.trim, 0.85, normal), socks: std(team.trim, 0.9),
       cap: std(team.cap, 0.8), brim: std(team.trim, 0.75), helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
       leather: std(['#7a3b1b', '#8f4a22', '#3a2418', '#a3622e'][seed % 4], 0.6), wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
     };
-    const look = lookFor(name || `extra ${seed}`);
+    const look = name ? playerLook(name) : lookFor(`extra ${seed}`);
     const show = new Set([...COMMON, ...KITS[kit]]);
     this.model.traverse((o) => {
       if ((o as THREE.Bone).isBone) this.bones.set(/^Bat/.test(o.name) ? 'Bat' : o.name.replace(/^mixamorig\d*:?/, ''), o as THREE.Bone);

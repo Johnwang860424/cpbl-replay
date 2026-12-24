@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import salts from './look-salts.json' with { type: 'json' };
 
 /**
  * A generic, invented appearance for each player, fixed by name so it is the same every time.
@@ -11,14 +12,35 @@ function rng(seed: number) { let a = seed || 1; return () => { a = (a + 0x6d2b79
 
 const SKIN = ['#ffffff', '#fff3e8', '#fbe6d4', '#f4d8c0', '#ecc9ad', '#e2bb9c'];
 const HAIR = ['#0d0b0a', '#14100d', '#1d1510', '#2a1c13'];
-export function lookFor(name: string): Look {
-  const r = rng(hash('look:' + name)), pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)], span = (a: number, b: number) => a + (b - a) * r();
+/** `salt` comes from look-salts.json (pipeline/assign-looks.mjs), which keeps team-mates apart. */
+export function lookFor(name: string, salt = 0): Look {
+  const r = rng(hash(`look:${salt}:${name}`)), pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)], span = (a: number, b: number) => a + (b - a) * r();
   const style = r(); // facial hair: most players are clean-shaven
   const [beard, stache, goatee] = style < 0.4 ? [0, 0, 0] : style < 0.58 ? [span(0.16, 0.34), 0.25, 0.25] : style < 0.7 ? [0.1, span(0.7, 0.95), 0] : style < 0.84 ? [0.14, 0.8, 0.9] : style < 0.92 ? [0.08, 0.1, 0.9] : [span(0.62, 0.85), 0.8, 0.8];
   return {
     skin: pick(SKIN), hair: pick(HAIR), beard, stache, goatee, brow: span(-0.75, 0.9), scalp: pick([0, 0, 0.35, 0.6]), sideburn: pick([0, 0.5, 0.85]), height: span(0.955, 1.045),
     shape: { JawWide: span(-0.7, 1), ChinLong: span(-0.6, 1), NoseWide: span(-0.4, 1), NoseFlat: span(-0.3, 1), CheekFull: span(-0.5, 1), LipsFull: span(-0.3, 1), Bulk: r() < 0.25 ? span(0.7, 1.2) : span(-0.55, 0.6) },
   };
+}
+
+/** The look a player always has. */
+export const playerLook = (name: string) => lookFor(name, (salts as Record<string, number>)[name]);
+
+const tone = (h: string) => { const n = parseInt(h.slice(1), 16); return ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 765; };
+/** How different two looks read at a glance: skin and facial hair first, then height, brows and build. */
+export function lookDistance(a: Look, b: Look) {
+  const s = (k: string) => a.shape[k] - b.shape[k];
+  return Math.hypot(6 * (tone(a.skin) - tone(b.skin)), 1.5 * (a.stache - b.stache), 1.5 * (a.goatee - b.goatee), 1.7 * (a.beard - b.beard), 0.45 * (a.brow - b.brow), 8 * (a.height - b.height), 0.3 * s('Bulk'), 0.15 * s('JawWide'), 0.12 * s('CheekFull'));
+}
+/** Pick `n` names that look least like each other and like `with_`. */
+export function pickDistinct(names: string[], n: number, with_: string[]) {
+  const got = [...with_], pool = [...names].sort();
+  while (got.length < n + with_.length && pool.length) {
+    let best = -1, at = 0;
+    pool.forEach((p, i) => { const d = Math.min(...got.map((g) => lookDistance(playerLook(p), playerLook(g)))); if (d > best) { best = d; at = i; } });
+    got.push(pool.splice(at, 1)[0]);
+  }
+  return got.slice(with_.length);
 }
 
 /** Skin material: tone, brows and facial hair are mixed in the shader, so every player shares the same textures. */

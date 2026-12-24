@@ -27,6 +27,9 @@ cd web && npm install && cd ..
 bash blender/build.sh      # 球員
 bash blender/stadium.sh    # 球場，含光影烘焙（加 quick 可快速預覽）
 
+# 只有加入新球員時才需要：分配固定外觀，讓同隊球員容易分辨
+cd web && node ../pipeline/assign-looks.mjs && cd ..
+
 # 3. 播放器
 cd web && npm run dev
 ```
