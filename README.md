@@ -10,7 +10,7 @@
 | 目錄 | 內容 |
 |---|---|
 | `pipeline/` | 把原始 JSON 轉成逐球時間軸，並推算每位跑者的位置 |
-| `blender/` | 用腳本產生球員模型、裝備與動作 |
+| `blender/` | 用腳本產生球員模型、裝備、動作，以及大巨蛋與烘焙光影 |
 | `web/` | Three.js 播放器 |
 
 ## 執行
@@ -24,11 +24,14 @@ python pipeline/convert.py data/raw web/public/games --write TaiwanSeries-G4
 
 # 2. 模型：把 Mixamo 的 FBX 放到 assets/mixamo/（檔名見 blender/build_player.py）
 cd web && npm install && cd ..
-bash blender/build.sh
+bash blender/build.sh      # 球員
+bash blender/stadium.sh    # 球場，含光影烘焙（加 quick 可快速預覽）
 
 # 3. 播放器
 cd web && npm run dev
 ```
+
+球場平面尺寸只定義在 `web/src/outline.ts`，網頁與 Blender 共用。
 
 `convert.py` 每次都會驗證全部比賽，並列出無法對上的打席數。
 

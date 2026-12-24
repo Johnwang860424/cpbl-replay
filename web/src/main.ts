@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { buildField } from './field';
-import { buildStadium } from './stadium';
+import { buildStadium, loadStadium } from './stadium';
 import { Play, PITCH, ss, type Game } from './play';
 import type { Team } from './player';
 
@@ -42,15 +42,18 @@ const CAMS: [Cam, string][] = [['auto', '導播'], ['tv', '中外野'], ['catche
 
 async function main() {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [game, gltf] = await Promise.all([
+  const [game, gltf, dome] = await Promise.all([
     fetch('games/CPBL-2026-TaiwanSeries-G4.json').then((r) => r.json() as Promise<Game>),
     loader.loadAsync('models/player.glb', (e) => { if (e.total) $('bar').style.width = `${(e.loaded / e.total) * 100}%`; }),
+    loadStadium(loader),
     document.fonts.ready,
   ]);
   const pa = game.pas[game.pas.length - 1];
-  const stadium = buildStadium(renderer, gltf, { away: game.away, home: game.home, awayScores: game.awayScores, homeScores: game.homeScores, inn: pa.inn, half: pa.half, batter: pa.batter, number: (pa.half ? game.numbers.home : game.numbers.away)[pa.batter] }, hq);
-  scene.add(buildField(hq), stadium.group);
+  const stadium = buildStadium(renderer, gltf, dome, { away: game.away, home: game.home, awayScores: game.awayScores, homeScores: game.homeScores, inn: pa.inn, half: pa.half, batter: pa.batter, number: (pa.half ? game.numbers.home : game.numbers.away)[pa.batter] }, hq);
+  scene.add(buildField(hq, dome.field), stadium.group);
   const play = new Play(gltf, game, pa, { bat: TEAMS[pa.half ? game.home : game.away], field: TEAMS[pa.half ? game.away : game.home] }, hq);
+  // reflections come from the dome itself, seen from the plate
+  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(scene, 0, 0.5, 400, { position: new THREE.Vector3(0, 1.4, -2) }).texture; scene.environmentIntensity = 0.85;
   scene.add(play.group);
 
   // UI time -> [play time, is replay]. Live action first, then a slow-motion second look.
