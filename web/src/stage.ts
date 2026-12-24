@@ -19,11 +19,11 @@ export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export const PLATE_Z = -0.432, BALL_R = 0.0368;
 const RELEASE_F = 97;
 /** Swing clips: frame the barrel meets the ball, and frame the batter breaks into a run. */
-export const SWINGS = { hit_single: [63, 90], hit_double: [83, 110], hit_hr: [85, 150], swing_miss: [68, 400] } as const;
+export const SWINGS = { hit_single: [63, 90], hit_double: [83, 110], hit_hr: [85, 150], swing_miss: [68, 400], bunt: [78, 100] } as const;
 export type Swing = keyof typeof SWINGS;
 export interface Teams { bat: Team; field: Team; crew: Team }
 /** What the director should show. */
-export type View = 'tv' | 'fly' | 'home' | 'base' | 'plate' | 'side';
+export type View = 'tv' | 'fly' | 'field' | 'home' | 'base' | 'plate' | 'side';
 
 /** Keeps player models between plays: building one means drawing its shirt and cloning a skeleton. */
 export class Squad {
@@ -192,7 +192,7 @@ export abstract class Stage {
   }
   protected only: Set<Player> | null = null;
   /** Which names matter for the current shot. */
-  setTags(shot: string) { const r = this.movers.map((m) => m.p); this.only = shot === 'tv' ? new Set([this.pitcher, this.batter, this.catcher]) : shot === 'fly' ? new Set([...this.active, ...r]) : shot === 'run' ? new Set(r) : null; }
+  setTags(shot: string) { const r = this.movers.map((m) => m.p); this.only = shot === 'tv' ? new Set([this.pitcher, this.batter, this.catcher]) : shot === 'fly' || shot === 'field' ? new Set([...this.active, ...r]) : shot === 'run' ? new Set(r) : null; }
   hideTags() { for (const p of this.players) p.tag.visible = false; }
 
   /** Runner worth watching at time t: the next one to score, else whoever is still going furthest. */

@@ -19,9 +19,16 @@ export const basesOf = (mask: number) => [3, 2, 1].filter((b) => mask & (1 << (b
 /** The event that ends the plate appearance (not always a pitch: intentional walks, pick-offs). */
 export const finalEvent = (p: PA) => { for (let i = p.events.length - 1; i >= 0; i--) if (p.events[i].t !== 'SUB') return p.events[i]; return undefined; };
 export const QUIET: Record<string, string> = { SO: '三振', uBB: '四壞球保送', IBB: '故意四壞保送', HBP: '觸身球保送' };
+/** Balls in play that are not hits. */
+export const FIELDED: Record<string, string> = { FO: '飛球接殺', GO: '滾地出局', GIDP: '雙殺打', FC: '野手選擇', SH: '犧牲觸擊', SF: '高飛犧牲打', E: '失誤上壘', SH_E: '犧牲觸擊與失誤', SH_FC: '犧牲觸擊與野手選擇', GIDP_E: '雙殺打與失誤', SF_E: '高飛犧牲打與失誤', ID: '妨礙守備' };
+/** The ball was put in play and we know where it went. */
+export const inPlay = (p: PA) => !!p.loc && !!lastPitch(p) && (p.result in HITS || p.result in FIELDED);
+const outOn = (p: PA, n: string) => !!finalEvent(p)?.moves.some((m) => m.n === n && m.out);
+/** Caught in the air: a fly-ball out that retired the batter. */
+export const isCaught = (p: PA) => (p.result === 'FO' || p.result === 'SF') && outOn(p, p.batter);
 /** Can this plate appearance be shown yet? */
-export const playable = (p: PA) => isHit(p) || (p.result in QUIET && !!finalEvent(p) && (p.result === 'IBB' || !!lastPitch(p)));
-export const labelOf = (p: PA) => HITS[p.result] ?? QUIET[p.result] ?? p.result;
+export const playable = (p: PA) => inPlay(p) || (p.result in QUIET && !!finalEvent(p) && (p.result === 'IBB' || !!lastPitch(p)));
+export const labelOf = (p: PA) => HITS[p.result] ?? QUIET[p.result] ?? (p.result === 'FO' ? { L: '平飛球接殺', P: '內野高飛接殺' }[p.traj ?? ''] : undefined) ?? FIELDED[p.result] ?? p.result;
 
 /** One runner's journey on this ball: 0 = the batter's box, 4 = home. */
 export interface Leg { name: string | null; from: number; to: number; /** Thrown or tagged out on the way to `to`. */ out: boolean }
@@ -29,8 +36,10 @@ export function legsOf(pa: PA): Leg[] {
   const ev = finalEvent(pa)!, end = basesOf(pa.bases1), scored = new Set(ev.moves.filter((m) => m.run).map((m) => m.n)), out = new Set(ev.moves.filter((m) => m.out).map((m) => m.n));
   const dest = (n: string | null, from: number) => { if (n && scored.has(n)) return 4; const i = pa.onEnd.indexOf(n); return i >= 0 ? end[i] : from; };
   const start = basesOf(pa.bases0), legs: Leg[] = ev.on0.map((n, i) => ({ name: n, from: start[i], to: dest(n, start[i]), out: !!n && out.has(n) })).filter((l) => l.from);
-  const took = { '1B': 1, '2B': 2, '3B': 3, uBB: 1, IBB: 1, HBP: 1, SO: 1 }[pa.result] ?? 4, gone = out.has(pa.batter);
-  if (pa.result !== 'SO' || pa.onEnd.includes(pa.batter)) legs.push({ name: pa.batter, from: 0, to: scored.has(pa.batter) ? 4 : gone ? Math.min(4, took + 1) : dest(pa.batter, took), out: gone });
+  const took = { '1B': 1, '2B': 2, '3B': 3, uBB: 1, IBB: 1, HBP: 1, SO: 1, IHR: 4, HR: 4 }[pa.result] ?? 1, gone = out.has(pa.batter);
+  if (pa.result !== 'SO' || pa.onEnd.includes(pa.batter)) legs.push({ name: pa.batter, from: 0, to: scored.has(pa.batter) ? 4 : gone ? (pa.result in HITS || /E$/.test(pa.result) ? Math.min(4, took + 1) : 1) : dest(pa.batter, took), out: gone });
+  // doubled off on a caught ball: nothing says where, so he is not sent anywhere
+  if (isCaught(pa)) { legs.forEach((l) => { if (l.from && l.out) l.to = l.from; }); return legs; }
   // the data does not say where a runner was retired: assume the base he was forced to try for
   for (let i = 0; i < legs.length - 1; i++) if (legs[i].out) legs[i].to = Math.min(4, Math.max(legs[i].from + took, legs[i + 1].to + 1), i ? Math.max(legs[i - 1].to, legs[i].from + 1) : 4);
   // a handful of records list pinch runners out of order; nobody may pass the runner ahead
@@ -46,6 +55,10 @@ export interface BallPlan {
   /** Where it is picked up, when it stops there, and when the fielder has it. */
   pick: THREE.Vector3; rest: number; wall: THREE.Vector3 | null;
   fielder: number; reach: number;
+  /** Taken in the air; cut off by an infielder. */
+  caught: boolean; cut: boolean;
+  /** The recorded zone, for the glow on the grass. */
+  zone: THREE.Vector3;
 }
 const flat = (x: number, z: number) => new THREE.Vector3(x, 0, z);
 /** Distance to the wall along a bearing from home. */
@@ -64,9 +77,21 @@ export function planBall(pa: PA): BallPlan {
     const depth = THREE.MathUtils.clamp(zone.length() - wallR, 3.5, 13), p = dir.clone().multiplyScalar(wallR + depth), a = Math.atan2(p.x, -p.z);
     const y = Math.abs(a) < EYE * 1.35 ? 4 + depth * 0.3 : TIERS[0].y + (depth / 0.92) * TIERS[0].rise + 0.6;
     const hang = pa.traj === 'L' ? 3.6 : 4.4, chase = p.clone().setLength(wallR - 2.2), fielder = nearest(chase, true);
-    return { grounder: false, homer, land: p.setY(y), hang, pick: chase, rest: hang, wall: null, fielder, reach: hang };
+    return { grounder: false, homer, land: p.setY(y), hang, pick: chase, rest: hang, wall: null, fielder, reach: hang, caught: false, cut: false, zone: chase };
   }
   let r = Math.min(zone.length(), wallR - 1.5); const outfield = r > 50;
+  if (isCaught(pa)) {
+    const deep = r > 50, who = nearest(dir.clone().multiplyScalar(r), deep, r > 8), [, sx, sz] = SPOTS[who], land = dir.clone().multiplyScalar(r), to = flat(sx - land.x, sz - land.z), gap = to.length();
+    land.addScaledVector(to.normalize(), Math.min(gap * 0.6, deep ? 4 : 2.2)); // somewhere in the zone he can get to
+    const d = Math.hypot(land.x - sx, land.z - sz), natural = pa.traj === 'L' ? Math.max(0.5, r / 34) : pa.traj === 'P' ? 3.8 : 2.6 + r / 42, hang = Math.max(natural, who === 1 ? 2.6 : 0, REACT + 0.75 + d / 7.4);
+    return { grounder: false, homer, land, hang, pick: land.clone(), rest: hang, wall: null, fielder: who, reach: hang, caught: true, cut: false, zone: dir.clone().multiplyScalar(r) };
+  }
+  if (!isHit(pa) && (pa.traj === 'G' || pa.traj == null || !/^(E|SF_E|FO)$/.test(pa.result))) { // an infielder steps into its path
+    let who = 0, s = r, best = 1e9;
+    SPOTS.slice(0, 6).forEach(([, x, z], i) => { if ((i === 0 && r > 20) || (i === 1 && r > 12)) return; const q = THREE.MathUtils.clamp(x * dir.x + z * dir.z, r * 0.6, r), d = Math.hypot(x - dir.x * q, z - dir.z * q); if (d < best) { best = d; who = i; s = q; } });
+    const bunt = lastPitch(pa)?.code === 'BUNT' && r < 25, v = bunt ? 7 : { S: 14, M: 22, H: 29 }[hard] ?? 22, b = Math.min(s * (bunt ? 0.2 : 0.4), 14), hang = b / Math.max(bunt ? 8 : 18, v * 1.2), rest = hang + (s - b) / v, reach = Math.max(rest, (who === 1 ? 1 : 0) + REACT + 0.55 + best / 7);
+    return { grounder: true, homer, land: dir.clone().multiplyScalar(b), hang, pick: dir.clone().multiplyScalar(s), rest: bunt ? rest : reach, wall: null, fielder: who, reach, caught: false, cut: true, zone: dir.clone().multiplyScalar(r) };
+  }
   if (pa.traj === 'G') {
     const pick = dir.clone().multiplyScalar(r), b = Math.min(r * 0.35, 14), v = { S: 10, M: 20, H: 26 }[hard] ?? 20, hang = b / Math.max(16, v * 1.25), rest = hang + (r - b) / v;
     return finish({ grounder: true, homer, land: dir.clone().multiplyScalar(b), hang, pick, rest, wall: null }, outfield);
@@ -80,22 +105,23 @@ export function planBall(pa: PA): BallPlan {
   const spot = SPOTS[nearest(land, outfield)], soon = REACT + Math.hypot(land.x - spot[1], land.z - spot[2]) / 6.4, fall = THREE.MathUtils.clamp(soon, Math.max(0.45, r / 42), hang);
   return finish({ grounder: false, homer, land, hang: fall, pick, rest: fall + 0.6 + dist / 9, wall }, outfield);
 }
-function nearest(p: THREE.Vector3, outfield: boolean) {
+function nearest(p: THREE.Vector3, outfield: boolean, far = p.length() > 19) {
   let best = 1e9, who = 7;
-  SPOTS.forEach(([, x, z], i) => { if (outfield ? i < 6 : i > 5 || (i < 2 && p.length() > 19)) return; const d = Math.hypot(p.x - x, p.z - z); if (d < best) { best = d; who = i; } });
+  SPOTS.forEach(([, x, z], i) => { if (outfield ? i < 6 : i > 5 || (i === 0 && far) || (i === 1 && p.length() > 19)) return; const d = Math.hypot(p.x - x, p.z - z); if (d < best) { best = d; who = i; } });
   return who;
 }
-function finish(b: Omit<BallPlan, 'fielder' | 'reach'>, outfield: boolean): BallPlan {
+function finish(b: Omit<BallPlan, 'fielder' | 'reach' | 'caught' | 'cut' | 'zone'>, outfield: boolean): BallPlan {
   const fielder = nearest(b.pick, outfield || b.pick.length() > 52), [, x, z] = SPOTS[fielder], d = Math.hypot(b.pick.x - x, b.pick.z - z);
-  return { ...b, fielder, reach: Math.max(b.rest, REACT + 0.5 + d / 7.2) };
+  return { ...b, fielder, reach: Math.max(b.rest, REACT + 0.5 + d / 7.2), caught: false, cut: false, zone: b.grounder ? b.pick : b.land };
 }
 
 /** Who covers which base while the ball is in play. */
 export function covers(ball: BallPlan): [number, number][] {
-  const side = ball.pick.x, second = side > 0 ? 5 : 3;
+  if (ball.caught) return []; const side = ball.pick.x, second = side > 0 ? 5 : 3;
   return ([[2, 1], [second, 2], [4, 3]] as [number, number][]).filter(([who]) => who !== ball.fielder);
 }
-export const coverSpot = (base: number) => BASES[base].clone().add(base === 1 ? flat(-2.2, 0.6) : base === 2 ? flat(0, 1.7) : flat(2.2, 0.6));
+/** Where he stands for it. `cut`: the side he comes from when a man may be forced there. */
+export const coverSpot = (base: number, cut = 0) => BASES[base].clone().add(base === 1 ? flat(-2.2, 0.6) : base === 2 ? (cut ? (cut > 0 ? flat(1.6, -1) : flat(-1.7, 0.6)) : flat(0, 1.7)) : flat(2.2, 0.6));
 
 /** Runs per half-inning up to and including plate appearance `upto`. */
 export function lineScore(game: Game, upto: number, include: boolean) {

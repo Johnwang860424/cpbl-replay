@@ -11,7 +11,7 @@ import { buildField } from './field';
 import { buildStadium, loadStadium } from './stadium';
 import { BASES } from './diamond.ts';
 import { AtBat } from './atbat';
-import { isHit, labelOf, lineScore, playable, type Game, type PA } from './plan.ts';
+import { finalEvent, inPlay, isHit, labelOf, lineScore, playable, type Game, type PA } from './plan.ts';
 import { Play } from './play';
 import { Quiet } from './quiet';
 import { PITCH, Squad, ss, type Stage } from './stage';
@@ -44,7 +44,7 @@ function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h
 addEventListener('resize', resize); resize();
 
 const FIELD: Record<string, string> = { '7': '左外野', '8': '中外野', '9': '右外野', '78': '左中外野', '89': '右中外野', '3': '一壘方向', '4': '二壘方向', '5': '三壘方向', '6': '游擊方向', '34': '一、二壘間', '56': '三遊間', '1': '投手前', '13': '投手前', '15': '投手前', '2': '本壘前', '23': '本壘前', '25': '本壘前' };
-const where = (pa: PA) => FIELD[/^\d+/.exec(pa.loc ?? '')?.[0] ?? ''] ?? '', how = (pa: PA) => ({ G: '滾地', L: '平飛', F: '高飛', P: '小飛' })[pa.traj ?? ''] ?? '';
+const where = (pa: PA) => pa.loc?.endsWith('F') ? '界外' : FIELD[/^\d+/.exec(pa.loc ?? '')?.[0] ?? ''] ?? '', how = (pa: PA) => ({ G: '滾地', L: '平飛', F: '高飛', P: '內野高飛' })[pa.traj ?? ''] ?? '';
 type Cam = 'auto' | 'tv' | 'catcher' | 'side' | 'free';
 const CAMS: [Cam, string][] = [['auto', '導播'], ['tv', '中外野'], ['catcher', '捕手後方'], ['side', '打擊區'], ['free', '自由']];
 
@@ -71,7 +71,8 @@ async function main() {
     ab?.dispose(); pa = p; ab = new AtBat(squad, game, pa, { bat: team(pa.half ? game.home : game.away), field: team(pa.half ? game.away : game.home), crew: TEAMS.crew }, hq); ab.scenes.forEach((x, i) => { cast.add(x.group); x.group.visible = !i; });
     scene_ = ab.scenes[0]; LIVE = ab.live; TOTAL = ab.total; shot = ''; bugKey = ''; pitchKey = '';
     const last = ab.last, side = pa.half, team_ = side ? game.home : game.away, we = side ? pa.homeWE : 1 - pa.homeWE, names = last.scorers.filter((n) => n !== pa.batter), runs = last.scores.length, code = last.pitchEv.code;
-    const how_ = isHit(pa) ? `${where(pa)}${how(pa)}` : pa.result === 'SO' ? (code === 'S' ? '站著不動被三振' : code === 'FT' ? '擦棒被捕，三振出局' : code === 'FOUL_BUNT' ? '兩好球後觸擊界外，三振出局' : '揮棒落空') : pa.result === 'HBP' ? '被投球擊中，上一壘' : pa.result === 'IBB' ? '未投球，直接上一壘' : '選到四壞球，上一壘';
+    const gone = (finalEvent(pa)?.moves ?? []).filter((m) => m.out && m.n !== pa.batter).map((m) => m.n);
+    const how_ = inPlay(pa) ? `${where(pa)}${code === 'BUNT' ? '觸擊' : how(pa)}${gone.length ? `，${gone.join('、')} 出局` : ''}` : pa.result === 'SO' ? (code === 'S' ? '站著不動被三振' : code === 'FT' ? '擦棒被捕，三振出局' : code === 'FOUL_BUNT' ? '兩好球後觸擊界外，三振出局' : '揮棒落空') : pa.result === 'HBP' ? '被投球擊中，上一壘' : pa.result === 'IBB' ? '未投球，直接上一壘' : '選到四壞球，上一壘';
     $('call').innerHTML = `<h1>${pa.batter} ${last.walkoff ? '再見' : ''}${last.walkoff && pa.result === '1B' ? '安打' : labelOf(pa)}</h1><p>${how_}${pa.result === 'HR' ? '，' + (runs > 1 ? `${runs} 分砲` : '陽春砲') : names.length ? `，${names.join('、')} 回本壘得分` : ''}<br>${team_}勝率 <b>${(we * 100).toFixed(1)}%</b> → <b>${THREE.MathUtils.clamp((we + pa.wpa) * 100, 0, 100).toFixed(1).replace(/\.0$/, '')}%</b></p>`;
     $<HTMLSelectElement>('hits').value = String(pa.i);
     Object.assign(window, { __dbg: { play: last, ab, scene, camera, renderer, LIVE, TOTAL, game, load } });
@@ -85,7 +86,7 @@ async function main() {
     const d = (x: number, y: number, f: boolean) => `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" transform="rotate(45 ${x} ${y})" fill="${f ? '#f5b700' : 'none'}" stroke="#f5b700" stroke-width="1.5"/>`;
     $('bug').innerHTML = `<div class="teams"><div class="team" style="--t:${team(game.away).jersey}">${game.away}<b>${s[0]}</b></div><div class="team" style="--t:${team(game.home).jersey}">${game.home}<b>${s[1]}</b></div></div><div class="state"><span>${pa.inn} 局${pa.half ? '下' : '上'}</span><svg class="bases" viewBox="0 0 44 32">${d(33, 21, !!(on & 1))}${d(22, 10, !!(on & 2))}${d(11, 21, !!(on & 4))}</svg><span class="count">${b}–${st}</span><span class="outs" aria-label="${outs} 出局">${[0, 1].map((i) => `<i class="${i < outs ? 'on' : ''}"></i>`).join('')}</span></div>`;
     const rows = lineScore(game, pa.i, false), now = rows[pa.half], done = walk; now[pa.inn - 1] = (now[pa.inn - 1] ?? 0) + n; if (!done && pa.half === 1 && !now[pa.inn - 1] && !n && pa.inn > 9) now[pa.inn - 1] = null;
-    const finish = pa.result === 'HR' ? '全壘打' : isHit(pa) ? '安打' : pa.result === 'HBP' ? '觸身球' : '保送', num = (pa.half ? game.numbers.home : game.numbers.away)[pa.batter] ?? '', label = title ? `台灣大賽 第 ${title[1]} 戰` : game.season;
+    const finish = pa.result === 'HR' ? '全壘打' : isHit(pa) ? '安打' : pa.result === 'HBP' ? '觸身球' : inPlay(pa) ? labelOf(pa) : '保送', num = (pa.half ? game.numbers.home : game.numbers.away)[pa.batter] ?? '', label = title ? `台灣大賽 第 ${title[1]} 戰` : game.season;
     stadium.show({ rows, big: n > 0, text: done ? `再見${finish}！ ${pa.batter}` : n ? `${pa.batter} ${n} 分打點！` : over && !isHit(pa) ? `${pa.batter}　${labelOf(pa)}` : `打者　${num}　${pa.batter}`, ribbon: done ? `再見${finish}！　${pa.batter}　${game.home} 勝利` : n ? `得分！　${pa.batter}　${pa.half ? game.home : game.away}` : `${label}　${game.away} VS ${game.home}` });
   };
   let bugKey = '', shot = '', pitchKey = '';
@@ -124,7 +125,10 @@ async function main() {
     if (mode === 'tv') { const k = ss(0, play.tRelease, t); pos.set(7.6, 5.4, -66 + 2 * k); look.set(-0.15, 1.12, -4); fov = 7.6 - 0.7 * k; name = 'tv'; if (cam === 'tv' && t > play.tContact + 0.3) fov = play instanceof Play ? 24 : play.movers.some((m) => m.p === play.batter) ? 16 : fov; }
     else if (mode === 'fly' && play instanceof Play) {
       const k = play.follow(t), far = play.ball.pick.length(), sx = play.ball.pick.x > 6 ? -1 : 1, z = Math.min(1, far / 70);
-      pos.set((4 - 5 * k) * sx, 5.5 + (play.ball.homer ? 3 : 5) * k, 11 - 16 * k * z); look.copy(bp).setY(bp.y * (play.ball.homer ? 0.55 : 0.6) + 0.6); fov = play.ball.homer ? 50 - 22 * ss(0.45, 1, k) : 40 - 20 * k * z; name = 'fly'; follow = 9;
+      pos.set((4 - 5 * k) * sx, 5.5 + (play.ball.homer ? 3 : 5) * k, 11 - 16 * k * z); look.copy(bp).setY(bp.y * (play.ball.homer ? 0.55 : play.ball.caught ? 0.34 : 0.6) + 0.6); fov = play.ball.homer ? 50 - 22 * ss(0.45, 1, k) : 40 - 20 * k * z; name = 'fly'; follow = 9;
+    }
+    else if (mode === 'field' && play instanceof Play) { // close on the man under the ball, from the infield side
+      const p = play.ball.pick, d = rp.set(-p.x, 0, -18 - p.z); if (d.length() < 9) d.set(0, 0, 1); d.normalize(); pos.set(p.x + d.x * 14 - d.z * 4, 1.9, p.z + d.z * 14 + d.x * 4); const y = THREE.MathUtils.clamp(bp.y, 1.1, 4.5); look.set(p.x, 0.75 + y * 0.42, p.z); fov = 17 + y * 2.2; name = 'field'; follow = 8;
     }
     else if (mode === 'home') { star.p.bonePos('Hips', rp); pos.set(9.6, 2.1, 6.4); look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.8 / rp.distanceTo(pos)) * 57.3, 8, 34); name = 'home'; follow = 12; }
     else if (mode === 'base') { // beyond the bag he is heading for, so he runs into the lens
@@ -154,8 +158,8 @@ async function main() {
     const landed = t > play.tContact - 0.03, told = play.told, i = ab.scenes.indexOf(play), before = ab.scenes[i - 1]?.pitchEv, ev = play.pitchEv, quiet = play instanceof Quiet, thrown = !quiet || !!play.pitch;
     $('pitch').classList.toggle('on', thrown && t > play.tRelease + 0.1 && (replay || !last || t < told + (quiet ? 0.2 : -0.6))); $('call').classList.toggle('on', last && !replay && t > told); $('replayTag').classList.toggle('on', replay);
     const pk = `${i}|${landed}`; if (thrown && pk !== pitchKey) { pitchKey = pk; drawPitch(play, landed); }
-    const over = last && !replay && t > (quiet ? play.tContact + 0.3 : play.tContact + 1.5), count = quiet && landed && thrown ? ev : before;
-    const now: Now = { runs: n, on: last && !replay && t > play.tContact + 1.5 ? pa.bases1 : pa.bases0, b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: over && quiet ? pa.outs1 : pa.outs0, done: over };
+    const over = last && !replay && t > (quiet ? play.tContact + 0.3 : isHit(pa) ? play.tContact + 1.5 : told), count = quiet && landed && thrown ? ev : before;
+    const now: Now = { runs: n, on: last && !replay && t > (quiet || isHit(pa) ? play.tContact + 1.5 : told) ? pa.bases1 : pa.bases0, b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: over ? pa.outs1 : pa.outs0, done: over };
     const k = JSON.stringify(now); if (k !== bugKey) { bugKey = k; drawBug(now); }
     if (hq) composer.render(); else renderer.render(scene, camera);
   }

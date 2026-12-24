@@ -33,8 +33,8 @@ export class Quiet extends Stage {
     // --- the swing
     if (deed === 'miss' || deed === 'tip') {
       const low = pitch!.end.y < 0.75, target = pitch!.end.clone(); if (deed === 'miss') target.y += low ? 0.2 : -0.2; // over a low one, under a high one
-      this.swing = this.fit('swing_miss', target);
-    } else if (deed === 'foul') this.swing = this.fit('hit_single', pitch!.end);
+      this.swing = this.fit(ev.code === 'TRY_BUNT' ? 'bunt' : 'swing_miss', target);
+    } else if (deed === 'foul') this.swing = this.fit(ev.code === 'FOUL_BUNT' ? 'bunt' : 'hit_single', pitch!.end);
     if (this.swing) this.tSwing = tc - (SWINGS[this.swing.clip][0] - 1) / 60;
     if (deed === 'foul') { const k = rand(pa.i * 31 + marks.length), s = -side; this.away.copy(k < 0.5 ? V(s * (3 + 9 * k), 11 + 8 * k, 17) : V(s * (17 + 8 * k), 5 + 16 * (k - 0.5), -12 + 10 * (k - 0.5))); }
     if (deed === 'hurt') this.away.set(-0.9 * side, 1.1, -0.9);
@@ -107,7 +107,7 @@ export class Quiet extends Stage {
     b.unpin(); b.root.rotation.y = Math.PI; b.root.position.copy(this.stance);
     if (this.swing) {
       const { clip, lean, dip, home } = this.swing, cf = SWINGS[clip][0], sf = 1 + (t - this.tSwing) * 60, w = ss(cf - 21, cf - 3, sf) * (1 - ss(cf + 7, cf + 27, sf));
-      b.root.position.lerp(home, ss(cf - 34, cf - 4, sf) * (1 - ss(cf + 25, cf + 80, sf))); b.pose(clip, THREE.MathUtils.clamp(sf, 1, clip === 'hit_single' ? 96 : 330), 'bat_idle', idle, 1 - ss(this.tSwing - 0.05, this.tSwing + 0.2, t)); b.lean(lean * w, dip * w); return;
+      b.root.position.lerp(home, ss(cf - 34, cf - 4, sf) * (1 - ss(cf + 25, cf + 80, sf))); b.pose(clip, THREE.MathUtils.clamp(sf, 1, clip === 'hit_single' || clip === 'bunt' ? 96 : 330), 'bat_idle', idle, 1 - ss(this.tSwing - 0.05, this.tSwing + 0.2, t)); b.lean(lean * w, dip * w); return;
     }
     if (!this.pitch) { b.pose('bat_idle', idle); if (this.tGo < 1e8) this.easeOff(t); return; }
     // takes a short stride as the ball comes, then settles back

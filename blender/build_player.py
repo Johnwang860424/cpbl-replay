@@ -12,8 +12,8 @@ SRC, OUT, *REST = sys.argv[sys.argv.index("--") + 1:]
 PREVIEW = REST[0] if REST else None
 CLIPS = ["pitch_a", "pitch_b", "bat_idle", "swing_miss", "hit_single", "hit_double", "hit_hr",
          "catcher", "field_idle", "sprint", "victory",
-         "sit_clap", "umpire", "scoop", "run_pickup", "slide", "catch_high"]
-BATTING = {"bat_idle", "swing_miss", "hit_single", "hit_double", "hit_hr"}
+         "sit_clap", "umpire", "scoop", "run_pickup", "slide", "catch_high", "bunt"]
+BATTING = {"bat_idle", "swing_miss", "hit_single", "hit_double", "hit_hr", "bunt"}
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -716,7 +716,9 @@ def curves(action):
 
 
 def fix_grip(clip):
-    """Source hands are ~30 cm apart. Fit one bat to both palms, then IK the arms onto it."""
+    """Source hands are ~30 cm apart. Fit one bat to both palms, then IK the arms onto it.
+    A bunter keeps his top hand up the barrel, so there the hands stay put and the bat joins them."""
+    apart = clip == "bunt"
     act = actions[clip]
     use(act)
     s, e = (int(round(x)) for x in act.frame_range)
@@ -732,11 +734,15 @@ def fix_grip(clip):
     n = len(raw)
     sep = [(r["Left"]["palm"] - r["Right"]["palm"]).length for r in raw]
     # Two-handed until the top hand lets go after contact.
-    release = next((i for i in range(n) if sep[i] > 0.42 and i > 30), n)
+    release = n if apart else next((i for i in range(n) if sep[i] > 0.42 and i > 30), n)
+    if apart:
+        print("KEY bunt sep", [round(x, 2) for x in sep[::6]])
     dirs, mids = [], []
     for i, r in enumerate(raw):
         hands = (r["Right"]["palm"] - r["Left"]["palm"])
         d = r["Left"]["axis"] + r["Right"]["axis"] + hands.normalized() * 0.8 if i < release else r["Left"]["axis"] * 2
+        if apart:
+            d = hands
         dirs.append(d.normalized()); mids.append(r["Left"]["palm"].lerp(r["Right"]["palm"], 0.5))
     def blur(seq, k):
         return [sum((seq[min(n - 1, max(0, i + j))] for j in range(-k, k + 1)), Vector()) / (2 * k + 1) for i in range(n)]
@@ -753,6 +759,9 @@ def fix_grip(clip):
     for i, r in enumerate(raw):
         w, d = weights[i], dirs[i]
         grip = {"Left": mids[i] - d * 0.05, "Right": mids[i] + d * 0.05}
+        if apart:
+            half = min(max(sep[i], 0.12), 0.42) / 2
+            grip = {"Left": mids[i] - d * half, "Right": mids[i] + d * half}
         for side, em in empties.items():
             shift = (grip[side] - r[side]["palm"]) * w
             loc, q, _ = r[side]["mat"].decompose()
