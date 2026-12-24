@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<link rel="icon" href="data:," />
+<title>再見安打｜2026 台灣大賽第 4 戰 3D 重播</title>
+<link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="load"><div><b>2026 台灣大賽 G4</b><span id="loadText">載入球場中…</span><i><em id="bar"></em></i></div></div>
+<section id="bug" aria-label="記分板"></section>
+<section id="pitch" aria-live="polite"></section>
+<section id="call" aria-live="polite"></section>
+<div id="replayTag">慢動作重播</div>
+<footer>
+  <button id="play" aria-label="播放或暫停"></button>
+  <input id="seek" type="range" min="0" max="1" step="0.0005" value="0" aria-label="時間軸" />
+  <div id="cams" role="group" aria-label="鏡頭"></div>
+</footer>
+<p id="note">球種、球速、進壘點與落點分區為紀錄資料；球路弧線、球員動作與跑位為示意。資料來源：<a href="https://www.rebas.tw" target="_blank" rel="noopener">野球革命 rebas.tw</a></p>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

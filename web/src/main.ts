@@ -1,0 +1,132 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { buildField } from './field';
+import { buildStadium } from './stadium';
+import { Play, PITCH, ss, type Game } from './play';
+import type { Team } from './player';
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const q = new URLSearchParams(location.search);
+const hq = q.has('q') ? q.get('q') !== 'low' : !matchMedia('(pointer: coarse)').matches;
+const TEAMS: Record<string, Team> = {
+  中信兄弟: { name: '兄弟', jersey: '#f3b200', trim: '#14213f', ink: '#14213f', pants: '#d3d0c6', cap: '#14213f' },
+  味全龍: { name: '味全', jersey: '#b3141f', trim: '#1a1d24', ink: '#ffffff', pants: '#a9adb2', cap: '#9c0f19' },
+};
+
+const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !hq, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, hq ? 2 : 1.5));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#0a0e16'); scene.fog = new THREE.Fog('#141b29', 130, 330);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.3;
+scene.add(new THREE.HemisphereLight('#dfe9ff', '#39452c', 0.38));
+const key = new THREE.DirectionalLight('#fff4e2', 2.9); key.castShadow = true; key.shadow.mapSize.setScalar(hq ? 4096 : 1024); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.012; key.shadow.radius = 2.5;
+scene.add(key, key.target);
+for (const [x, z, i] of [[70, -20, 0.35], [-60, 40, 0.3], [0, -130, 0.55]]) { const l = new THREE.DirectionalLight('#e8f0ff', i); l.position.set(x, 55, z); scene.add(l); }
+const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 600);
+const orbit = new OrbitControls(camera, renderer.domElement); orbit.enableDamping = true; orbit.maxPolarAngle = 1.53; orbit.maxDistance = 90; orbit.enabled = true;
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera)); const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.6, 1.6); composer.addPass(bloom); composer.addPass(new OutputPass());
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+type Cam = 'auto' | 'tv' | 'catcher' | 'side' | 'free';
+const CAMS: [Cam, string][] = [['auto', '導播'], ['tv', '中外野'], ['catcher', '捕手後方'], ['side', '打擊區'], ['free', '自由']];
+
+async function main() {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const [game, gltf] = await Promise.all([
+    fetch('games/CPBL-2026-TaiwanSeries-G4.json').then((r) => r.json() as Promise<Game>),
+    loader.loadAsync('models/player.glb', (e) => { if (e.total) $('bar').style.width = `${(e.loaded / e.total) * 100}%`; }),
+    document.fonts.ready,
+  ]);
+  const pa = game.pas[game.pas.length - 1];
+  const stadium = buildStadium(renderer, gltf, { away: game.away, home: game.home, awayScores: game.awayScores, homeScores: game.homeScores, inn: pa.inn, half: pa.half, batter: pa.batter, number: (pa.half ? game.numbers.home : game.numbers.away)[pa.batter] }, hq);
+  scene.add(buildField(hq), stadium.group);
+  const play = new Play(gltf, game, pa, { bat: TEAMS[pa.half ? game.home : game.away], field: TEAMS[pa.half ? game.away : game.home] }, hq);
+  scene.add(play.group);
+
+  // UI time -> [play time, is replay]. Live action first, then a slow-motion second look.
+  const LIVE = play.tEnd, R0 = play.tRelease - 0.35, RC = play.tContact - 0.1, R1 = play.tContact + 0.16, R2 = play.tContact + 0.75;
+  const segs: [number, number, number][] = [[R0, RC, 0.4], [RC, R1, 0.09], [R1, R2, 0.35]];
+  const TOTAL = LIVE + segs.reduce((s, [a, b, r]) => s + (b - a) / r, 0);
+  const map = (T: number): [number, boolean] => { if (T <= LIVE) return [T, false]; let u = T - LIVE; for (const [a, b, r] of segs) { const d = (b - a) / r; if (u <= d) return [a + u * r, true]; u -= d; } return [R2, true]; };
+
+  let T = Number(q.get('t') ?? 0), playing = !q.has('t'), cam: Cam = (q.get('cam') as Cam) ?? 'auto';
+  const pitchName = PITCH[play.pitchEv.type ?? '']?.[0] ?? '';
+  $('pitch').innerHTML = `<div class="kph">${play.pitchEv.kph ?? '–'}<small>km/h</small></div><div class="t">${pitchName}</div><div class="m">投手 ${pa.pitcher}<br>打者 ${pa.batter}</div>`;
+  $('call').innerHTML = `<h1>${pa.batter} 再見安打</h1><p>左外野平飛一壘安打，${play.pitchEv.on0[0]} 回本壘得分<br>${game.home}勝率 <b>${(pa.homeWE * 100).toFixed(1)}%</b> → <b>${((pa.homeWE + pa.wpa) * 100).toFixed(0)}%</b></p>`;
+  const drawBug = (scored: boolean, hit: boolean) => {
+    const s = scored ? pa.score1 : pa.score0, on = hit ? (scored ? 1 : 0) : pa.bases0;
+    const d = (x: number, y: number, f: boolean) => `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" transform="rotate(45 ${x} ${y})" fill="${f ? '#f5b700' : 'none'}" stroke="#f5b700" stroke-width="1.5"/>`;
+    $('bug').innerHTML = `<div class="teams"><div class="team" style="--t:#c8202f">${game.away}<b>${s[0]}</b></div><div class="team" style="--t:#f5b700">${game.home}<b>${s[1]}</b></div></div><div class="state"><span>${pa.inn} 局${pa.half ? '下' : '上'}</span><svg class="bases" viewBox="0 0 44 32">${d(33, 21, !!(on & 1))}${d(22, 10, !!(on & 2))}${d(11, 21, !!(on & 4))}</svg><span class="count">0–0</span><span class="outs" aria-label="${pa.outs0} 出局">${[0, 1].map((i) => `<i class="${i < pa.outs0 ? 'on' : ''}"></i>`).join('')}</span></div>`;
+  };
+  let bugKey = '';
+
+  const camsEl = $('cams');
+  const setCam = (c: Cam) => { cam = c; camsEl.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.c === c))); };
+  for (const [c, label] of CAMS) { const b = document.createElement('button'); b.textContent = label; b.dataset.c = c; b.onclick = () => setCam(c); camsEl.append(b); }
+  setCam(cam);
+  orbit.addEventListener('start', () => { if (cam !== 'free') setCam('free'); });
+  const playBtn = $('play'), seek = $<HTMLInputElement>('seek');
+  const setPlaying = (p: boolean) => { playing = p; playBtn.textContent = p ? '❚❚' : '▶'; };
+  const toggle = () => { if (T >= TOTAL) T = 0; setPlaying(!playing); };
+  playBtn.onclick = toggle; seek.oninput = () => { T = Number(seek.value) * TOTAL; setPlaying(false); };
+  addEventListener('keydown', (e) => { if (e.code === 'Space' && e.target !== playBtn) { e.preventDefault(); toggle(); } });
+  setPlaying(playing);
+
+  const look = new THREE.Vector3(), pos = new THREE.Vector3(), bp = new THREE.Vector3(), rp = new THREE.Vector3(); let shot = '', smooth = new THREE.Vector3();
+  const portrait = () => Math.max(1, 1.25 / camera.aspect);
+  function direct(t: number, replay: boolean, dt: number) {
+    play.ballPos(t, bp); let fov = 30, name = '', follow = 0;
+    const mode = cam === 'auto' ? (replay ? 'side' : t < play.tContact + 0.28 ? 'tv' : t < play.tField - 0.15 ? 'fly' : t < play.tEnd ? 'home' : 'home') : cam;
+    const dbg = (window as unknown as { __cam?: number[] }).__cam;
+    if (import.meta.env.DEV && dbg) { camera.position.fromArray(dbg); camera.fov = dbg[6]; camera.updateProjectionMatrix(); camera.lookAt(dbg[3], dbg[4], dbg[5]); orbit.target.set(dbg[3], dbg[4], dbg[5]); return; }
+    if (mode === 'free') { orbit.enabled = true; orbit.update(); return; }
+    if (mode === 'tv') { const k = ss(0, play.tRelease, t); pos.set(7.6, 5.4, -66 + 2 * k); look.set(-0.15, 1.12, -4); fov = 7.6 - 0.7 * k; name = 'tv'; if (cam === 'tv' && t > play.tContact + 0.3) fov = 24; }
+    else if (mode === 'fly') { const k = ss(play.tContact, play.tField, t); pos.set(4 - 5 * k, 5.5 + 5 * k, 11 - 16 * k); look.copy(bp).setY(bp.y * 0.6 + 0.6); fov = 40 - 20 * k; name = 'fly'; follow = 9; }
+    else if (mode === 'home') { play.focusRunner(rp); pos.set(9.6, 2.1, 6.4); look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.8 / rp.distanceTo(pos)) * 57.3, 8, 34); name = 'home'; follow = 12; }
+    else if (mode === 'catcher') { pos.set(0.55, 2.15, 6.6); look.set(0, 1.25, -12); fov = 34; name = 'catcher'; if (t > play.tContact) { look.lerp(bp, ss(play.tContact, play.tContact + 0.6, t)); } }
+    else { const k = replay ? ss(play.tRelease, play.tContact + 0.6, t) : 0.5; pos.set(4.9 - k * 0.5, 1.25, -3.1 + k * 0.7); look.set(-0.25, 1.08, -0.4); fov = 29; name = 'side'; }
+    if (name !== shot || !follow || dt === 0) smooth.copy(look); else smooth.lerp(look, 1 - Math.exp(-follow * dt)); shot = name;
+    camera.position.copy(pos); camera.fov = Math.min(75, fov * portrait()); camera.updateProjectionMatrix(); camera.lookAt(smooth); orbit.target.copy(smooth);
+  }
+
+  function frame(dt: number) {
+    if (playing) { T += dt; if (T >= TOTAL) { T = TOTAL; setPlaying(false); } }
+    const [t, replay] = map(T);
+    play.update(t, camera); direct(t, replay, playing ? dt : 0); play.update(t, camera);
+    play.setTags(shot); if (replay || shot === 'side') play.hideTags();
+    stadium.update(replay ? T : t, replay ? 0 : 0.55 * ss(play.tContact, play.tContact + 0.7, t) + 0.45 * ss(play.tScore - 0.6, play.tScore + 0.2, t), !replay && t > play.tScore);
+    const f = orbit.target; const near = shot === 'side'; const s = near ? 4.5 : shot === 'tv' ? 13 : 26;
+    const c = key.shadow.camera; if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 160; c.updateProjectionMatrix(); }
+    const fx = shot === 'tv' ? 0 : f.x, fz = shot === 'tv' ? -9 : f.z; key.target.position.set(fx, 0, fz); key.position.set(fx + 22, 62, fz + 26);
+    seek.value = String(T / TOTAL);
+    $('pitch').classList.toggle('on', t > play.tRelease + 0.15 && (replay || t < play.tScore - 1)); $('call').classList.toggle('on', !replay && t > play.tScore - 0.2); $('replayTag').classList.toggle('on', replay);
+    const k = `${!replay && t > play.tScore}|${!replay && t > play.tContact}`; if (k !== bugKey) { bugKey = k; drawBug(k.startsWith('true'), k.endsWith('true')); }
+    if (hq) composer.render(); else renderer.render(scene, camera);
+  }
+  Object.assign(window, { __dbg: { play, scene, camera, renderer, segs, LIVE, TOTAL } });
+  // Visit every shot once behind the loading screen so nothing compiles or uploads mid-play.
+  { const T0 = T, was = playing; playing = false; $('loadText').textContent = '準備畫面中…'; await new Promise((r) => setTimeout(r, 30));
+    const culled: THREE.Object3D[] = []; scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+    for (const x of [0.2, play.tContact - 0.1, play.tContact + 0.6, play.tContact + 1.4, play.tField, play.tScore - 1.5, play.tScore + 0.3, play.tEnd - 0.2, LIVE + 1, LIVE + 4]) { T = x; frame(0); }
+    culled.forEach((o) => { o.frustumCulled = true; });
+    renderer.getContext().finish(); // wait for the uploads
+    T = T0; playing = was; }
+  // The GPU does one long tidy-up a couple of seconds after the first frames; sit it out behind the loading screen.
+  const autoplay = playing; setPlaying(false);
+  let last = performance.now();
+  renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; frame(dt); });
+  await new Promise<void>((done) => { const t0 = performance.now(); let p = t0; const f = () => { const n = performance.now(); if (n - t0 > 2600 || (n - p > 200 && n - t0 > 700)) done(); else { p = n; requestAnimationFrame(f); } }; requestAnimationFrame(f); });
+  $('load').classList.add('off');
+  setPlaying(autoplay);
+}
+main().catch((e) => { console.error(e); $('loadText').textContent = '載入失敗，請重新整理頁面。'; });

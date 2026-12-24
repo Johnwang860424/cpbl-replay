@@ -1,0 +1,175 @@
+import * as THREE from 'three';
+import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+
+export type Kit = 'bat' | 'run' | 'field' | 'pitch' | 'catch' | 'ump' | 'fan';
+export interface Team { name: string; jersey: string; trim: string; ink: string; pants: string; cap: string }
+const FPS = 60;
+const COMMON = ['Body', 'Eyelashes', 'Shoes', 'Socks', 'Pants', 'PantsLegs', 'Jersey', 'Undershirt'];
+const KITS: Record<Kit, string[]> = {
+  bat: ['Helmet', 'BatMesh'], run: ['Helmet'], field: ['Cap', 'Glove'], pitch: ['Cap', 'Glove'],
+  ump: ['CatcherMask'], fan: ['Hair'],
+  catch: ['CatcherMask', 'ChestGuard', 'ShinGuards', 'Mitt'],
+};
+
+function jerseyTexture(t: Team, name: string, num: string) {
+  const W = 2048, H = 717, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d')!, font = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
+  g.fillStyle = t.jersey; g.fillRect(0, 0, W, H);
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  // side panels, placket, hem
+  g.fillStyle = t.trim; g.fillRect(511, 0, 3, H);
+  for (const x of [507, 517]) { g.globalAlpha = 0.45; g.fillRect(x, 0, 1.5, H); g.globalAlpha = 1; }
+  for (let y = 210; y < 560; y += 62) { g.beginPath(); g.arc(512, y, 4, 0, 7); g.fillStyle = '#f2eee2'; g.fill(); }
+  const text = (s: string, x: number, y: number, px: number, weight = 900) => {
+    g.font = `${weight} ${px}px ${font}`; g.lineJoin = 'round'; g.lineWidth = px * 0.12;
+    if (t.ink !== t.trim) { g.strokeStyle = t.trim; g.strokeText(s, x, y); }
+    g.fillStyle = t.ink; g.fillText(s, x, y);
+  };
+  text(t.name[0], 436, 262, 96, 800); text(t.name[1], 588, 262, 96, 800);
+  text(num, 590, 366, 66, 800);
+  text(name, 1536, 186, 50, 800);
+  text(num, 1536, 338, 210);
+  const tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.channel = 1; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  return tex;
+}
+
+function nameTag(name: string, sub: string) {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+  const g = cv.getContext('2d')!; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const f = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
+  g.font = `700 58px ${f}`; const w = Math.min(500, g.measureText(name).width + 48);
+  g.fillStyle = 'rgba(8,11,18,.72)'; g.beginPath(); g.roundRect(256 - w / 2, 6, w, 110, 12); g.fill();
+  g.fillStyle = '#fff'; g.fillText(name, 256, 46); g.font = `500 30px ${f}`; g.fillStyle = '#c4cad4'; g.fillText(sub, 256, 92);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, sizeAttenuation: false, toneMapped: false }));
+  s.scale.set(0.12, 0.03, 1); return s;
+}
+
+export class Player {
+  root = new THREE.Group();
+  tag: THREE.Sprite; tagged = true;
+  /** Lean applied about the chest so the barrel meets the recorded pitch height. */
+  private model: THREE.Object3D;
+  private mixer: THREE.AnimationMixer;
+  private actions = new Map<string, THREE.AnimationAction>();
+  private bones = new Map<string, THREE.Bone>();
+  private leaned: [THREE.Bone, THREE.Matrix4][] = [];
+  private meshes = new Map<string, THREE.Object3D>();
+
+  constructor(gltf: GLTF, public team: Team, public name: string, num: string, role: string, kit: Kit, hq: boolean, seed: number) {
+    this.model = clone(gltf.scene); this.root.add(this.model);
+    const std = (color: string, rough: number, normal?: THREE.Texture | null, metal = 0) =>
+      new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, normalMap: hq ? normal ?? null : null });
+    let normal: THREE.Texture | null = null;
+    this.model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.name === 'Ch38_body') normal = m.normalMap; });
+    const mats: Record<string, THREE.Material> = {
+      jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num) }),
+      pants: std(team.pants, 0.88, normal), pantsLeg: std(team.pants, 0.88), undershirt: std(team.trim, 0.85, normal), socks: std(team.trim, 0.9),
+      cap: std(team.cap, 0.8), brim: std(team.trim, 0.75), helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
+      leather: std(['#7a3b1b', '#8f4a22', '#3a2418', '#a3622e'][seed % 4], 0.6), wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
+    };
+    const skin = new THREE.Color().setHSL(0.065, 0.28, 0.86 + (seed * 0.37 % 1) * 0.12);
+    const show = new Set([...COMMON, ...KITS[kit]]);
+    this.model.traverse((o) => {
+      if ((o as THREE.Bone).isBone) this.bones.set(/^Bat/.test(o.name) ? 'Bat' : o.name.replace(/^mixamorig\d*:?/, ''), o as THREE.Bone);
+      const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;
+      const src = mesh.material as THREE.MeshStandardMaterial;
+      mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
+      if (mats[src.name]) mesh.material = mats[src.name];
+      else if (src.name === 'Ch38_body') { const c = src.clone(); c.metalness = 0; c.roughness = mesh.name.startsWith('Shoes') ? 0.55 : 0.62; c.roughnessMap = null; if (!mesh.name.startsWith('Shoes')) c.color.copy(skin); if (!hq) c.normalMap = null; mesh.material = c; }
+      // Multi-material meshes load as a named group with unnamed children.
+      let top: THREE.Object3D = mesh; while (top.parent && !(top.parent as THREE.Bone).isBone && !COMMON.concat(...Object.values(KITS), 'Hair').includes(top.name)) top = top.parent;
+      this.meshes.set(top.name, top); top.visible = show.has(top.name);
+    });
+    if (kit === 'field' || kit === 'pitch' || kit === 'catch') for (const f of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) this.bones.get(`LeftHand${f}1`)?.scale.setScalar(0.01);
+    this.mixer = new THREE.AnimationMixer(this.model);
+    for (const c of gltf.animations) {
+      const clip = c.clone();
+      // finger scale tracks would undo the hidden glove hand
+      clip.tracks = clip.tracks.filter((t) => !t.name.endsWith('.scale'));
+      const a = this.mixer.clipAction(clip); a.play(); a.weight = 0; this.actions.set(c.name, a);
+    }
+    const k = 0.985 + ((seed * 0.61) % 1) * 0.05; this.model.scale.multiplyScalar(k);
+    this.tag = nameTag(name, role); this.tag.position.y = 2.08; this.root.add(this.tag);
+  }
+
+  show(mesh: string, on: boolean) { const m = this.meshes.get(mesh); if (m) m.visible = on; }
+
+  /** Deterministic pose: clip at source frame, optionally cross-faded with another. */
+  pose(clip: string, frame: number, clip2?: string, frame2 = 0, w2 = 0) {
+    // The mixer skips unchanged tracks, so undo any lean before it runs.
+    for (const [b, m] of this.leaned.reverse()) m.decompose(b.position, b.quaternion, b.scale);
+    this.leaned.length = 0;
+    this.actions.forEach((a) => { a.weight = 0; a.enabled = true; });
+    const set = (n: string, f: number, w: number) => { const a = this.actions.get(n)!; const d = a.getClip().duration; a.time = THREE.MathUtils.clamp((f - 1) / FPS, 0, d - 1e-4); a.weight = w; };
+    if (clip2 && w2 > 0) set(clip2, frame2, w2);
+    if (w2 < 1) { const a = this.actions.get(clip)!; if (clip2 !== clip) set(clip, frame, 1 - w2); else a.weight = 1; }
+    this.mixer.update(0);
+  }
+  loop(clip: string, t: number) { const n = this.frames(clip) - 1; return 1 + ((((t * FPS) % n) + n) % n); }
+  frames(clip: string) { return Math.round(this.actions.get(clip)!.getClip().duration * FPS) + 1; }
+  /** Keep hips over the root: running clips carry forward motion we drive ourselves. */
+  pinHips(amount = 1) { this.model.position.set(0, 0, 0); this.root.updateWorldMatrix(true, true); const h = this.bones.get('Hips')!; const p = this.model.worldToLocal(h.getWorldPosition(new THREE.Vector3())); this.model.position.x = -p.x * this.model.scale.x * amount; this.model.position.z = -p.z * this.model.scale.z * amount; }
+  unpin() { this.model.position.set(0, 0, 0); }
+  bone(n: string) { return this.bones.get(n)!; }
+  bonePos(n: string, out = new THREE.Vector3()) { this.root.updateWorldMatrix(true, true); return this.bones.get(n)!.getWorldPosition(out); }
+
+  /** Two-bone IK: pull a wrist toward a world point. */
+  reach(side: 'Left' | 'Right', target: THREE.Vector3, w: number) {
+    if (w < 0.001) return;
+    this.root.updateWorldMatrix(true, true);
+    const A = this.bones.get(side + 'Arm')!, B = this.bones.get(side + 'ForeArm')!, C = this.bones.get(side + 'Hand')!;
+    const pos = (o: THREE.Object3D) => new THREE.Vector3().setFromMatrixPosition(o.matrixWorld);
+    const turn = (o: THREE.Bone, R: THREE.Quaternion) => {
+      this.leaned.push([o, new THREE.Matrix4().compose(o.position, o.quaternion, o.scale)]);
+      const P = o.parent!.getWorldQuaternion(new THREE.Quaternion()); o.quaternion.premultiply(P.clone().invert().multiply(R).multiply(P)); o.updateWorldMatrix(false, true);
+    };
+    const a = pos(A), b = pos(B), c = pos(C), l1 = a.distanceTo(b), l2 = b.distanceTo(c);
+    const goal = c.clone().lerp(target, w), dir = goal.clone().sub(a), d = THREE.MathUtils.clamp(dir.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.995); goal.copy(a).addScaledVector(dir.normalize(), d);
+    const ang = (x: number) => Math.acos(THREE.MathUtils.clamp((l1 * l1 + l2 * l2 - x * x) / (2 * l1 * l2), -1, 1));
+    const n = a.clone().sub(b).cross(c.clone().sub(b)); if (n.lengthSq() < 1e-8) n.set(0, 1, 0); n.normalize();
+    turn(B, new THREE.Quaternion().setFromAxisAngle(n, ang(d) - ang(a.distanceTo(c))));
+    turn(A, new THREE.Quaternion().setFromUnitVectors(pos(C).sub(a).normalize(), goal.clone().sub(a).normalize()));
+  }
+  /** Turn the head toward a world point, within what a neck can do. */
+  look(target: THREE.Vector3, w = 1) {
+    if (w < 0.01) return;
+    this.root.updateWorldMatrix(true, true);
+    const chest = new THREE.Vector3(0, 0, 1).applyQuaternion(this.bones.get('Spine2')!.getWorldQuaternion(new THREE.Quaternion()));
+    const head = this.bones.get('Head')!, from = head.getWorldPosition(new THREE.Vector3()), dir = target.clone().sub(from).normalize();
+    // clamp yaw to 80 degrees off the chest, pitch to +-35
+    const cy = Math.atan2(chest.x, chest.z); let yaw = Math.atan2(dir.x, dir.z) - cy; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); yaw = cy + THREE.MathUtils.clamp(yaw, -1.4, 1.4);
+    const pitch = THREE.MathUtils.clamp(Math.asin(dir.y), -0.5, 0.6);
+    const goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(-pitch, yaw, 0, 'YXZ'));
+    for (const [n, k] of [['Neck', 0.45], ['Head', 1]] as const) {
+      const b = this.bones.get(n)!; this.leaned.push([b, new THREE.Matrix4().compose(b.position, b.quaternion, b.scale)]);
+      const now = b.getWorldQuaternion(new THREE.Quaternion()), P = b.parent!.getWorldQuaternion(new THREE.Quaternion());
+      b.quaternion.copy(P.invert().multiply(now.slerp(goal, k * w))); b.updateWorldMatrix(false, true);
+    }
+  }
+  /** Point a hand: palm normal and finger direction in world space. */
+  palm(side: 'Left' | 'Right', normal: THREE.Vector3, fingers: THREE.Vector3, w: number) {
+    if (w < 0.001) return;
+    const b = this.bones.get(side + 'Hand')!; this.leaned.push([b, new THREE.Matrix4().compose(b.position, b.quaternion, b.scale)]);
+    const z = normal.clone().normalize(), y = fingers.clone().addScaledVector(z, -fingers.dot(z)).normalize(), x = y.clone().cross(z);
+    const goal = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
+    const now = b.getWorldQuaternion(new THREE.Quaternion()), P = b.parent!.getWorldQuaternion(new THREE.Quaternion());
+    b.quaternion.copy(P.invert().multiply(now.slerp(goal, w))); b.updateWorldMatrix(false, true);
+  }
+  dispose() { this.model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && m.name === '') { if (m.map) m.map.dispose(); m.dispose(); } }); }
+
+  /** Rotate torso + bat rigidly about the hips (world axis), preserving the grip. */
+  lean(axis: THREE.Vector3, angle: number) {
+    if (Math.abs(angle) < 1e-4) return;
+    this.root.updateWorldMatrix(true, true);
+    const spine = this.bones.get('Spine')!, bat = this.bones.get('Bat')!, pivot = spine.getWorldPosition(new THREE.Vector3());
+    const R = new THREE.Matrix4().makeTranslation(pivot).multiply(new THREE.Matrix4().makeRotationAxis(axis, angle)).multiply(new THREE.Matrix4().makeTranslation(pivot.clone().negate()));
+    for (const b of [spine, bat]) {
+      this.leaned.push([b, new THREE.Matrix4().compose(b.position, b.quaternion, b.scale)]);
+      const m = b.parent!.matrixWorld.clone().invert().multiply(R).multiply(b.matrixWorld);
+      m.decompose(b.position, b.quaternion, b.scale);
+    }
+    this.root.updateWorldMatrix(true, true);
+  }
+}
