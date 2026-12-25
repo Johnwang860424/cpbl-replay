@@ -27,7 +27,7 @@ export interface Teams { bat: Team; field: Team; crew: Team }
 export type View = 'tv' | 'fly' | 'field' | 'home' | 'base' | 'plate' | 'side';
 
 /** What each position wears, in the order of SPOTS: pitcher, catcher, first, second, third, short, left, centre, right. */
-const KIT_AT: Kit[] = ['pitch', 'catch', 'field', 'infield', 'infield', 'infield', 'field', 'field', 'field'];
+const KIT_AT: Kit[] = ['pitch', 'catch', 'first', 'infield', 'infield', 'infield', 'outfield', 'outfield', 'outfield'];
 
 /** Keeps player models between plays: building one means drawing its shirt and cloning a skeleton. */
 export class Squad {
@@ -84,7 +84,7 @@ export abstract class Stage {
   /** Fielders whose names are worth showing. */
   protected active: Player[] = [];
   protected ballMesh: THREE.Mesh; protected zone = new THREE.Group(); protected dot: THREE.Mesh | null = null; protected pitchTrail: THREE.Mesh | null = null;
-  protected p0 = V(); protected mitt = V(); protected mittAt = V(); protected now = 0; protected bn: Record<string, string>;
+  protected p0 = V(); protected mittAt = V(); protected now = 0; protected bn: Record<string, string>;
   mates: { p: Player; run: Run }[] = [];
   protected add = (p: Player) => { this.players.push(p); return p; };
 
@@ -167,11 +167,9 @@ export abstract class Stage {
     // above the knees the mitt points up and takes the ball over the wrist; below, it turns over
     const wrist = at.clone(), up = V(-0.25, 1, 0).lerp(V(-0.3, -1, -0.25), low * track); wrist.x += 0.1; wrist.y += THREE.MathUtils.lerp(-0.13, 0.13, low); wrist.lerp(V(-0.08, 0.62, 0.92), 1 - track);
     for (let i = 0; i < 4; i++) { // then nudge the wrist until the pocket itself is where the ball will be
-      if (i) wrist.addScaledVector(this.pocket(V()).sub(at).clampLength(0, 0.3), -track * hold); C.reach('Left', wrist, hold); C.palm('Left', V(0, 0.05, -1), up, hold); if (track * hold < 0.01) break;
+      if (i) wrist.addScaledVector(C.pocket(V()).sub(at).clampLength(0, 0.3), -track * hold); C.reach('Left', wrist, hold); C.palm('Left', V(0, 0.05, -1), up, hold); if (track * hold < 0.01) break;
     }
   }
-  /** Where a pitch sits in the catcher's mitt. */
-  protected pocket(o: THREE.Vector3) { this.catcher.bonePos('LeftHand', o); return o.lerp(this.catcher.bonePos('LeftHandMiddle1', this.mitt), 1.6).add(V(0, 0.03, -0.035)); }
 
   /** A walk-off: team-mates pour out of the dugout and ring the man who scored at `last`. */
   protected party(last: number) {

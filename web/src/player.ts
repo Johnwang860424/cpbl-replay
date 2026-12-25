@@ -1,20 +1,18 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { lookFor, playerLook, skinMaterial } from './looks';
+import { gloveLeather, lookFor, playerLook, skinMaterial } from './looks';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 
-export type Kit = 'bat' | 'run' | 'field' | 'infield' | 'pitch' | 'catch' | 'ump' | 'fan';
+export type Kit = 'bat' | 'run' | 'pitch' | 'catch' | 'first' | 'infield' | 'outfield' | 'ump' | 'fan';
 export interface Team { name: string; jersey: string; trim: string; ink: string; pants: string; cap: string }
 const FPS = 60;
 const COMMON = ['Body', 'Eyelashes', 'Shoes', 'Socks', 'Pants', 'Jersey', 'Undershirt'];
 const KITS: Record<Kit, string[]> = {
-  bat: ['Helmet', 'BatMesh'], run: ['Helmet'], field: ['Cap', 'Glove'], infield: ['Cap', 'InfieldGlove'], pitch: ['Cap', 'Glove'],
+  bat: ['Helmet', 'BatMesh'], run: ['Helmet'], pitch: ['Cap', 'PitcherGlove'], first: ['Cap', 'FirstBaseMitt'], infield: ['Cap', 'InfieldGlove'], outfield: ['Cap', 'OutfieldGlove'],
   ump: ['CatcherMask'], fan: ['Hair'],
-  catch: ['CatcherMask', 'ChestGuard', 'ShinGuards', 'Mitt'],
+  catch: ['CatcherMask', 'ChestGuard', 'ShinGuards', 'CatcherMitt'],
 };
 
-/** Brown, dark brown, black, raw hide. */
-const LEATHERS = ['#8a4f26', '#55301c', '#26221f', '#b9854a'];
 /** How light leather is in a glove's own picture (LEATHER in gloves.py), so that it comes out in the colour asked for and the laces lighter. */
 const IN_PICTURE = new THREE.Color('#b8b8b8').r;
 
@@ -80,9 +78,9 @@ export class Player {
       jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num, mirror, hq) }),
       pants: std(team.pants, 0.88), undershirt: std(team.trim, 0.85, normal), socks: std(team.trim, 0.9),
       cap: std(team.cap, 0.8), brim: std(team.trim, 0.75), helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
-      leather: std(['#7a3b1b', '#8f4a22', '#3a2418', '#a3622e'][seed % 4], 0.6), wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
+      wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
     };
-    this.wood = mats.wood; const hide = new THREE.Color(LEATHERS[seed % 4]);
+    this.wood = mats.wood; const hide = new THREE.Color(gloveLeather(name));
     const look = name ? playerLook(name) : lookFor(`extra ${seed}`);
     const show = new Set([...COMMON, ...KITS[kit]]), shape = { ...look.shape, Guarded: kit === 'catch' ? 1 : 0 }; // the shirt lies flat under a chest guard
     this.model.traverse((o) => {
@@ -177,11 +175,8 @@ export class Player {
   pinHips(amount = 1) { this.model.position.set(0, 0, 0); this.root.updateWorldMatrix(true, true); const h = this.bones.get('Hips')!; const p = this.model.worldToLocal(h.getWorldPosition(new THREE.Vector3())); this.model.position.x = -p.x * this.model.scale.x * amount; this.model.position.z = -p.z * this.model.scale.z * amount; }
   unpin() { this.model.position.set(0, 0, 0); }
   bone(n: string) { return this.bones.get(n)!; }
-  /** Where a ball sits in his glove: a point the model carries for each glove, or past the knuckles where it has none. */
-  pocket(out = new THREE.Vector3()) {
-    const at = this.model.getObjectByName(this.glove + 'Pocket'); if (!at) return this.bonePos('LeftHand', out).lerp(this.bonePos('LeftHandMiddle1'), 1.5);
-    this.root.updateWorldMatrix(true, true); return at.getWorldPosition(out);
-  }
+  /** Where a ball sits in his glove: a point the model carries for each kind. */
+  pocket(out = new THREE.Vector3()) { this.root.updateWorldMatrix(true, true); return this.model.getObjectByName(this.glove + 'Pocket')!.getWorldPosition(out); }
   bonePos(n: string, out = new THREE.Vector3()) { this.root.updateWorldMatrix(true, true); return this.bones.get(n)!.getWorldPosition(out); }
 
   // Posing helpers work in root space, where a mirrored left-hander is an ordinary right-hander.
@@ -231,9 +226,24 @@ export class Player {
   private orient(b: THREE.Bone, goal: THREE.Quaternion, w: number) { this.keep(b); const now = this.rot(b), P = this.rot(b.parent!); b.quaternion.copy(P.invert().multiply(now.slerp(goal, w))); b.updateWorldMatrix(false, true); }
   /** Point a hand: palm normal and finger direction in world space. */
   palm(side: 'Left' | 'Right', normal: THREE.Vector3, fingers: THREE.Vector3, w: number) {
-    if (w < 0.001) return;
-    this.begin(); const z = this.dirLocal(normal), f = this.dirLocal(fingers), y = f.addScaledVector(z, -f.dot(z)).normalize(), x = y.clone().cross(z);
-    this.orient(this.bones.get(side + 'Hand')!, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), w);
+    if (w < 0.001) return; this.begin(); this.orient(this.bones.get(side + 'Hand')!, this.facing(normal, fingers), w);
+  }
+  /** How a hand is turned, in root space, when its palm and fingers point these ways in the world. */
+  private facing(normal: THREE.Vector3, fingers: THREE.Vector3) { const z = this.dirLocal(normal), f = this.dirLocal(fingers), y = f.addScaledVector(z, -f.dot(z)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)); }
+  /** The points of his glove that stick out furthest, in the hand's own space. */
+  private get tips() {
+    if (this.sticking.length) return this.sticking; const m = this.meshes.get(this.glove) as THREE.SkinnedMesh, P = m.geometry.attributes.position, hand = m.geometry.attributes.skinIndex.getX(0), M = m.skeleton.boneInverses[hand].clone().multiply(m.bindMatrix), all = Array.from({ length: P.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(M));
+    for (let i = 0; i < 60; i++) { const y = 1 - (i + 0.5) / 30, r = Math.sqrt(1 - y * y), d = new THREE.Vector3(Math.cos(i * 2.4) * r, y, Math.sin(i * 2.4) * r); this.sticking.push(all.reduce((a, b) => (b.dot(d) > a.dot(d) ? b : a))); }
+    return this.sticking;
+  }
+  private sticking: THREE.Vector3[] = [];
+  /** Open the glove on the ground, facing the way he does, with its pocket over a point. */
+  scoop(at: THREE.Vector3, w: number) {
+    if (w < 0.001) return; const y = this.root.rotation.y, ahead = new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), normal = ahead.clone().multiplyScalar(0.9).setY(0.45).normalize(), fingers = ahead.clone().multiplyScalar(0.35).setY(-0.95);
+    // the hand will be turned just so, whatever the arm does: from that follows where the wrist has to be
+    this.begin(); const turned = this.root.matrixWorld.clone().setPosition(0, 0, 0), hand = this.rel(this.bones.get('LeftHand')!), size = new THREE.Vector3().setFromMatrixScale(hand).x, put = (p: THREE.Vector3) => p.clone().applyQuaternion(this.facing(normal, fingers)).multiplyScalar(size)
+      .applyMatrix4(turned), pocket = put(this.model.getObjectByName(this.glove + 'Pocket')!.position);
+    const low = Math.min(...this.tips.map((p) => put(p).y)); this.reach('Left', new THREE.Vector3(at.x - pocket.x, 0.004 - low, at.z - pocket.z), w); this.palm('Left', normal, fingers, w);
   }
   dispose() {
     this.root.removeFromParent(); this.own.forEach((g) => g.dispose()); const m = this.tag.material as THREE.SpriteMaterial; m.map?.dispose(); m.dispose();

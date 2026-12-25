@@ -79,7 +79,7 @@ export class Quiet extends Stage {
   }
 
   ballPos(t: number, o = V()) {
-    const p = this.pitch, tc = this.tContact; if (!p) return this.pitcher.bonePos('LeftHand', o);
+    const p = this.pitch, tc = this.tContact; if (!p) return this.pitcher.pocket(o);
     if (t < this.tRelease) return this.pitcher.bonePos('RightHandMiddle3', o);
     if (this.deed === 'foul' || this.deed === 'hurt') {
       if (t < tc) return p.pos(t, o); const u = t - tc; o.copy(p.end).addScaledVector(this.away, u); o.y -= 4.905 * u * u;
@@ -87,7 +87,7 @@ export class Quiet extends Stage {
       return o;
     }
     const got = tc + p.beyond(1.45); if (t < got) return p.pos(t, o); // then it is in the mitt
-    this.pocket(o); const k = (t - got) / 0.07; return k < 1 ? o.lerp(p.pos(got, V()), 1 - k) : o;
+    this.catcher.pocket(o); const k = (t - got) / 0.07; return k < 1 ? o.lerp(p.pos(got, V()), 1 - k) : o;
   }
 
   update(t: number, camera: THREE.Camera) {

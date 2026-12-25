@@ -26,6 +26,11 @@ export function lookFor(name: string, salt = 0): Look {
 /** The look a player always has. */
 export const playerLook = (name: string) => lookFor(name, (salts as Record<string, number>)[name]);
 
+/** Brown, dark brown, black, raw hide. */
+const LEATHERS = ['#8a4f26', '#55301c', '#26221f', '#b9854a'];
+/** The leather of a player's glove: his own, wherever he plays. */
+export const gloveLeather = (name: string) => LEATHERS[hash(`glove:${name}`) % LEATHERS.length];
+
 const tone = (h: string) => { const n = parseInt(h.slice(1), 16); return ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 765; };
 /** How different two looks read at a glance: skin and facial hair first, then brows, height and build. Height counts for little: it does not show in a close-up, or when they stand apart. */
 export function lookDistance(a: Look, b: Look) {

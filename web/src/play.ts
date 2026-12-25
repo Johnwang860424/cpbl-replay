@@ -111,8 +111,8 @@ export class Play extends Stage {
   ballPos(t: number, o = V()) {
     if (t < this.tRelease) return this.pitcher.bonePos('RightHandMiddle3', o);
     if (t < this.tContact) return this.pitch.pos(t, o);
-    if (t < this.tReach || this.ball.homer) return this.hitPos(t, o);
-    return this.ball.caught ? this.fielder.pocket(o) : this.fielder.bonePos('LeftHand', o);
+    if (this.ball.homer) return this.hitPos(t, o); if (t >= this.tReach) return this.fielder.pocket(o);
+    this.hitPos(t, o); const k = this.ball.caught ? 0 : ss(this.tReach - 0.1, this.tReach, t); return k ? o.lerp(this.fielder.pocket(V()), k) : o; // rolls up into the glove
   }
 
   update(t: number, camera: THREE.Camera) {
@@ -194,18 +194,18 @@ export class Play extends Stage {
     F.root.position.copy(this.chaseA).addScaledVector(this.chaseDir, dist); F.root.rotation.y = base + turn * ss(0, 0.5, u);
     const stride = 1 + ((dist / 5.92) * 64) % 32, short = steps < 40 * STEP, pick = past > 0 && !short ? 25 + gone / STEP : 25 + (t - tr) * 60;
     if (!this.pickAnim) { // a step or two: bend down to it
-      const k = ss(-0.45, 0, t - tr) * (1 - ss(0.15, 0.7, t - tr)); F.pose('field_idle', idle, 'scoop', 40, k); F.pinHips(); F.reach('Left', this.mitt.copy(B.pick).setY(0.13), k); return;
+      const k = ss(-0.45, 0, t - tr) * (1 - ss(0.15, 0.7, t - tr)); F.pose('field_idle', idle, 'scoop', 40, k); F.pinHips(); F.scoop(B.pick, k); return;
     }
     if (pick < 1) F.pose('sprint', stride, pitching ? 'pitch_b' : 'field_idle', pitching ? pf : idle, 1 - ss(0, 0.3, u));
     else if (pick < 11) F.pose('sprint', stride, 'run_pickup', pick, pick / 11);
     else if (short) F.pose('run_pickup', Math.min(73, pick), 'field_idle', idle, ss(50, 85, pick)); // no room to run on: the whole pick-up, nearly on the spot
     else { const run = 1 + ((((25 + (gone - 40 * STEP) / 0.0925) % 32) + 32) % 32), k = ss(tb + (1.3 * ease) / c, tb + (1.3 * ease) / c + 0.45, past); if (past <= 0 || past < tb) F.pose('run_pickup', pick, 'sprint', run, ss(steps - 6 * STEP, steps, gone)); else F.pose('sprint', run, 'field_idle', idle, k); }
-    F.pinHips(); F.reach('Left', this.mitt.copy(B.pick).setY(0.13), ss(12, 24, pick) * (1 - ss(26, 34, pick)));
+    F.pinHips(); F.scoop(B.pick, ss(12, 24, pick) * (1 - ss(26, 34, pick)));
   }
 
   private props(t: number, pc: THREE.PerspectiveCamera) {
     const tc = this.tContact, B = this.ball, m = this.ballMesh; this.fallingBat(t);
-    this.ballPos(t, m.position); m.visible = t > 0.4 && t < (B.homer ? this.tLand + 0.4 : B.caught ? this.tEnd : this.tReach);
+    this.ballPos(t, m.position); m.visible = t > 0.4 && t < (B.homer ? this.tLand + 0.4 : this.tEnd);
     this.sizeBall(pc);
     this.reveal(this.pitchTrail!, (t - this.tRelease) / (tc - this.tRelease)); if (t > tc + 2) this.pitchTrail!.visible = false;
     this.reveal(this.hitTrail, (t - tc) / B.hang, 0.4); (this.hitTrail.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - ss(this.tLand + 0.6, this.tLand + 1.8, t));

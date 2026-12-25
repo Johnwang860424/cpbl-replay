@@ -1,12 +1,11 @@
 """Everything worn by role: cap, batting helmet, catcher's gear, gloves. See GLOSSARY.md for the names."""
 import bmesh, bpy, math
 from mathutils import Vector
-from gloves import build_glove, infield
-from rig import (PFX, activate, bind_world, bone_world, copy_weights, material, mesh_object, scene, set_material, skin_rigid, smooth, world_bvh)
+from gloves import build_glove, catcher, first_base, infield, outfield, pitcher
+from rig import (PFX, activate, bind_world, copy_weights, material, mesh_object, scene, skin_rigid, smooth, world_bvh)
 
 M_CAP, M_BRIM = material("cap", (0.05, 0.05, 0.1)), material("brim", (0.05, 0.05, 0.1))
 M_HELMET, M_DARK = material("helmet", (0.05, 0.05, 0.1), 0.25), material("dark", (0.03, 0.03, 0.03), 0.5)
-M_LEATHER = material("leather", (0.32, 0.13, 0.05), 0.55)
 M_GUARD = material("guard", (0.05, 0.05, 0.1), 0.45)
 
 
@@ -240,39 +239,5 @@ def shin_guards(cloth, leg_axis, knee_z):
 
 
 def gloves():
-    """Left hand, in the rest pose: palm down, fingers +x."""
-    lh = bone_world("LeftHand"); mid = bone_world("LeftHandMiddle1"); thumb = bone_world("LeftHandThumb1")
-
-
-    def glove(name, size, mitt):
-        c = mid + Vector((0.045 * size, -0.012, -0.03))
-        objs = [ellipsoid(c + Vector((0, 0, 0.004)), (0.105 * size, 0.09 * size, 0.012), M_LEATHER),          # back / pocket floor
-                ellipsoid(lh + Vector((0.035, 0, -0.012)), (0.055, 0.05, 0.034), M_LEATHER)]                    # wrist
-        def rim(deg0, deg1, rx_, ry_, fat, n):
-            for i in range(n + 1):
-                q = math.radians(deg0 + (deg1 - deg0) * i / n)
-                objs.append(ellipsoid(c + Vector((math.cos(q) * rx_ * size, math.sin(q) * ry_ * size, -0.016)), (fat, fat, fat * 0.95), M_LEATHER))
-        if mitt:
-            rim(-160, 160, 0.098, 0.086, 0.027, 26)
-        else:
-            for i in range(4):                                                                               # finger stalls
-                q = math.radians(-6 + i * 27); d = Vector((math.cos(q), math.sin(q), 0))
-                objs.append(ellipsoid(c + d * 0.088 * size + Vector((0, 0, -0.016)), (0.058 * size, 0.0205 * size, 0.0185 * size), M_LEATHER, (0, 0.3, q)))
-            d = Vector((math.cos(math.radians(-62)), math.sin(math.radians(-62)), 0))
-            objs.append(ellipsoid(c + d * 0.078 * size + Vector((-0.012, 0, -0.02)), (0.062 * size, 0.024 * size, 0.022 * size), M_LEATHER, (0, 0.25, math.radians(-50))))
-            objs.append(ellipsoid(c + Vector((0.085 * size, -0.058 * size, -0.03)), (0.042 * size, 0.03 * size, 0.009), M_LEATHER, (0, 0.4, math.radians(-32))))
-            rim(70, 175, 0.07, 0.072, 0.024, 7)
-        o = join(objs, name)
-        r = o.modifiers.new("r", "REMESH"); r.mode = "VOXEL"; r.voxel_size = 0.0045
-        s = o.modifiers.new("s", "SMOOTH"); s.factor = 0.6; s.iterations = 5
-        d = o.modifiers.new("d", "DECIMATE"); d.ratio = 0.22
-        activate(o)
-        for m in ("r", "s", "d"):
-            bpy.ops.object.modifier_apply(modifier=m)
-        set_material(o, M_LEATHER)
-        skin_rigid(o, "LeftHand")
-
-
-    glove("Glove", 1.25, False)
-    glove("Mitt", 1.4, True)
-    build_glove("InfieldGlove", infield())
+    for name, pattern in (("PitcherGlove", pitcher()), ("InfieldGlove", infield()), ("OutfieldGlove", outfield()), ("FirstBaseMitt", first_base()), ("CatcherMitt", catcher())):
+        build_glove(name, pattern)
