@@ -11,7 +11,7 @@ from mathutils import Matrix, Vector
 from rig import PFX, activate, arm, bone_world, material, mesh_object, scene, skin_rigid
 
 SIZE = 512                        # pixels across one side of the glove
-U0, V0, SPAN = -16.6, -1.9, 28.6  # the square of the pattern one side covers
+U0, V0, SPAN = -20.2, -2.6, 31.6  # the square of the pattern one side covers
 STEP = 0.24                       # spacing of the pattern's points before it is thinned out
 BALL = 3.65                       # radius of a baseball
 HEEL_BACK = np.array((0.9, -0.25))
@@ -91,7 +91,7 @@ def i_web(web, u, v):
     p, q = web.find(u, v); wide = np.hypot(*[(web.c[1][i] - web.c[0][i]) * (1 - q) + (web.c[2][i] - web.c[3][i]) * q for i in (0, 1)]); L = web.length
     across, sag = np.minimum(p, 1 - p) * wide, 0.05 * np.sin(np.clip(p, 0, 1) * math.pi)
     top = np.minimum(across, np.minimum(q - 0.67 - sag, 1.0 + 0.3 * sag - q) * L); low = np.minimum(across, np.minimum(q, 0.36 + sag - q) * L)
-    post = np.minimum(1.45 - np.abs(p - 0.5) * wide, np.minimum(q - 0.1, 0.9 - q) * L)
+    post = np.minimum(1.9 - np.abs(p - 0.5) * wide, np.minimum(q - 0.1, 0.9 - q) * L)
     return [(top, p * wide), (low, p * wide), (post, q * L)]
 
 
@@ -143,7 +143,7 @@ class Pattern:
 class Cup:
     """`thumb` and `little` are how far the two sides fold in, `curl` how far the fingers bow, all in degrees."""
     def __init__(self, thumb, little, curl):
-        x = np.linspace(-20, 14, 681); a = np.radians(-thumb * ramp(-2.0, -14.5, x) + little * ramp(2.0, 11.5, x))
+        x = np.linspace(-26, 16, 841); a = np.radians(-thumb * ramp(-3.2, -13.0, x) + little * ramp(3.0, 11.5, x))
         self.x, self.a = x, a; mid = np.searchsorted(x, 0)
         run = lambda f: (lambda s: s - s[mid])(np.concatenate([[0], np.cumsum((f[1:] + f[:-1]) / 2 * np.diff(x))]))
         self.cx, self.cw = run(np.cos(a)), run(np.sin(a))
@@ -342,10 +342,10 @@ def infield():
     """Short and shallow, with an I-web."""
     fingers = [Stall((-2.0, 8.0, 2.0), (-2.5, 16.5, 2.0), (-2.85, 23.9, 1.75)), Stall((0.9, 8.0, 1.95), (0.7, 16.5, 1.95), (0.55, 24.6, 1.72)),
                Stall((3.6, 7.6, 1.95), (3.85, 15.5, 1.95), (3.95, 23.3, 1.70)), Stall((5.6, 3.6, 2.3), (6.7, 9.5, 2.2), (7.15, 15.0, 2.1), (7.35, 20.8, 1.85))]
-    thumb = Stall((-5.0, 3.6, 2.3), (-9.4, 7.6, 2.3), (-13.0, 12.2, 2.2), (-14.5, 16.8, 2.15))
-    palm = [(-4.0, -0.9), (4.0, -1.2), (6.9, 0.5), (8.2, 4.6), (8.0, 8.4), (4.8, 12.0), (-3.2, 12.6), (-7.6, 10.2), (-8.5, 5.4), (-6.7, 1.2)]
-    web = Web((-9.3, 11.0), (-4.75, 11.9), (-4.95, 24.3), (-12.45, 18.8))
+    thumb = Stall((-5.0, 3.4, 2.4), (-9.8, 6.8, 2.4), (-14.2, 11.2, 2.3), (-16.6, 16.0, 2.15))
+    palm = [(-4.0, -0.9), (4.0, -1.2), (6.9, 0.5), (8.2, 4.6), (8.0, 8.4), (4.8, 12.0), (-3.6, 12.4), (-9.4, 10.0), (-9.6, 6.2), (-6.7, 1.2)]
+    web = Web((-11.2, 10.9), (-4.75, 12.2), (-4.95, 24.3), (-14.6, 17.9))
     opening = lambda u, v: 1 - np.hypot(np.maximum(np.abs(u - 0.4) - 2.6, 0), (v - 6.3 - 0.05 * u) / 1.75)
     strap = lambda u, v: np.minimum(np.minimum(v - 0.7, 4.1 + 0.05 * u - v), 5.6 - np.abs(u - 0.2))
-    return Pattern([*fingers, thumb], palm, web, i_web, opening, strap, Cup(thumb=106, little=72, curl=80), pocket=(-3.6, 13.0),
+    return Pattern([*fingers, thumb], palm, web, i_web, opening, strap, Cup(thumb=94, little=72, curl=76), pocket=(-2.3, 12.0),
                    folds=((-1.4, 8.2, 0.18), (1.8, 6.4, -0.22), (2.6, 9.6, -0.12), (-2.2, 4.9, 0.25)), inches=11.5, triangles=4800, seed=3)
