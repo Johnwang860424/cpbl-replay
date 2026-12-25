@@ -32,7 +32,7 @@ function crowdAtlas(renderer: THREE.WebGLRenderer, gltf: GLTF, px: number, fans:
   const plain = new Map<THREE.Material, THREE.MeshLambertMaterial>(), simple = (m: THREE.MeshStandardMaterial) => { let o = plain.get(m); if (!o) { o = new THREE.MeshLambertMaterial({ color: m.userData.tone ?? m.color, map: m.map ?? white, side: THREE.DoubleSide, emissive: '#1b1b1b' }); plain.set(m, o); } return o; };
   const people = fans.map(([jersey, trim], c) => {
     const team: Team = { name: '  ', jersey, trim, ink: trim, pants: ['#23283a', '#3b4250', '#6b6457', '#191c22'][c % 4], cap: trim };
-    const p = new Player(gltf, team, '', '', '', 'fan', false, c * 5 + 2); p.tag.visible = false; p.root.rotation.y = ((c * 7) % 5 - 2) * 0.09; p.root.visible = false; s.add(p.root);
+    const p = new Player(gltf, team, '', '', '', 'fan', false, c * 5 + 2, false, true); p.tag.visible = false; p.root.rotation.y = ((c * 7) % 5 - 2) * 0.09; p.root.visible = false; s.add(p.root);
     p.root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material) m.material = Array.isArray(m.material) ? m.material.map((x) => simple(x as THREE.MeshStandardMaterial)) : simple(m.material as THREE.MeshStandardMaterial); }); return p;
   });
   const compile = () => { const t = renderer.getRenderTarget(), k = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(rt); renderer.compile(s, cam); renderer.setRenderTarget(t); renderer.toneMapping = k; };
@@ -93,10 +93,10 @@ export interface Board { rows: (number | null)[][]; text: string; big: boolean; 
 export interface Stadium { group: THREE.Group; /** The crowd's portraits: ask for their programs early, draw them once those are ready. */ crowd: { compile(): void; draw(): void }; show(b: Board): void; update(t: number, cheer: number, homeFans: boolean): void }
 export interface StadiumAssets { model: GLTF; light: THREE.Texture; field: THREE.Texture; meta: { bowl: [number, number][][]; len: Record<string, number>; pad: number } }
 
-export async function loadStadium(gltf: GLTFLoader, progress?: (e: ProgressEvent) => void): Promise<StadiumAssets> {
+export async function loadStadium(gltf: GLTFLoader, file: string, progress?: (e: ProgressEvent) => void): Promise<StadiumAssets> {
   const tl = new THREE.TextureLoader();
   const map = async (f: string) => { const t = await tl.loadAsync(`models/${f}.webp`); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.channel = 1; return t; };
-  const [model, light, field, meta] = await Promise.all([gltf.loadAsync('models/stadium.glb', progress), map('light'), map('fieldlight'), fetch('models/stadium.json').then((r) => r.json())]);
+  const [model, light, field, meta] = await Promise.all([gltf.loadAsync(file, progress), map('light'), map('fieldlight'), fetch('models/stadium.json').then((r) => r.json())]);
   light.anisotropy = 4; return { model, light, field, meta };
 }
 
@@ -110,6 +110,11 @@ function lightReader({ light, meta }: StadiumAssets) {
     const x = Math.min(cv.width - 1, Math.floor(u * cv.width)), y = Math.floor((1 - (v0 + v1) / 2) * cv.height);
     return Math.pow(d[(y * cv.width + x) * 4] / 255, 2.2) * 2;
   };
+}
+
+/** A seat for the light version: a back and a pan. */
+function flatSeat() {
+  const g = new THREE.BufferGeometry(), w = 0.22; g.setAttribute('position', new THREE.Float32BufferAttribute([-w, 0.42, -0.2, w, 0.42, -0.2, w, 0.84, -0.26, -w, 0.84, -0.26, -w, 0.42, 0.2, w, 0.42, 0.2, w, 0.42, -0.2, -w, 0.42, -0.2], 3)); g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]); g.computeVertexNormals(); return g;
 }
 
 export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: StadiumAssets, teams: { away: string; home: string; kits: { home: Team; away: Team } }, hq: boolean): Stadium {
@@ -168,9 +173,9 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
   if (seatMesh) {
     const root = seatMesh as THREE.Object3D; root.removeFromParent(); root.updateMatrixWorld(true);
     root.traverse((o) => {
-      const m = o as THREE.Mesh; if (!m.isMesh) return; const dark = (m.material as THREE.Material).name === 'dark';
-      const im = new THREE.InstancedMesh(m.geometry, new THREE.MeshLambertMaterial(), seen.length), M = new THREE.Matrix4(), c = new THREE.Color();
-      seen.forEach(({ s, lum: l }, i) => { const f = Math.atan2(-s.p.x, -18 - s.p.z); M.makeRotationY(f).setPosition(s.p.x, s.p.y, s.p.z - 0).multiply(m.matrixWorld); im.setMatrixAt(i, M); im.setColorAt(i, c.set(dark ? '#1d232c' : '#2c5c9c').multiplyScalar(Math.min(1.1, l * 1.05))); });
+      const m = o as THREE.Mesh; if (!m.isMesh) return; const dark = (m.material as THREE.Material).name === 'dark'; if (!hq && dark) return;
+      const im = new THREE.InstancedMesh(hq ? m.geometry : flatSeat(), new THREE.MeshLambertMaterial({ side: hq ? THREE.FrontSide : THREE.DoubleSide }), seen.length), M = new THREE.Matrix4(), c = new THREE.Color();
+      seen.forEach(({ s, lum: l }, i) => { const f = Math.atan2(-s.p.x, -18 - s.p.z); M.makeRotationY(f).setPosition(s.p.x, s.p.y, s.p.z - 0); if (hq) M.multiply(m.matrixWorld); im.setMatrixAt(i, M); im.setColorAt(i, c.set(dark ? '#1d232c' : '#2c5c9c').multiplyScalar(Math.min(1.1, l * 1.05))); });
       im.frustumCulled = false; G.add(im);
     });
   }

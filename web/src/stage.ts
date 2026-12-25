@@ -32,7 +32,14 @@ export class Squad {
   get(team: Team, name: string, role: string, kit: Kit, num: string, mirror = false) {
     const k = [team.jersey, name, role, kit, mirror].join('|'); let p = this.pool.get(k);
     if (!p) { p = new Player(this.gltf, team, name, num, role, kit, this.hq, this.n++, mirror); this.pool.set(k, p); this.group.add(p.root); }
-    p.root.visible = true; p.tagged = true; p.unpin(); return p;
+    this.used.set(p, this.turn); p.root.visible = true; p.tagged = true; p.unpin(); return p;
+  }
+  private used = new Map<Player, number>(); private turn = 0;
+  /** Call before casting a plate appearance; then `trim` lets go of players who have not been on for longest. */
+  begin() { this.turn++; }
+  trim() {
+    const idle = [...this.pool].filter(([, p]) => this.used.get(p)! < this.turn).sort((a, b) => this.used.get(a[1])! - this.used.get(b[1])!);
+    for (const [k, p] of idle.slice(0, Math.max(0, this.pool.size - (this.hq ? 60 : 26)))) { this.pool.delete(k); this.used.delete(p); p.dispose(); }
   }
   /** The scene currently on stage; scenes of one plate appearance share these players. */
   on: Stage | null = null;
@@ -133,6 +140,8 @@ export abstract class Stage {
   }
 
   abstract update(t: number, camera: THREE.Camera): void;
+  /** Once the camera has moved: name tags and the ball keep their size on screen. */
+  late(camera: THREE.PerspectiveCamera) { this.sizeBall(camera); this.tags(camera); }
   abstract ballPos(t: number, o?: THREE.Vector3): THREE.Vector3;
   abstract view(t: number, replay: boolean): View;
   /** When to put up the caption, and how loud the crowd is (0-1) without counting the stakes. */

@@ -44,11 +44,12 @@ footer,#note,#call,#pitch { z-index:2; }
 #note { position:fixed; left:20px; right:20px; bottom:max(14px,env(safe-area-inset-bottom)); font-size:12px; color:var(--dim); } #note a { color:inherit; }
 #load { position:fixed; inset:0; z-index:9; display:grid; place-items:center; background:#05070b; transition:opacity .5s; } #load.off { opacity:0; pointer-events:none; } #load.mini { background:none; place-items:end center; padding-bottom:calc(max(44px, env(safe-area-inset-bottom) + 34px) + 142px); transition:opacity .25s; } #load.mini b { display:none; } #load.mini div { justify-items:center; } #load.mini i { width:100%; } body:has(#load.mini:not(.off)) footer { visibility:hidden; }
 #load div { width:260px; display:grid; gap:8px; } #load b { font-size:20px; } #load span { color:var(--dim); font-size:14px; } #load i { height:3px; background:#222a36; } #load em { display:block; height:100%; width:0; background:var(--gold); }
+#quality { font-size:13px; color:var(--dim); padding:0 8px; white-space:nowrap; } #toast { position:fixed; top:22px; left:50%; translate:-50% 0; z-index:3; font-size:14px; padding:8px 16px; border-radius:4px; background:#151c29; border:1px solid rgba(255,255,255,.18); opacity:0; pointer-events:none; transition:opacity .3s; } #toast.on { opacity:1; }
 @media (max-width:720px) {
   #bug { left:12px; top:12px; } #bug .team { font-size:14px; padding:5px 10px; } #bug .teams { min-width:112px; } #bug .state { padding:4px 10px; }
   #pitch { top:auto; right:12px; bottom:244px; min-width:0; padding:8px 12px; } #pitch .kph { font-size:24px; } #pitch .m { display:none; } #pitch .z { width:96px; height:96px; }
   #call { left:12px; bottom:244px; padding:8px 12px; } #call h1 { font-size:19px; } #call p { font-size:12px; }
-  footer { left:12px; right:12px; bottom:50px; flex-wrap:wrap; gap:4px 10px; } #seek { flex:1 1 30%; } #we .sides { font-size:11px; } #cams { width:100%; justify-content:space-between; } #cams button { padding:0 8px; font-size:13px; }
+  footer { left:12px; right:12px; bottom:50px; flex-wrap:wrap; gap:4px 10px; } #quality { order:-1; margin-left:auto; padding:0 6px; font-size:12px; } #we { order:-3; } #mode,.step,#play,#nth { order:-2; } #seek { flex:1 1 100%; } #we .sides { font-size:11px; } #cams { width:100%; justify-content:space-between; } #cams button { padding:0 8px; font-size:13px; }
   #card .when { font-size:32px; } #card .score { font-size:16px; gap:12px; } #card .score b { font-size:36px; } #nth { min-width:36px; }
   #pick { left:12px; top:100px; padding:4px 8px; }
   #note { left:12px; right:12px; font-size:10.5px; bottom:10px; } #replayTag { top:150px; }
@@ -58,7 +59,7 @@ footer,#note,#call,#pitch { z-index:2; }
   #pick { top:74px; left:12px; padding:3px 8px; } #pick select { max-width:170px; padding:3px 6px; }
   #pitch { top:10px; right:12px; bottom:auto; min-width:0; padding:7px 11px; } #pitch .kph { font-size:20px; } #pitch .t,#pitch .r { font-size:12px; } #pitch .z { width:92px; height:92px; margin-top:3px; } #pitch .m { display:none; }
   #call { left:320px; bottom:auto; top:10px; padding:7px 13px; max-width:min(330px,calc(100vw - 458px)); } #call h1 { font-size:18px; } #call p { font-size:12px; margin-top:1px; line-height:1.45; }
-  footer { left:12px; right:12px; bottom:28px; padding:5px 10px 3px; gap:0 10px; } #curve,#curve svg { height:52px; } #we .sides { padding-bottom:11px; font-size:11px; } #we .sides i { display:none; } button { min-height:32px; }
+  footer { left:12px; right:12px; bottom:28px; padding:5px 10px 3px; gap:0 5px; } #cams button,#mode button { padding:0 7px; font-size:13px; } #quality { padding:0 5px; } #seek { flex:1 1 60px; } #nth { min-width:40px; } #curve,#curve svg { height:52px; } #we .sides { padding-bottom:11px; font-size:11px; } #we .sides i { display:none; } button { min-height:32px; }
   #note { left:12px; right:12px; bottom:7px; font-size:10px; display:flex; white-space:nowrap; } #note span:first-child { overflow:hidden; text-overflow:ellipsis; min-width:0; } #note .src { flex:none; } #replayTag { top:10px; }
   #card { place-items:start center; } #card .in { gap:7px; padding:16px 20px 0; } #card .when { font-size:26px; } #card .score { font-size:16px; } #card .score b { font-size:28px; } #card .sit,#card .vs { font-size:14px; } #card .sit svg { width:44px; height:32px; }
   body::after { height:170px; }

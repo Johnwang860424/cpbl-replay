@@ -21,7 +21,10 @@ import type { Team } from './player';
 const mark = (n: string) => performance.mark(`load:${n}`); mark('script');
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const q = new URLSearchParams(location.search);
-const hq = q.has('q') ? q.get('q') !== 'low' : !matchMedia('(pointer: coarse)').matches;
+const hq = (window as unknown as { HIGH: boolean }).HIGH; // decided in index.html, before anything downloads
+const store = (s: 'localStorage' | 'sessionStorage', k: string, v?: string) => { try { if (v === undefined) { const x = window[s].getItem(k); return x; } window[s].setItem(k, v); } catch { /* private window: nothing is remembered */ } return null; };
+/** Where to pick up after changing quality, which takes a reload. */
+const resume = JSON.parse(store('sessionStorage', 'resume') ?? 'null') as { pa: number; mode: string; T: number; playing: boolean; why?: string } | null; store('sessionStorage', 'resume', 'null');
 const TEAMS: Record<string, Team> = {
   crew: { name: '  ', jersey: '#1d2128', trim: '#0e1014', ink: '#1d2128', pants: '#5d6269', cap: '#0e1014' },
   中信兄弟: { name: '兄弟', jersey: '#f3b200', trim: '#14213f', ink: '#14213f', pants: '#d3d0c6', cap: '#14213f' },
@@ -37,7 +40,7 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color('#0a0e16'); 
 scene.add(new THREE.HemisphereLight('#dfe9ff', '#39452c', 0.38));
 const key = new THREE.DirectionalLight('#fff4e2', 2.9); key.castShadow = true; key.shadow.mapSize.setScalar(hq ? 4096 : 1024); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.012; key.shadow.radius = 2.5;
 scene.add(key, key.target);
-for (const [x, z, i] of [[70, -20, 0.35], [-60, 40, 0.3], [0, -130, 0.55]]) { const l = new THREE.DirectionalLight('#e8f0ff', i); l.position.set(x, 55, z); scene.add(l); }
+for (const [x, z, i] of hq ? [[70, -20, 0.35], [-60, 40, 0.3], [0, -130, 0.55]] : [[10, -110, 0.85]]) { const l = new THREE.DirectionalLight('#e8f0ff', i); l.position.set(x, 55, z); scene.add(l); }
 const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 600);
 const orbit = new OrbitControls(camera, renderer.domElement); orbit.enableDamping = true; orbit.maxPolarAngle = 1.53; orbit.maxDistance = 90; orbit.enabled = true;
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
@@ -55,14 +58,14 @@ const CAMS: [Cam, string][] = [['auto', '導播'], ['tv', '中外野'], ['catche
 class NoGame extends Error {}
 async function main() {
   // --- progress: files by the byte, then the programs the graphics card has to compile
-  const bar = (k: number) => { $('bar').style.width = `${Math.round(k * 100)}%`; }, sizes: Record<string, [number, number]> = { player: [0, 4.23e6], stadium: [0, 3.54e6] };
+  const bar = (k: number) => { $('bar').style.width = `${Math.round(k * 100)}%`; }, sizes: Record<string, [number, number]> = { player: [0, hq ? 4.23e6 : 2.81e6], stadium: [0, hq ? 3.54e6 : 3.04e6] };
   const got = (k: string) => (e: ProgressEvent) => { sizes[k] = [e.loaded, e.lengthComputable ? e.total : Math.max(sizes[k][1], e.loaded)]; const v = Object.values(sizes); bar(0.6 * v.reduce((a, x) => a + x[0], 0) / v.reduce((a, x) => a + x[1], 0)); };
   const breathe = () => new Promise((f) => setTimeout(f)); // let the page paint
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [game, gltf, dome, mask, glow] = await Promise.all([
     fetch(`games/${(q.get('game') ?? 'CPBL-2026-TaiwanSeries-G4').replace(/[^\w-]/g, '')}.json`).then((r) => { if (!r.ok || !/json/.test(r.headers.get('content-type') ?? '')) throw new NoGame(); return r.json() as Promise<Game>; }),
-    loader.loadAsync('models/player.glb', got('player')),
-    loadStadium(loader, got('stadium')),
+    loader.loadAsync(`models/player${hq ? '' : '-lite'}.glb`, got('player')),
+    loadStadium(loader, `models/stadium${hq ? '' : '-lite'}.glb`, got('stadium')),
     new THREE.TextureLoader().loadAsync('models/facemask.webp'),
     loadGlow(),
     document.fonts.ready,
@@ -81,7 +84,7 @@ async function main() {
   let pa!: PA, ab!: AtBat, scene_!: Stage, LIVE = 0, TOTAL = 0;
   const CALLS: Record<string, string> = { S: '好球', SW: '揮空', B: '壞球', F: '界外', FT: '擦棒被捕', FOUL_BUNT: '觸擊界外', TRY_BUNT: '觸擊落空', BUNT: '觸擊', H: '擊出' };
   const load = (p: PA) => {
-    ab?.dispose(); pa = p; ab = new AtBat(squad, game, pa, { bat: team(pa.half ? game.home : game.away), field: team(pa.half ? game.away : game.home), crew: TEAMS.crew }, hq); ab.scenes.forEach((x, i) => { cast.add(x.group); x.group.visible = !i; });
+    ab?.dispose(); pa = p; squad.begin(); ab = new AtBat(squad, game, pa, { bat: team(pa.half ? game.home : game.away), field: team(pa.half ? game.away : game.home), crew: TEAMS.crew }, hq); squad.trim(); ab.scenes.forEach((x, i) => { cast.add(x.group); x.group.visible = !i; });
     scene_ = ab.scenes[0]; LIVE = ab.live; TOTAL = ab.total; shot = ''; bugKey = ''; pitchKey = ''; callKey = -1;
     const last = ab.last, side = pa.half, team_ = side ? game.home : game.away, we = side ? pa.homeWE : 1 - pa.homeWE, names = last.scorers.filter((n) => n !== pa.batter), runs = last.scores.length, code = last.pitchEv.code;
     const gone = (finalEvent(pa)?.moves ?? []).filter((m) => m.out && m.n !== pa.batter).map((m) => m.n);
@@ -96,7 +99,7 @@ async function main() {
     Object.assign(window, { __dbg: { play: last, ab, scene, camera, renderer, LIVE, TOTAL, game, load } });
   };
 
-  let T = Number(q.get('t') ?? 0), playing = !q.has('t'), cam: Cam = (q.get('cam') as Cam) ?? 'auto';
+  let T = resume?.T ?? Number(q.get('t') ?? 0), playing = resume?.playing ?? !q.has('t'), cam: Cam = (q.get('cam') as Cam) ?? 'auto';
   /** Count, outs, runs and bases as they stand on screen. */
   interface Now { /** Batting side's runs when the scene opened. */ base: number; runs: number; on: number; b: number; s: number; outs: number; done: boolean }
   const drawBug = ({ base, runs: n, on, b, s: st, outs, done: over }: Now) => {
@@ -126,7 +129,7 @@ async function main() {
   const setPlaying = (p: boolean) => { playing = p; playBtn.textContent = p ? '❚❚' : '▶'; };
   // --- the reel: the game's key plate appearances in order, joined by a card that also hides the loading
   const reel = game.key.map((i) => shown.find((p) => p.i === i)).filter((p): p is PA => !!p), COVER = 0.34;
-  let mode: 'reel' | 'full' = q.get('mode') === 'full' ? 'full' : 'reel';
+  let mode: 'reel' | 'full' = (resume?.mode ?? q.get('mode')) === 'full' ? 'full' : 'reel';
   const list = () => (mode === 'full' ? shown : reel);
   /** In the full game only the key moments get their slow-motion replay. */
   const until = () => (mode === 'full' && !reel.includes(pa) ? LIVE : TOTAL);
@@ -162,6 +165,18 @@ async function main() {
     if (b.dataset.m === mode) return; setMode(b.dataset.m as typeof mode); T = Math.min(T, until()); if (mode === 'full') go(shown[0]); else if (reel.includes(here())) { cue(); address(); } else go(beside(1, here().i) ?? reel[0]);
   };
   $('share').onclick = async () => { const u = new URL(location.href); u.searchParams.delete('t'); let ok = true; try { await navigator.clipboard.writeText(u.href); } catch { ok = false; } $('share').textContent = ok ? '已複製' : '請複製網址列'; setTimeout(() => ($('share').textContent = '複製連結'), 1800); };
+  // --- quality: chosen by hand, or brought down when the machine cannot keep up
+  const switchTo = (high: boolean, why?: string) => { store('localStorage', 'quality', high ? 'high' : 'low'); store('sessionStorage', 'resume', JSON.stringify({ pa: here().i, mode, T: card ? 0 : T, playing: playing || !!card, why })); const u = new URL(location.href); u.searchParams.delete('q'); u.searchParams.delete('t'); location.replace(u); };
+  $('quality').textContent = hq ? '高畫質' : '輕量'; $('quality').title = hq ? '改用輕量版（較順、較省電）' : '改用高畫質'; $('quality').setAttribute('aria-label', `畫質：${hq ? '高畫質' : '輕量'}，按下切換`); $('quality').onclick = () => switchTo(!hq);
+  const say = (s: string) => { $('toast').textContent = s; $('toast').classList.add('on'); setTimeout(() => $('toast').classList.remove('on'), 5000); };
+  const pace = { frames: 0, time: 0, slow: 0, scale: 1 };
+  /** Watches real frame times while playing: three slow seconds in a row are no accident. */
+  const watch = (ms: number) => {
+    if (!playing || card || document.hidden || ms > 400) { pace.frames = pace.time = 0; if (ms > 400) pace.slow = 0; return; }
+    pace.frames++; pace.time += ms; if (pace.time < 1000) return; const fps = (pace.frames * 1000) / pace.time; pace.frames = pace.time = 0;
+    pace.slow = fps < (hq ? 24 : 28) ? pace.slow + 1 : 0; if (pace.slow < 3) return; pace.slow = 0;
+    if (hq) switchTo(false, 'slow'); else if (pace.scale > 0.6) { pace.scale *= 0.82; renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * pace.scale); resize(); }
+  };
   const toggle = () => { if (!card && T >= until()) { const l = list(); if (pa === l[l.length - 1]) return go(l[0]); T = 0; } setPlaying(!playing); };
   playBtn.onclick = toggle; seek.oninput = () => { if (card) return; T = Number(seek.value) * until(); setPlaying(false); cue(); };
   addEventListener('keydown', (e) => {
@@ -177,7 +192,7 @@ async function main() {
   const spill = (told: boolean) => { for (const p of new Set([pa, here()])) { const o = pick.querySelector(`option[value="${p.i}"]`), s = entry(p, told && p === pa && !card); if (o && o.textContent !== s) o.textContent = s; } for (const o of pick.querySelectorAll('option')) { const i = Number(o.value); if (i !== pa.i && i !== here().i && hushed.delete(i)) o.textContent = entry(game.pas[i], true); } hushed.add(pa.i); hushed.add(here().i); };
   const hushed = new Set<number>();
   pick.onchange = () => { go(shown.find((p) => p.i === Number(pick.value))!); pick.blur(); };
-  load(shown.find((p) => String(p.i) === q.get('pa')) ?? list()[0] ?? shown[0]); mark('cast'); cue();
+  load(shown.find((p) => String(p.i) === String(resume?.pa ?? q.get('pa'))) ?? list()[0] ?? shown[0]); mark('cast'); cue();
   const portrait = () => Math.max(1, 1.25 / camera.aspect);
   function direct(play: Stage, t: number, replay: boolean, dt: number) {
     play.ballPos(t, bp); let fov = 30, name = '', follow = 0;
@@ -211,7 +226,7 @@ async function main() {
     if (!hidden && card) { if (carding(playing ? dt : 0)) dt = 0; }
     if (playing && !card && !hidden) { const was = T; T += dt; if (T >= until()) { T = until(); const p = list().includes(pa) ? beside(1, pa.i) : undefined; if (p) go(p); else setPlaying(false); } if (was < 1.5 !== T < 1.5) cue(); }
     const { scene: play, t, replay } = ab.at(T); if (play !== scene_) { ab.scenes.forEach((x) => { x.group.visible = x === play; }); scene_ = play; if (shot !== 'tv') shot = ''; } play.group.visible = true;
-    play.update(t, camera); direct(play, t, replay, playing ? dt : 0); play.update(t, camera);
+    play.update(t, camera); direct(play, t, replay, playing ? dt : 0); play.late(camera);
     play.setTags(shot.startsWith('base') || shot === 'home' ? 'run' : shot); if (replay || shot === 'side' || shot === 'plate') play.hideTags();
     const last = play === ab.last, n = replay ? 0 : play.scores.filter((x) => t > x).length, big = 0.3 + Math.min(0.7, Math.abs(pa.wpa) * 2.4);
     stadium.update(replay || !last ? T : t, replay ? 0 : Math.min(1, big * play.noise(t)), (pa.wpa >= 0) === (pa.half === 1));
@@ -242,9 +257,9 @@ async function main() {
     for (const t0 = performance.now(); performance.now() - t0 < 8000 && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED; ) await new Promise((f) => setTimeout(f, 15)); gl.deleteSync(fence); }
   mark('settled'); bar(1);
   let last = performance.now();
-  renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; frame(dt); });
+  renderer.setAnimationLoop((now) => { const ms = now - last, dt = Math.min(0.05, ms / 1000); last = now; frame(dt); watch(ms); });
   if (autoplay) card = { to: pa, len: Math.max(0, (shownAt + 1500 - performance.now()) / 1000), t: 0, loaded: true, warm: [] }; // give it time to be read
   mark('ready'); $('load').classList.add('off');
-  setPlaying(autoplay);
+  setPlaying(autoplay); if (resume?.why === 'slow') say('畫面不夠順，已改用輕量版');
 }
 main().catch((e) => { console.error(e); $('load').classList.remove('mini'); $('loadText').textContent = e instanceof NoGame ? '找不到這場比賽，請檢查網址。' : '載入失敗，請重新整理頁面。'; });

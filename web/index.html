@@ -5,11 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <link rel="icon" href="data:," />
 <script>addEventListener('error', (e) => { if (e.target.tagName !== 'SCRIPT') return; const f = () => { document.getElementById('loadText').textContent = '載入失敗，請重新整理頁面。'; }; if (document.readyState === 'loading') addEventListener('DOMContentLoaded', f); else f(); }, true);</script>
+<script>
+  // Which version: ?q= wins, then what was chosen last time, then light for touch screens. The big files start downloading at once.
+  (() => {
+    let saved = null; try { saved = localStorage.getItem('quality'); } catch {}
+    const q = new URLSearchParams(location.search).get('q'), high = q ? q !== 'low' : saved ? saved === 'high' : !matchMedia('(pointer: coarse)').matches; window.HIGH = high;
+    for (const f of [`models/player${high ? '' : '-lite'}.glb`, `models/stadium${high ? '' : '-lite'}.glb`, 'glow.bin']) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = f; document.head.append(l); }
+  })();
+</script>
 <title>中職 3D 逐球重播</title>
 <link rel="stylesheet" href="/src/style.css" />
-<link rel="preload" as="fetch" crossorigin href="models/player.glb" />
-<link rel="preload" as="fetch" crossorigin href="models/stadium.glb" />
-<link rel="preload" as="fetch" crossorigin href="glow.bin" />
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -19,6 +24,7 @@
 <section id="pitch" aria-live="polite"></section>
 <section id="call" aria-live="polite"></section>
 <section id="card" aria-live="polite"></section>
+<div id="toast" role="status"></div>
 <div id="replayTag">慢動作重播</div>
 <footer>
   <div id="we"><div class="sides" aria-hidden="true"><span id="weHome"></span><i>勝率</i><span id="weAway"></span></div><div id="curve"></div></div>
@@ -29,6 +35,7 @@
   <span id="nth"></span>
   <input id="seek" type="range" min="0" max="1" step="0.0005" value="0" aria-label="這個打席的進度" />
   <div id="cams" role="group" aria-label="鏡頭"></div>
+  <button id="quality" type="button"></button>
 </footer>
 <p id="note"><span>球種、球速、進壘點與落點分區為紀錄資料；球路弧線、球員動作與跑位為示意，球員外貌為虛構；傳球沒有紀錄，不演出。</span><span class="src">資料來源：<a href="https://www.rebas.tw" target="_blank" rel="noopener">野球革命 rebas.tw</a></span></p>
 <script type="module" src="/src/main.ts"></script>

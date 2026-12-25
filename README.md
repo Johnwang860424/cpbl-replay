@@ -51,3 +51,5 @@ node pipeline/check-plans.mjs <暫存資料夾>
 - 人物模型與動作：Adobe Mixamo。原始檔與由它產生的模型都不放在這個 repo。
 
 `web/public/glow.bin` 是球場在頭盔上的反射，已預先模糊好；改過球場後用 `tools/envmap.js` 重新產生。載入各階段的時間可在瀏覽器主控台用 `performance.getEntriesByType('mark')` 查看。
+
+觸控裝置預設載入輕量版（`player-lite.glb`、`stadium-lite.glb`，在 `web/` 執行 `node ../blender/lite.mjs` 產生），控制列可切換並會記住；播放太慢時會自動退回。`?q=low`、`?q=high` 可強制指定。

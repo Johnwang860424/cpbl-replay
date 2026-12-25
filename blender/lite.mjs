@@ -1,0 +1,49 @@
+// Lighter models for phones: node blender/lite.mjs   (after build.sh and stadium.sh; run from web/)
+// Reads the uncompressed intermediates in assets/build and writes player-lite.glb and stadium-lite.glb.
+import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+const cli = createRequire(process.cwd() + '/node_modules/@gltf-transform/cli/package.json'), from = async (n) => import(pathToFileURL(cli.resolve(n)).href);
+const { NodeIO } = await from('@gltf-transform/core'), { ALL_EXTENSIONS } = await from('@gltf-transform/extensions'), F = await from('@gltf-transform/functions'), { MeshoptSimplifier, MeshoptEncoder, MeshoptDecoder } = await from('meshoptimizer'), sharp = cli('sharp');
+await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready, MeshoptDecoder.ready]);
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
+const tris = (m) => m.listPrimitives().reduce((s, p) => s + p.getIndices().getCount() / 3, 0);
+
+async function lighten(src, out, want, drop, tidy) {
+  const doc = await io.read(src), root = doc.getRoot(); let a = 0, b = 0;
+  for (const n of root.listNodes()) if (drop.includes(n.getName())) { n.getMesh()?.dispose(); n.dispose(); }
+  await doc.transform(F.weld());
+  for (const n of root.listNodes()) {
+    const m = n.getMesh(); if (!m) continue; const k = want[n.getName()] ?? want['*'], t = tris(m), ratio = Math.min(1, k <= 1 ? k : k / t); a += t;
+    if (ratio < 1) for (const p of m.listPrimitives()) F.simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio, error: want.error ?? 0.02, lockBorder: false }); b += tris(m); console.log('  ', n.getName(), t, '->', tris(m));
+  }
+  await tidy?.(doc); await doc.transform(F.prune({ keepAttributes: true }), F.dedup({ propertyTypes: ['Accessor', 'Mesh', 'Texture'] }), /* materials that look alike still mean different cloth */ F.reorder({ encoder: MeshoptEncoder }), F.quantize(), F.meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  await io.write(out, doc); console.log(out, a, '->', b, 'triangles');
+}
+/** Cut a mesh that runs all the way round the field into wedges, so the ones behind the camera are not drawn. */
+function wedges(doc, node, parts) {
+  const [p] = node.getMesh().listPrimitives(), I = p.getIndices().getArray(), pos = p.getAttribute('POSITION'), v = [0, 0, 0], bin = Array.from({ length: parts }, () => []), m = node.getWorldMatrix();
+  for (let i = 0; i < I.length; i += 3) { let x = 0, z = 0; for (let k = 0; k < 3; k++) { pos.getElement(I[i + k], v); x += m[0] * v[0] + m[4] * v[1] + m[8] * v[2] + m[12]; z += m[2] * v[0] + m[6] * v[1] + m[10] * v[2] + m[14]; } bin[Math.min(parts - 1, Math.floor(((Math.atan2(z / 3 + 40, x / 3) + Math.PI) / (2 * Math.PI)) * parts))].push(I[i], I[i + 1], I[i + 2]); }
+  const name = node.getName(), home = node.getParentNode() ?? doc.getRoot().getDefaultScene() ?? doc.getRoot().listScenes()[0];
+  bin.forEach((b, k) => { if (!b.length) return; const q = p.clone().setIndices(doc.createAccessor().setType('SCALAR').setBuffer(doc.getRoot().listBuffers()[0]).setArray(new Uint32Array(b))); for (const s of q.listSemantics()) q.setAttribute(s, q.getAttribute(s).clone()); F.compactPrimitive(q); home.addChild(doc.createNode(`${name}_${k}`).setMatrix(node.getMatrix()).setMesh(doc.createMesh(`${name}_${k}`).addPrimitive(q))); });
+  node.dispose();
+}
+/** Keep only the connected pieces whose triangle count passes. */
+function sift(p, keep) {
+  const I = p.getIndices().getArray(), P = p.getAttribute('POSITION').getArray(), n = P.length / 3, par = Int32Array.from({ length: n }, (_, i) => i), find = (x) => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; }, at = new Map();
+  for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((c) => Math.round(P[i * 3 + c] * 500)).join(), j = at.get(k); if (j === undefined) at.set(k, i); else par[find(i)] = find(j); }
+  for (let i = 0; i < I.length; i += 3) { par[find(I[i])] = find(I[i + 1]); par[find(I[i + 1])] = find(I[i + 2]); }
+  const count = new Map(); for (let i = 0; i < I.length; i += 3) { const r = find(I[i]); count.set(r, (count.get(r) ?? 0) + 1); }
+  const out = []; for (let i = 0; i < I.length; i += 3) if (keep(count.get(find(I[i])))) out.push(I[i], I[i + 1], I[i + 2]);
+  p.getIndices().setArray(new I.constructor(out)); F.compactPrimitive(p); console.log('   pieces kept', out.length / 3, 'of', I.length / 3);
+}
+await lighten('../assets/build/c.glb', 'public/models/player-lite.glb',
+  { Body: 3600, Hair: 1500, Jersey: 1900, Pants: 1300, PantsLegs: 1300, Shoes: 900, Undershirt: 900, Glove: 900, Mitt: 1000, CatcherMask: 2200, ChestGuard: 900, ShinGuards: 1100, Helmet: 1000, Cap: 800, Socks: 400, BatMesh: 1, '*': 1 }, ['Eyelashes'],
+  async (doc) => { // no normal maps, and half-size pictures
+    for (const m of doc.getRoot().listMaterials()) { m.setNormalTexture(null); m.setMetallicRoughnessTexture(null); m.setOcclusionTexture(null); m.getExtension('KHR_materials_specular')?.dispose(); }
+    for (const t of doc.getRoot().listTextures()) { const img = t.getImage(), s = sharp(img), { width } = await s.metadata(); if (width > 512) t.setImage(new Uint8Array(await s.resize(512).webp({ quality: 84 }).toBuffer())).setMimeType('image/webp'); }
+  });
+await lighten('../assets/build/stadium/a.glb', 'public/models/stadium-lite.glb', { Props: 1, Bowl0: 0.45, Bowl1: 0.45, '*': 1, error: 0.003 }, [], (doc) => {
+  // the roof keeps its main trusses and loses the lacing between them: thousands of thin bars nobody sees on a phone
+  for (const n of doc.getRoot().listNodes()) if (n.getName() === 'Props') for (const p of n.getMesh().listPrimitives()) if (p.getMaterial()?.getName() === 'truss') sift(p, (t) => t > 12);
+  for (const n of doc.getRoot().listNodes()) if (n.getName() === 'Props') { const m = n.getMesh(), ps = m.listPrimitives(), one = ps[0].getMaterial(); ps.forEach((p) => p.setMaterial(one)); const all = F.joinPrimitives(ps); ps.forEach((p) => p.dispose()); m.addPrimitive(all); } // they share one material on the page
+  for (const n of doc.getRoot().listNodes()) if (/^(Props|Bowl[01])$/.test(n.getName())) wedges(doc, n, 8);
+});

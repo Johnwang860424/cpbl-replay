@@ -13,9 +13,9 @@ const KITS: Record<Kit, string[]> = {
   catch: ['CatcherMask', 'ChestGuard', 'ShinGuards', 'Mitt'],
 };
 
-function jerseyTexture(t: Team, name: string, num: string, mirror: boolean) {
-  const W = 2048, H = 717, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const g = cv.getContext('2d')!, font = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
+function jerseyTexture(t: Team, name: string, num: string, mirror: boolean, fine: boolean) {
+  const W = 2048, H = 717, k = fine ? 1 : 0.5, cv = document.createElement('canvas'); cv.width = W * k; cv.height = Math.round(H * k);
+  const g = cv.getContext('2d')!; g.scale(k, k); const font = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
   g.fillStyle = t.jersey; g.fillRect(0, 0, W, H);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   // a left-hander is a mirrored model, so his lettering is drawn mirrored to read correctly
@@ -63,7 +63,8 @@ export class Player {
   private leaned: [THREE.Bone, THREE.Matrix4][] = [];
   private meshes = new Map<string, THREE.Object3D>();
 
-  constructor(gltf: GLTF, public team: Team, public name: string, num: string, role: string, kit: Kit, hq: boolean, seed: number, public mirror = false) {
+  constructor(gltf: GLTF, public team: Team, public name: string, num: string, role: string, kit: Kit, hq: boolean, seed: number, public mirror = false, whole = hq) {
+    this.fused = whole;
     this.model = clone(gltf.scene); this.root.add(this.model); if (mirror) this.root.scale.x = -1;
     // Every distinct set of features is another program to compile, and each takes the driver a while: keep the sets few.
     const std = (color: string, rough: number, normal?: THREE.Texture | null) =>
@@ -71,7 +72,7 @@ export class Player {
     let normal: THREE.Texture | null = null;
     this.model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.name === 'Ch38_body') normal = m.normalMap; });
     const mats: Record<string, THREE.Material> = {
-      jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num, mirror) }),
+      jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num, mirror, hq) }),
       pants: std(team.pants, 0.88), pantsLeg: std(team.pants, 0.88), undershirt: std(team.trim, 0.85, normal), socks: std(team.trim, 0.9),
       cap: std(team.cap, 0.8), brim: std(team.trim, 0.75), helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
       leather: std(['#7a3b1b', '#8f4a22', '#3a2418', '#a3622e'][seed % 4], 0.6), wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
@@ -104,12 +105,51 @@ export class Player {
     this.tag = nameTag(name, role); this.tag.position.y = 2.08; this.root.add(this.tag);
   }
 
+  /** Light version: turn everything he wears that is one flat colour into a single mesh, and settle his build and face for good. */
+  private fuse() {
+    this.fused = true; const plain: { mesh: THREE.SkinnedMesh; color: THREE.Color }[] = []; let verts = 0, tris = 0;
+    this.meshes.forEach((top, name) => {
+      if (!top.visible) return;
+      top.traverse((o) => {
+        const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return; const mat = m.material as THREE.MeshStandardMaterial; m.castShadow = name === 'Jersey' || name === 'BatMesh';
+        if (name === 'Body' || name === 'Jersey') { this.bake(m); return; } if (name === 'BatMesh' || name === 'Hair' || name === 'Helmet') return;
+        plain.push({ mesh: m, color: name === 'Shoes' ? new THREE.Color('#17181b') : mat.color }); verts += m.geometry.attributes.position.count; tris += m.geometry.index!.count;
+      });
+      if (!['Body', 'Jersey', 'BatMesh', 'Hair', 'Helmet'].includes(name)) { top.visible = false; this.worn.add(name); }
+    });
+    if (!plain.length) return;
+    const pos = new Float32Array(verts * 3), nor = new Float32Array(verts * 3), col = new Float32Array(verts * 3), ji = new Uint16Array(verts * 4), jw = new Float32Array(verts * 4), idx = new Uint32Array(tris), ref = plain[0].mesh.skeleton;
+    const slot = new Map(ref.bones.map((b, i) => [b, i])), v = new THREE.Vector3(), M = new THREE.Matrix4(); let at = 0, it = 0; const bones = [...ref.bones], inverses = [...ref.boneInverses];
+    for (const { mesh, color } of plain) {
+      const g = mesh.geometry, P = g.attributes.position, N = g.attributes.normal, J = g.attributes.skinIndex, W = g.attributes.skinWeight, sk = mesh.skeleton, mp = g.morphAttributes.position, inf = mesh.morphTargetInfluences ?? [];
+      // each mesh was packed into its own number range: bring them all into the first one's
+      const j0 = sk.bones.findIndex((b) => ref.bones.includes(b)); M.copy(ref.boneInverses[ref.bones.indexOf(sk.bones[j0])]).invert().multiply(sk.boneInverses[j0]); const Mi = M.clone().invert();
+      const map = sk.bones.map((b, i) => { let k = slot.get(b); if (k === undefined) { k = bones.length; slot.set(b, k); bones.push(b); inverses.push(sk.boneInverses[i].clone().multiply(Mi)); } return k; });
+      for (let i = 0; i < P.count; i++) {
+        v.fromBufferAttribute(P, i); if (mp) for (let k = 0; k < mp.length; k++) if (inf[k]) { v.x += mp[k].getX(i) * inf[k]; v.y += mp[k].getY(i) * inf[k]; v.z += mp[k].getZ(i) * inf[k]; }
+        v.applyMatrix4(M).toArray(pos, (at + i) * 3); v.fromBufferAttribute(N, i).normalize().toArray(nor, (at + i) * 3); color.toArray(col, (at + i) * 3);
+        for (let k = 0; k < 4; k++) { ji[(at + i) * 4 + k] = map[J.getComponent(i, k)]; jw[(at + i) * 4 + k] = W.getComponent(i, k); }
+      }
+      const I = g.index!; for (let i = 0; i < I.count; i++) idx[it++] = I.getX(i) + at; at += P.count;
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(ji, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(jw, 4)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const one = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); one.frustumCulled = false; one.castShadow = one.receiveShadow = true; this.model.add(one); one.bind(new THREE.Skeleton(bones, inverses), new THREE.Matrix4()); this.own.push(g);
+  }
+  /** Write a mesh's morphs into its own copy of the positions, so the graphics card need not. */
+  private bake(m: THREE.SkinnedMesh) {
+    const g = m.geometry, mp = g.morphAttributes.position, inf = m.morphTargetInfluences ?? []; if (!mp) return; const P = g.attributes.position, out = new Float32Array(P.count * 3), v = new THREE.Vector3();
+    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); for (let k = 0; k < mp.length; k++) if (inf[k]) { v.x += mp[k].getX(i) * inf[k]; v.y += mp[k].getY(i) * inf[k]; v.z += mp[k].getZ(i) * inf[k]; } v.toArray(out, i * 3); }
+    const c = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) if (k !== 'position') c.setAttribute(k, a); c.setAttribute('position', new THREE.BufferAttribute(out, 3)); c.setIndex(g.index); m.geometry = c; m.morphTargetInfluences = undefined; m.morphTargetDictionary = undefined; this.own.push(c);
+  }
+  private fused: boolean; private worn = new Set<string>(); private own: THREE.BufferGeometry[] = [];
+
   /** What his bat is made of, for the one he drops. */
   wood!: THREE.Material;
-  show(mesh: string, on: boolean) { const m = this.meshes.get(mesh); if (m) m.visible = on; }
+  show(mesh: string, on: boolean) { if (this.worn.has(mesh)) return; const m = this.meshes.get(mesh); if (m) m.visible = on; }
 
   /** Deterministic pose: clip at source frame, optionally cross-faded with another. */
   pose(clip: string, frame: number, clip2?: string, frame2 = 0, w2 = 0) {
+    if (!this.fused) this.fuse();
     // The mixer skips unchanged tracks, so undo any lean before it runs.
     for (const [b, m] of this.leaned.reverse()) m.decompose(b.position, b.quaternion, b.scale);
     this.leaned.length = 0;
@@ -176,7 +216,10 @@ export class Player {
     this.begin(); const z = this.dirLocal(normal), f = this.dirLocal(fingers), y = f.addScaledVector(z, -f.dot(z)).normalize(), x = y.clone().cross(z);
     this.orient(this.bones.get(side + 'Hand')!, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), w);
   }
-  dispose() { this.model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && (m.name === '' || m.name === 'skin')) { if (m.map instanceof THREE.CanvasTexture) m.map.dispose(); /* the rest are shared */ m.dispose(); } }); }
+  dispose() {
+    this.root.removeFromParent(); this.own.forEach((g) => g.dispose()); const m = this.tag.material as THREE.SpriteMaterial; m.map?.dispose(); m.dispose();
+    this.model.traverse((o) => { const k = o as THREE.SkinnedMesh, mat = k.material as THREE.MeshStandardMaterial | undefined; if (!k.isMesh || !mat) return; k.skeleton?.dispose(); if (mat.map instanceof THREE.CanvasTexture) mat.map.dispose(); /* the rest are shared */ if (mat.name === '' || mat.name === 'skin') mat.dispose(); });
+  }
 
   /** Tip torso + bat about the hips toward or away from the plate, and dip or stretch, keeping the grip. */
   lean(angle: number, dip = 0) {
