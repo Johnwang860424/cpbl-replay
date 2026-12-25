@@ -249,10 +249,10 @@ export abstract class Stage {
     const run = m.run!, party = this.walkoff && !m.leg.out; this.stopPose(m.p, run, t, 'victory', party ? Math.min(225, 1 + (t - run.end) * 60) : 1);
   }
 
+  /** Stand everybody at the height of the ground under him. To be done before the ball is put in anyone's glove. */
+  protected footing() { const run = new Set(this.movers.map((m) => m.p)); for (const p of this.players) p.root.position.y = run.has(p) || p === this.pitcher ? moundHeight(p.root.position.x, p.root.position.z) : 0; }
   protected tags(pc: THREE.PerspectiveCamera) {
-    const run = new Set(this.movers.map((m) => m.p));
     for (const p of this.players) {
-      p.root.position.y = run.has(p) || p === this.pitcher ? moundHeight(p.root.position.x, p.root.position.z) : 0;
       const head = p.bonePos('HeadTop_End'), d = head.distanceTo(pc.position), k = pc.fov / 30; p.tag.visible = p.tagged && !!p.name && d > 7 && (!this.only || this.only.has(p));
       p.root.worldToLocal(head); p.tag.position.set(head.x, head.y + 0.1 + d * k * 0.0085, head.z); p.tag.scale.set(0.12 * k, 0.03 * k, 1).multiplyScalar(0.62);
     }

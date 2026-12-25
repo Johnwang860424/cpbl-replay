@@ -98,6 +98,7 @@ export class Player {
       this.meshes.set(top.name, top); top.visible = show.has(top.name);
     });
     this.glove = KITS[kit].find((n) => /Glove|Mitt/.test(n)) ?? '';
+    this.hollow = this.model.getObjectByName(`${this.glove}Pocket`);
     if (this.glove) for (const f of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) this.bones.get(`LeftHand${f}1`)?.scale.setScalar(0.01);
     this.mixer = new THREE.AnimationMixer(this.model);
     for (const c of gltf.animations) {
@@ -146,7 +147,7 @@ export class Player {
     for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); for (let k = 0; k < mp.length; k++) if (inf[k]) { v.x += mp[k].getX(i) * inf[k]; v.y += mp[k].getY(i) * inf[k]; v.z += mp[k].getZ(i) * inf[k]; } v.toArray(out, i * 3); }
     const c = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) if (k !== 'position') c.setAttribute(k, a); c.setAttribute('position', new THREE.BufferAttribute(out, 3)); c.setIndex(g.index); m.geometry = c; m.morphTargetInfluences = undefined; m.morphTargetDictionary = undefined; this.own.push(c);
   }
-  private glove: string;
+  private glove: string; private hollow?: THREE.Object3D;
   private fused: boolean; private worn = new Set<string>(); private own: THREE.BufferGeometry[] = [];
 
   /** What his bat is made of, for the one he drops. */
@@ -176,7 +177,7 @@ export class Player {
   unpin() { this.model.position.set(0, 0, 0); }
   bone(n: string) { return this.bones.get(n)!; }
   /** Where a ball sits in his glove: a point the model carries for each kind. */
-  pocket(out = new THREE.Vector3()) { this.root.updateWorldMatrix(true, true); return this.model.getObjectByName(this.glove + 'Pocket')!.getWorldPosition(out); }
+  pocket(out = new THREE.Vector3()) { this.root.updateWorldMatrix(true, true); return this.hollow!.getWorldPosition(out); }
   bonePos(n: string, out = new THREE.Vector3()) { this.root.updateWorldMatrix(true, true); return this.bones.get(n)!.getWorldPosition(out); }
 
   // Posing helpers work in root space, where a mirrored left-hander is an ordinary right-hander.
@@ -230,21 +231,21 @@ export class Player {
   }
   /** How a hand is turned, in root space, when its palm and fingers point these ways in the world. */
   private facing(normal: THREE.Vector3, fingers: THREE.Vector3) { const z = this.dirLocal(normal), f = this.dirLocal(fingers), y = f.addScaledVector(z, -f.dot(z)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)); }
-  /** The points of his glove that stick out furthest, in the hand's own space. */
-  private get tips() {
-    if (this.sticking.length) return this.sticking; const m = this.meshes.get(this.glove) as THREE.SkinnedMesh, P = m.geometry.attributes.position, hand = m.geometry.attributes.skinIndex.getX(0), M = m.skeleton.boneInverses[hand].clone().multiply(m.bindMatrix), all = Array.from({ length: P.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(M));
-    for (let i = 0; i < 60; i++) { const y = 1 - (i + 0.5) / 30, r = Math.sqrt(1 - y * y), d = new THREE.Vector3(Math.cos(i * 2.4) * r, y, Math.sin(i * 2.4) * r); this.sticking.push(all.reduce((a, b) => (b.dot(d) > a.dot(d) ? b : a))); }
-    return this.sticking;
-  }
-  private sticking: THREE.Vector3[] = [];
-  /** Open the glove on the ground, facing the way he does, with its pocket over a point. */
+  /** Open the glove on the ground (at height 0), facing the way he does, with its pocket above or beside `at`. */
   scoop(at: THREE.Vector3, w: number) {
     if (w < 0.001) return; const y = this.root.rotation.y, ahead = new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), normal = ahead.clone().multiplyScalar(0.9).setY(0.45).normalize(), fingers = ahead.clone().multiplyScalar(0.35).setY(-0.95);
     // the hand will be turned just so, whatever the arm does: from that follows where the wrist has to be
-    this.begin(); const turned = this.root.matrixWorld.clone().setPosition(0, 0, 0), hand = this.rel(this.bones.get('LeftHand')!), size = new THREE.Vector3().setFromMatrixScale(hand).x, put = (p: THREE.Vector3) => p.clone().applyQuaternion(this.facing(normal, fingers)).multiplyScalar(size)
-      .applyMatrix4(turned), pocket = put(this.model.getObjectByName(this.glove + 'Pocket')!.position);
-    const low = Math.min(...this.tips.map((p) => put(p).y)); this.reach('Left', new THREE.Vector3(at.x - pocket.x, 0.004 - low, at.z - pocket.z), w); this.palm('Left', normal, fingers, w);
+    this.begin(); const turn = this.facing(normal, fingers), size = new THREE.Vector3().setFromMatrixScale(this.rel(this.bones.get('LeftHand')!)).x;
+    this.fingertips ??= this.reachOfGlove(new THREE.Vector3(0, -1, 0).applyQuaternion(turn.clone().invert())); // he always turns it the same way, so once is enough
+    const pocket = this.hollow!.position.clone().applyQuaternion(turn).multiplyScalar(size).applyMatrix4(this.root.matrixWorld.clone().setPosition(0, 0, 0)), CLEAR = 0.004;
+    this.reach('Left', new THREE.Vector3(at.x - pocket.x, this.fingertips * size + CLEAR, at.z - pocket.z), w); this.palm('Left', normal, fingers, w);
   }
+  /** How far his glove goes from the wrist in a direction, both in the hand's own space. */
+  private reachOfGlove(way: THREE.Vector3) {
+    const m = this.meshes.get(this.glove) as THREE.SkinnedMesh, P = m.geometry.attributes.position, M = m.skeleton.boneInverses[m.geometry.attributes.skinIndex.getX(0)].clone().multiply(m.bindMatrix), v = new THREE.Vector3(); let far = 0;
+    for (let i = 0; i < P.count; i++) far = Math.max(far, v.fromBufferAttribute(P, i).applyMatrix4(M).dot(way)); return far;
+  }
+  private fingertips?: number;
   dispose() {
     this.root.removeFromParent(); this.own.forEach((g) => g.dispose()); const m = this.tag.material as THREE.SpriteMaterial; m.map?.dispose(); m.dispose();
     this.model.traverse((o) => { const k = o as THREE.SkinnedMesh, mat = k.material as THREE.MeshStandardMaterial | undefined; if (!k.isMesh || !mat) return; k.skeleton?.dispose(); if (mat.map instanceof THREE.CanvasTexture) mat.map.dispose(); /* the rest are shared */ if (mat.name === '' || mat.name === 'skin') mat.dispose(); });

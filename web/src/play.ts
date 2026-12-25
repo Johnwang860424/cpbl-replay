@@ -154,7 +154,7 @@ export class Play extends Stage {
       else if (t < run.end) { const to = BASES[(leg.from + 1) % 4]; this.runPose(p, run, t, ['field_idle', idle(p, leg.from)], 0.35, Math.atan2(to.x - m.from.x, to.z - m.from.z) - Math.PI / 2); } else this.settle(m, t);
     }
     this.cheering(t);
-    this.props(t, camera as THREE.PerspectiveCamera); this.heads(t); this.tags(camera as THREE.PerspectiveCamera);
+    this.footing(); this.props(t, camera as THREE.PerspectiveCamera); this.heads(t); this.tags(camera as THREE.PerspectiveCamera);
   }
 
   /** The batter from his stance through the swing. */
