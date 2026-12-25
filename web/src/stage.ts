@@ -26,6 +26,9 @@ export interface Teams { bat: Team; field: Team; crew: Team }
 /** What the director should show. */
 export type View = 'tv' | 'fly' | 'field' | 'home' | 'base' | 'plate' | 'side';
 
+/** What each position wears, in the order of SPOTS: pitcher, catcher, first, second, third, short, left, centre, right. */
+const KIT_AT: Kit[] = ['pitch', 'catch', 'field', 'infield', 'infield', 'infield', 'field', 'field', 'field'];
+
 /** Keeps player models between plays: building one means drawing its shirt and cloning a skeleton. */
 export class Squad {
   private pool = new Map<string, Player>();
@@ -89,7 +92,7 @@ export abstract class Stage {
     squad.on = null; squad.hideAll(); this.southpaw = (pitchEv.ph ?? pa.ph) === 'L';
     this.bn = pa.half ? game.numbers.home : game.numbers.away; const fn = pa.half ? game.numbers.away : game.numbers.home, names = pitchEv.field ?? pa.field ?? [];
     SPOTS.forEach(([role, x, z], i) => {
-      const n = (i === 0 ? pitchEv.pitcher || pa.pitcher : names[i]) ?? '', p = this.add(squad.get(teams.field, n, role, i === 0 ? 'pitch' : i === 1 ? 'catch' : i > 2 && i < 6 ? 'infield' : 'field', fn[n] ?? '', i === 0 && this.southpaw));
+      const n = (i === 0 ? pitchEv.pitcher || pa.pitcher : names[i]) ?? '', p = this.add(squad.get(teams.field, n, role, KIT_AT[i], fn[n] ?? '', i === 0 && this.southpaw));
       p.root.position.set(x, i ? 0 : MOUND_H, z); p.root.rotation.y = i === 1 ? Math.PI : i === 0 ? 0 : Math.atan2(-x, -z);
     });
     [this.pitcher, this.catcher] = this.players;

@@ -2,7 +2,7 @@
 
 Importing this opens player.fbx from the folder given after "--", in its rest pose: a T, facing -y, metres, z up.
 """
-import bpy, bmesh, sys, os, math
+import bpy, bmesh, sys, os
 from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree

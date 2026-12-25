@@ -13,7 +13,6 @@ const KITS: Record<Kit, string[]> = {
   catch: ['CatcherMask', 'ChestGuard', 'ShinGuards', 'Mitt'],
 };
 
-const GLOVED = new Set<Kit>(['field', 'infield', 'pitch', 'catch']);
 /** Brown, dark brown, black, raw hide. */
 const LEATHERS = ['#8a4f26', '#55301c', '#26221f', '#b9854a'];
 /** How light leather is in a glove's own picture (LEATHER in gloves.py), so that it comes out in the colour asked for and the laces lighter. */
@@ -93,7 +92,7 @@ export class Player {
       mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
       if (src.name === 'skin') mesh.material = skinMaterial(src, gltf.userData.mask, look, hq);
       else if (mats[src.name]) mesh.material = mats[src.name];
-      else if (/glove$/.test(src.name)) mesh.material = new THREE.MeshStandardMaterial({ color: hq ? hide.clone().multiplyScalar(1 / IN_PICTURE) : hide, map: hq ? src.map : null, normalMap: hq ? src.normalMap : null, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.BackSide, forceSinglePass: true });
+      else if (src.name.startsWith('hide ')) mesh.material = new THREE.MeshStandardMaterial({ color: hq ? hide.clone().multiplyScalar(1 / IN_PICTURE) : hide, map: hq ? src.map : null, normalMap: hq ? src.normalMap : null, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.BackSide, forceSinglePass: true });
       else mesh.material = new THREE.MeshStandardMaterial({ map: src.map, normalMap: hq ? src.normalMap : null, roughness: src.name === 'Ch38_body' ? 0.55 : src.roughness, side: THREE.DoubleSide, shadowSide: THREE.BackSide, transparent: src.transparent, alphaTest: src.alphaTest, depthWrite: src.depthWrite, forceSinglePass: true });
       if (mesh.morphTargetDictionary) for (const [k, v] of Object.entries(shape)) { const i = mesh.morphTargetDictionary[k]; if (i !== undefined) mesh.morphTargetInfluences![i] = v; }
       // Multi-material meshes load as a named group with unnamed children.
@@ -101,7 +100,7 @@ export class Player {
       this.meshes.set(top.name, top); top.visible = show.has(top.name);
     });
     this.glove = KITS[kit].find((n) => /Glove|Mitt/.test(n)) ?? '';
-    if (GLOVED.has(kit)) for (const f of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) this.bones.get(`LeftHand${f}1`)?.scale.setScalar(0.01);
+    if (this.glove) for (const f of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) this.bones.get(`LeftHand${f}1`)?.scale.setScalar(0.01);
     this.mixer = new THREE.AnimationMixer(this.model);
     for (const c of gltf.animations) {
       const clip = c.clone();

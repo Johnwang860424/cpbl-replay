@@ -14,6 +14,7 @@ SIZE = 512                        # pixels across one side of the glove
 U0, V0, SPAN = -16.6, -1.9, 28.6  # the square of the pattern one side covers
 STEP = 0.24                       # spacing of the pattern's points before it is thinned out
 BALL = 3.65                       # radius of a baseball
+HEEL_BACK = np.array((0.9, -0.25))
 LACE = 0.17                       # half the width of a lace
 LEATHER, STRING = 0.72, 0.93      # how light leather and laces are in the picture; the page multiplies it by the player's colour
 
@@ -73,9 +74,6 @@ class Web:
         a, b, c, d = self.c
         return a * (1 - p) * (1 - q) + b * p * (1 - q) + c * p * q + d * (1 - p) * q
 
-    def width(self, q):
-        return np.hypot(*(self.point(1, q) - self.point(0, q)))
-
     def find(self, u, v):
         a, b, c, d = self.c; p, q = np.full(np.shape(u), 0.5), np.full(np.shape(u), 0.5)
         for _ in range(12):
@@ -88,23 +86,39 @@ class Web:
 
 
 def i_web(web, u, v):
-    """An "I" lying across the gap: a wide strip at the top, one at the crotch, a post between them, open on both sides."""
+    """An "I" lying across the gap: a wide strip at the top, one at the crotch, a post between them, open on both sides.
+    Each piece is the distance inside it and how far along its seams a point is, in cm."""
     p, q = web.find(u, v); wide = np.hypot(*[(web.c[1][i] - web.c[0][i]) * (1 - q) + (web.c[2][i] - web.c[3][i]) * q for i in (0, 1)]); L = web.length
     across, sag = np.minimum(p, 1 - p) * wide, 0.05 * np.sin(np.clip(p, 0, 1) * math.pi)
     top = np.minimum(across, np.minimum(q - 0.70 - sag, 1.0 + 0.3 * sag - q) * L); low = np.minimum(across, np.minimum(q, 0.30 + sag - q) * L)
     post = np.minimum(1.05 - np.abs(p - 0.5) * wide, np.minimum(q - 0.1, 0.9 - q) * L)
-    return p, q, wide, [top, low, post]
+    return [(top, p * wide), (low, p * wide), (post, q * L)]
 
 
 class Pattern:
-    """One kind of glove. `web_pieces` gives the web's outline."""
-    def __init__(self, stalls, palm, web, web_pieces, opening, strap):
+    """One kind of glove, as cut and as closed.
+    stalls      the fingers from the forefinger on, then the thumb
+    palm        its outline, counter-clockwise, starting with the two ends of the heel
+    web_pieces  what the web between thumb and forefinger is made of: see i_web
+    opening     distance inside the hole in the back that shows the hand; `strap` the same for the band under it
+    cup         how it closes; `pocket` the point a ball comes to rest on
+    folds       creases worn into the palm: (u, v, slope)
+    inches      measured the way shops do, from the tip of the forefinger down through the pocket to the heel
+    triangles   how many to keep, laces not counted; `seed` picks the grain of its leather
+    """
+    def __init__(self, stalls, palm, web, web_pieces, opening, strap, cup, pocket, folds, inches, triangles, seed):
         self.stalls, self.palm, self.web, self.web_pieces, self.opening, self.strap = stalls, palm, web, web_pieces, opening, strap
+        self.cup, self.pocket, self.folds, self.inches, self.triangles, self.seed = cup, pocket, folds, inches, triangles, seed
+
+    def heel_holes(self):
+        """Where the laces along the heel go in at the palm; they come out HEEL_BACK away on the other face."""
+        a, b = np.array(self.palm[0], float), np.array(self.palm[1], float)
+        return [a + (b - a) * t + (0, 1.35) for t in np.linspace(0.05, 0.95, 7)]
 
     def look(self, u, v):
         """Everything known about points of the pattern: distance inside the outline and the height of both faces."""
-        near = [s.near(u, v) for s in self.stalls]; palm = inside(self.palm, u, v, 1.4); p, q, wide, webs = self.web_pieces(self.web, u, v)
-        web = np.maximum.reduce(webs); parts = np.sort(np.array([e for e, _ in near] + [palm]), 0)
+        near = [s.near(u, v) for s in self.stalls]; palm = inside(self.palm, u, v, 1.4); webs = self.web_pieces(self.web, u, v)
+        web = np.maximum.reduce([e for e, _ in webs]); parts = np.sort(np.array([e for e, _ in near] + [palm]), 0)
         edge = np.maximum(np.log(np.sum(np.exp(np.clip(parts, -20, 9) / 0.22), 0)) * 0.22, web)  # a slit too narrow to see through is closed
         edge = np.where(parts[-1] > 0.4, np.maximum(parts[-1], web), edge)
         pad = lambda e, r, k: np.clip(1 - np.clip(1 - e / r, 0, 1) ** k, 0, 1) ** (1 / k)
@@ -121,14 +135,14 @@ class Pattern:
         hole = self.opening(u, v); strap = self.strap(u, v)
         B = B - 1.25 * ramp(0.0, 0.55, hole) + 0.22 * ramp(0, 0.22, strap)
         F, B = np.maximum(F, 0.14), np.maximum(B, 0.14); shut = ramp(-0.05, 0.25, edge)                                                       # both faces meet at the outline
-        return dict(u=u, v=v, edge=edge, second=parts[-2], near=near, palm=palm, p=p, q=q, wide=wide, web=web, webs=webs, front=F * shut, back=-B * shut, hole=hole, strap=strap)
+        return dict(edge=edge, second=parts[-2], near=near, palm=palm, webs=webs, front=F * shut, back=-B * shut, hole=hole, strap=strap)
 
 
 # ------------------------------------------------------------------ closing the flat glove round a pocket
 class Cup:
     """`thumb` and `little` are how far the two sides fold in, `curl` how far the fingers bow, all in degrees."""
     def __init__(self, thumb, little, curl):
-        x = np.linspace(-20, 14, 681); a = np.radians(-thumb * ramp(-2.0, -14.5, x) * 1.0 + little * ramp(2.0, 11.5, x))
+        x = np.linspace(-20, 14, 681); a = np.radians(-thumb * ramp(-2.0, -14.5, x) + little * ramp(2.0, 11.5, x))
         self.x, self.a = x, a; mid = np.searchsorted(x, 0)
         run = lambda f: (lambda s: s - s[mid])(np.concatenate([[0], np.cumsum((f[1:] + f[:-1]) / 2 * np.diff(x))]))
         self.cx, self.cw = run(np.cos(a)), run(np.sin(a))
@@ -157,8 +171,9 @@ class Mesh:
         n = len(self.verts); self.verts += verts; self.faces += [tuple(n + i for i in f) for f in faces]; self.uvs += uvs
 
 
-def sheet(pattern, cup, mesh):
+def sheet(pattern, mesh):
     """Both faces of the pattern, sharing the points on its outline."""
+    cup = pattern.cup
     n = int(SPAN / STEP); rows = int(SPAN / (STEP * 0.866)); u = U0 + STEP * (np.arange(n)[None, :] + 0.5 * (np.arange(rows)[:, None] % 2)); v = np.broadcast_to(V0 + STEP * 0.866 * np.arange(rows)[:, None], u.shape).copy()
     d = pattern.look(u, v)["edge"]; keep = d > -0.55 * STEP; rim = keep & (d < 0.45 * STEP)
     for _ in range(4):                                                                       # bring the points next to the outline onto it
@@ -201,12 +216,13 @@ def lace(mesh, cup, points, half=LACE, sides=5, steps=5):
     mesh.add(verts, faces, uvs)
 
 
-def lacing(pattern, cup, mesh):
+def lacing(pattern, mesh):
     """Tips tied together, the web hung from its two fingers, the heel bound, and the loose ends."""
+    cup = pattern.cup
     def over(a, b, back=False, lift=0.12, **k):
-        a, b = np.array(a, float), np.array(b, float); pts = []
+        a, b = np.array(a, float), np.array(b, float); pts = []; hh = [pattern.look(np.array(c[0]), np.array(c[1])) for c in (a, b)]
         for t, h in ((0, -0.12), (0.22, lift), (0.5, lift * 1.2), (0.78, lift), (1, -0.12)):
-            x = a + (b - a) * t; hh = [pattern.look(np.array(c[0]), np.array(c[1])) for c in (a, b)]; key = "back" if back else "front"
+            x = a + (b - a) * t; key = "back" if back else "front"
             here = float(pattern.look(np.array(x[0]), np.array(x[1]))[key]); span = float(hh[0][key]) * (1 - t) + float(hh[1][key]) * t; sign = -1 if back else 1
             pts.append((x[0], x[1], sign * (max(sign * here, sign * span * 0.8) + h)))
         lace(mesh, cup, pts, **k)
@@ -219,14 +235,14 @@ def lacing(pattern, cup, mesh):
             for s, stall in ((0, thumb), (1, first)):
                 w = web.point(0.05 if s == 0 else 0.95, q); ts = np.linspace(0.2, 1, 60); t = ts[np.argmin([np.hypot(*(stall.side(k, 1 if s == 0 else -1) - w)) for k in ts])]; f = stall.side(t, 1 if s == 0 else -1); c = stall.at(t)[:2]
                 over(f + (c - f) * 0.34, w + (web.point(0.5, q) - w) * 0.16, back, steps=4)
-    edge = np.array(pattern.palm, float); a, b = edge[0], edge[1]                             # the heel, from the thumb round to the little finger
-    for t in np.linspace(0.05, 0.95, 7):
-        x = a + (b - a) * t; face = lambda du, dv, key: float(pattern.look(np.array(x[0] + du), np.array(x[1] + dv))[key])
-        lace(mesh, cup, [(x[0], x[1] + 1.35, face(0, 1.35, "front") - 0.15), (x[0] + 0.1, x[1] + 0.8, face(0.1, 0.8, "front") + 0.12), (x[0] + 0.2, x[1] + 0.2, face(0.2, 0.25, "front") + 0.12), (x[0] + 0.45, x[1] - 0.2, 0),
-                         (x[0] + 0.7, x[1] + 0.2, face(0.7, 0.25, "back") - 0.12), (x[0] + 0.8, x[1] + 0.7, face(0.8, 0.7, "back") - 0.12), (x[0] + 0.9, x[1] + 1.1, face(0.9, 1.1, "back") + 0.15)], steps=8)
+    for hole in pattern.heel_holes():                                                        # round the heel, from the palm to the back
+        def on(du, dv, key, lift):
+            x = hole + (du, dv); return (*x, float(pattern.look(np.array(x[0]), np.array(x[1]))[key]) + lift)
+        lace(mesh, cup, [on(0, 0, "front", -0.15), on(0.1, -0.55, "front", 0.12), on(0.2, -1.1, "front", 0.12), (hole[0] + 0.45, hole[1] - 1.55, 0),
+                         on(0.7, -1.1, "back", -0.12), on(0.8, -0.65, "back", -0.12), on(*HEEL_BACK, "back", 0.15)], steps=8)
     def end(u, v, w, du, dv, dw, curl):
         lace(mesh, cup, [(u, v, w), (u + du * 0.35, v + dv * 0.35, w + dw * 0.35 + curl), (u + du * 0.7, v + dv * 0.7 + curl, w + dw * 0.7), (u + du, v + dv, w + dw - curl)], half=LACE * 0.85, sides=4, steps=5)
-    low, tip, top = edge[2], fingers[-1].at(1), web.point(0.02, 1.0)
+    low, tip, top = pattern.palm[2], fingers[-1].at(1), web.point(0.02, 1.0)
     end(low[0] - 0.3, low[1], -0.5, 2.0, -2.6, -1.4, 0.35); end(low[0] - 0.3, low[1] + 0.3, -0.5, 3.0, -1.0, -1.0, -0.3)
     end(tip[0] + 1.0, tip[1], -0.4, 1.9, 1.2, -1.0, 0.3); end(top[0], top[1], 0, -1.2, 2.2, 0.5, 0.25)
     side = thumb.side(0.35, -1); end(side[0], side[1], -0.3, -2.2, -1.5, -1.2, 0.3); end(side[0], side[1], -0.3, -1.2, -2.7, -0.4, -0.25)
@@ -243,16 +259,16 @@ def noise(seed, r):
     x = blur(np.random.default_rng(seed).standard_normal((SIZE, SIZE)), r); return x / x.std()
 
 
-def stitches(e, along, depth=0.0, gap=0.42):
-    """A row of thread beside an edge: 1 on a stitch. `e` is the distance to the row, `along` runs beside it, both in cm."""
-    return bump(e - depth, 0.075) * ramp(0.30, 0.40, np.abs(((along / gap) % 1) - 0.5) * -1 + 0.72)
+def stitches(e, along, depth):
+    """A row of thread `depth` inside an edge: 1 on a stitch. `e` is the distance to the edge, `along` runs beside it, both in cm."""
+    return bump(e - depth, 0.075) * ramp(0.42, 0.32, np.abs(((along / 0.42) % 1) - 0.5))
 
 
 def draw(pattern, back, seed):
     """How light the leather is (0-1) and its fine relief in cm, on the square of the pattern."""
     px = SPAN / SIZE; x = (np.arange(SIZE) + 0.5) * px; u, v = np.meshgrid(U0 + (SPAN - x if back else x), V0 + x); L = pattern.look(u, v)
     face = -L["back"] if back else L["front"]; on = ramp(-0.1, 0.05, L["edge"])
-    hollow = np.clip(blur(face, 0.45 / px) - face, 0, 1) * ramp(-0.9, -0.1, L["second"]);      # shade between two pieces, not along the outline
+    hollow = np.clip(blur(face, 0.45 / px) - face, 0, 1) * ramp(-0.9, -0.1, L["second"])       # shade between two pieces, not along the outline
     light = np.full(u.shape, LEATHER); relief = np.zeros(u.shape)
     gy, gx = np.gradient(blur(face, 2), px); calm = 1 / (1 + 1.6 * (gx ** 2 + gy ** 2))            # the picture is stretched down the sides: keep them plain
     light *= 1 + 0.055 * noise(seed, 26) + (0.05 * noise(seed + 1, 7) + 0.03 * noise(seed + 2, 1.2)) * calm
@@ -264,21 +280,21 @@ def draw(pattern, back, seed):
         relief -= 0.05 * bump(e - 0.55, 0.12) * mine * reach
     relief += 0.09 * welt; light *= 1 - 0.55 * np.clip(hollow / 0.42, 0, 1)
     light = light + welt * ((0.30 if back else -0.20) * (1 - 0.6 * np.clip(hollow / 0.5, 0, 1)))
-    P, Q, W, long = L["p"], L["q"], L["wide"], pattern.web.length
-    for e, along in zip(L["webs"], (P * W, P * W, Q * long)):
-        thread = np.maximum(thread, np.maximum(stitches(e, along, 0.28), stitches(e, along + 0.2, 0.52)) * ramp(-0.05, 0.05, e - np.maximum(L["palm"], np.maximum.reduce([n[0] for n in L["near"]]))))
+    fingers = np.maximum.reduce([e for e, _ in L["near"]])
+    for e, along in L["webs"]:
+        thread = np.maximum(thread, np.maximum(stitches(e, along, 0.28), stitches(e, along + 0.2, 0.52)) * ramp(-0.05, 0.05, e - np.maximum(L["palm"], fingers)))
     if back:
         gap, strap = L["hole"], L["strap"]
         light = np.where(gap > 0.25, 0.10 + 0.05 * noise(seed + 6, 2), light)                 # the lining, seen past the hand
         rim = bump(gap + 0.05, 0.30); light = light * (1 - rim) + 0.27 * rim; relief += 0.10 * rim
         thread = np.maximum(thread, stitches(-gap, u, 0.55) * ramp(9.6, 8.6, v)); thread = np.maximum(thread, stitches(strap, u, 0.30)); relief -= 0.05 * bump(strap, 0.10)
     else:
-        pocket = bump(np.hypot((u + 3.6) / 4.6, (v - 10.5) / 5.4), 1.0); light *= 1 - 0.20 * pocket  # darkened by use
-        for vv, uu, k in ((8.2, -1.4, 0.18), (6.4, 1.8, -0.22), (9.6, 2.6, -0.12), (4.9, -2.2, 0.25)):   # folds worn into the palm
-            relief -= 0.05 * bump(v - vv - k * (u - uu) - 0.15 * np.sin(u * 1.3), 0.13) * bump(u - uu, 3.2) * ramp(0.4, 1.4, L["palm"])
-    bound = bump(L["palm"] - 0.05, 0.2) * ramp(5.5, 3.0, v) * ramp(-0.6, -0.1, L["palm"]); light = light * (1 - bound) + 0.42 * bound   # the bound edge at the wrist
-    for t in np.linspace(0.05, 0.95, 7):                                                     # eyelets along the heel
-        a, b = np.array(pattern.palm[0]), np.array(pattern.palm[1]); c = a + (b - a) * t; r = np.hypot(u - c[0] - (0.9 if back else 0), v - c[1] - (1.1 if back else 1.35)); light *= 1 - 0.75 * bump(r, 0.26)
+        light *= 1 - 0.20 * bump(np.hypot((u - pattern.pocket[0]) / 4.6, (v - pattern.pocket[1]) / 6.0), 1.0)   # darkened by use
+        for fu, fv, slope in pattern.folds:
+            relief -= 0.05 * bump(v - fv - slope * (u - fu) - 0.15 * np.sin(u * 1.3), 0.13) * bump(u - fu, 3.2) * ramp(0.4, 1.4, L["palm"])
+    bound = bump(L["palm"] - 0.05, 0.2) * ramp(5.5, 3.0, v) * ramp(-0.6, -0.1, L["palm"]) * ramp(0.5, 0.0, fingers); light = light * (1 - bound) + 0.42 * bound   # the bound edge at the wrist
+    for hole in pattern.heel_holes():
+        x = hole + HEEL_BACK if back else hole; light *= 1 - 0.75 * bump(np.hypot(u - x[0], v - x[1]), 0.26)
     light = np.maximum(light * (1 - 0.25 * bump(L["edge"], 0.22)), 0.05); light = light * (1 - thread) + (STRING * 0.92) * thread; relief += 0.035 * thread
     if not back:                                                                             # the corner the laces use
         y = (np.arange(SIZE) + 0.5) / SIZE; corner = (y[:, None] > 0.95) & (y[None, :] < 0.11); light = np.where(corner, STRING * (1 + 0.04 * noise(seed + 7, 1.5)), light); relief = np.where(corner, 0.004 * noise(seed + 8, 1), relief)
@@ -290,9 +306,9 @@ def picture(name, rgb, data):
     im.pixels.foreach_set(np.concatenate([np.clip(rgb, 0, 1), np.ones((h, w, 1))], -1).astype(np.float32).ravel()); im.pack(); return im
 
 
-def leather(name, pattern, seed):
+def leather(name, pattern):
     """A material with the pattern's two pictures: how light it is, and which way its surface leans."""
-    sides = [draw(pattern, back, seed + 20 * back) for back in (False, True)]; px = SPAN / SIZE; tint, lean = [], []
+    sides = [draw(pattern, back, pattern.seed + 20 * back) for back in (False, True)]; px = SPAN / SIZE; tint, lean = [], []
     for light, relief in sides:
         tint.append(np.stack([light, light ** 1.05, light ** 1.14], -1)); gy, gx = np.gradient(relief, px); n = np.stack([-gx, -gy, np.ones_like(gx)], -1); lean.append(n / np.linalg.norm(n, axis=-1)[..., None] / 2 + 0.5)
     m = material(name, (1, 1, 1), 0.55); nt = m.node_tree; shader = nt.nodes["Principled BSDF"]
@@ -302,22 +318,22 @@ def leather(name, pattern, seed):
 
 
 # ------------------------------------------------------------------ on the hand
-def build(name, pattern, cup, pocket, inches, seed, budget):
-    """The finished glove on the left hand: palm down, fingers +x in the rest pose. `inches` is measured the way shops do, from the
-    tip of the forefinger down through the pocket to the heel; `pocket` is the point of the pattern a ball comes to rest on; `budget` is triangles, laces not counted."""
-    mesh, laces = Mesh(), Mesh(); sheet(pattern, cup, mesh); lacing(pattern, cup, laces)
+def build_glove(name, pattern):
+    """The finished glove on the left hand: palm down, fingers +x in the rest pose."""
+    mesh, laces = Mesh(), Mesh(); sheet(pattern, mesh); lacing(pattern, laces)
     wrist, knuckle = bone_world("LeftHand"), bone_world("LeftHandMiddle1"); up = (knuckle - wrist).normalized(); across = Vector((0, 0, 1)).cross(up).normalized(); out = across.cross(up)
-    drawn = pattern.stalls[0].line[-1, 1:].sum() - pattern.palm[0][1]; put = Matrix((across, up, out)).transposed() * (inches * 0.0254 / drawn); mat = leather(name.lower(), pattern, seed); objs = []
-    for m, share in ((mesh, budget), (laces, None)):
+    drawn = pattern.stalls[0].line[-1, 1:].sum() - pattern.palm[0][1]; put = Matrix((across, up, out)).transposed() * (pattern.inches * 0.0254 / drawn); mat = leather("hide " + name, pattern)      # the page dyes every material called "hide"
+    objs = []
+    for m, share in ((mesh, pattern.triangles), (laces, None)):
         o = mesh_object(name, [wrist + put @ Vector(c) for c in m.verts], m.faces, mat); uv = o.data.uv_layers.new(name="UVMap")
         uv.data.foreach_set("uv", [x for f in m.uvs for c in f for x in c]); objs.append(o)
         if share:
             d = o.modifiers.new("d", "DECIMATE"); d.ratio = min(1, share / len(m.faces)); activate(o); bpy.ops.object.modifier_apply(modifier="d")
     activate(objs[0]); objs[1].select_set(True); bpy.ops.object.join(); o = objs[0]; o.name = name; print("KEY", name, len(mesh.faces), "->", sum(len(p.vertices) - 2 for p in o.data.polygons), "triangles")
     skin_rigid(o, "LeftHand")
-    u, v = pocket; e = bpy.data.objects.new(name + "Pocket", None); scene.collection.objects.link(e)      # where the page puts the middle of the ball
+    u, v = pattern.pocket; e = bpy.data.objects.new(name + "Pocket", None); scene.collection.objects.link(e)      # where the page puts the middle of the ball
     e.parent, e.parent_type, e.parent_bone = arm, "BONE", PFX + "LeftHand"; bpy.context.view_layer.update()
-    e.matrix_world = Matrix.Translation(wrist + put @ Vector(cup(u, v, float(pattern.look(np.array(u), np.array(v))["front"]) + BALL * drawn / (inches * 2.54))))
+    e.matrix_world = Matrix.Translation(wrist + put @ Vector(pattern.cup(u, v, float(pattern.look(np.array(u), np.array(v))["front"]) + BALL * drawn / (pattern.inches * 2.54))))
     return o
 
 
@@ -328,6 +344,7 @@ def infield():
     thumb = Stall((-5.0, 3.6, 2.1), (-9.4, 7.6, 2.15), (-13.0, 12.2, 2.05), (-14.7, 17.0, 1.8))
     palm = [(-5.0, -0.6), (4.6, -1.1), (7.5, 1.9), (8.0, 8.0), (4.8, 12.0), (-3.2, 12.6), (-7.6, 10.2), (-8.4, 5.0)]
     web = Web((-9.6, 11.0), (-5.15, 11.7), (-5.3, 24.2), (-12.75, 18.7))
-    opening = lambda u, v: 1 - np.hypot(np.maximum(np.abs(u - 0.4) - 2.6, 0) / 1.0, (v - 6.3 - 0.05 * u) / 1.75) * 1.0
+    opening = lambda u, v: 1 - np.hypot(np.maximum(np.abs(u - 0.4) - 2.6, 0), (v - 6.3 - 0.05 * u) / 1.75)
     strap = lambda u, v: np.minimum(np.minimum(v - 0.7, 4.1 + 0.05 * u - v), 5.6 - np.abs(u - 0.2))
-    return Pattern([*fingers, thumb], palm, web, i_web, opening, strap)
+    return Pattern([*fingers, thumb], palm, web, i_web, opening, strap, Cup(thumb=92, little=42, curl=56), pocket=(-3.6, 13.0),
+                   folds=((-1.4, 8.2, 0.18), (1.8, 6.4, -0.22), (2.6, 9.6, -0.12), (-2.2, 4.9, 0.25)), inches=11.5, triangles=4800, seed=3)

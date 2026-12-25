@@ -1,12 +1,12 @@
 """Everything worn by role: cap, batting helmet, catcher's gear, gloves. See GLOSSARY.md for the names."""
 import bmesh, bpy, math
 from mathutils import Vector
-from gloves import Cup, build, infield
+from gloves import build_glove, infield
 from rig import (PFX, activate, bind_world, bone_world, copy_weights, material, mesh_object, scene, set_material, skin_rigid, smooth, world_bvh)
 
 M_CAP, M_BRIM = material("cap", (0.05, 0.05, 0.1)), material("brim", (0.05, 0.05, 0.1))
 M_HELMET, M_DARK = material("helmet", (0.05, 0.05, 0.1), 0.25), material("dark", (0.03, 0.03, 0.03), 0.5)
-M_LEATHER, M_WOOD = material("leather", (0.32, 0.13, 0.05), 0.55), material("wood", (0.62, 0.4, 0.2), 0.4)
+M_LEATHER = material("leather", (0.32, 0.13, 0.05), 0.55)
 M_GUARD = material("guard", (0.05, 0.05, 0.1), 0.45)
 
 
@@ -275,4 +275,4 @@ def gloves():
 
     glove("Glove", 1.25, False)
     glove("Mitt", 1.4, True)
-    build("InfieldGlove", infield(), Cup(92, 42, 56), (-3.6, 13.0), 11.5, 3, 4800)
+    build_glove("InfieldGlove", infield())

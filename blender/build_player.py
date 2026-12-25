@@ -7,10 +7,11 @@ UV0 = original atlas (normal map), UV1 on the jersey = planar front|back atlas f
 """
 import bpy, bmesh, sys, os, math
 from mathutils import Vector, Matrix, Quaternion
+from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gear
-from rig import (BVHTree, PFX, SRC, W, activate, arm, bind_world, bone_world, copy_weights, duplicate, edit_world, material, mesh_object, part,
+from rig import (PFX, SRC, W, activate, arm, bind_world, bone_world, copy_weights, duplicate, edit_world, material, mesh_object, part,
                  scene, set_material, skin_rigid, smooth, world_bvh)
 
 OUT, *REST = sys.argv[sys.argv.index("--") + 2:]
@@ -474,7 +475,7 @@ bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 me = bpy.data.meshes.new("Bat"); bm.to_mesh(me); bm.free()
 bat = bpy.data.objects.new("BatMesh", me); scene.collection.objects.link(bat)
-me.materials.append(gear.M_WOOD); me.materials.append(gear.M_DARK)
+me.materials.append(material("wood", (0.62, 0.4, 0.2), 0.4)); me.materials.append(gear.M_DARK)
 for p in me.polygons:
     p.material_index = 1 if p.center.z < 0.28 else 0
 skin_rigid(bat, "Bat")
