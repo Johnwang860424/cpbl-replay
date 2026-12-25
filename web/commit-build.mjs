@@ -10,13 +10,18 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = fileURLToPath(new URL('./', import.meta.url)), ROOT = fileURLToPath(new URL('../', import.meta.url)), PACKAGES = join(HERE, 'node_modules'), MODELS = join(HERE, 'public/models');
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
+/** For messages: the start of a list that may be long. */
+export const firstFew = (list) => `${list.slice(0, 5).join(', ')}${list.length > 5 ? ', …' : ''}`;
 const print = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
 /** Lays out a commit in a temporary folder and returns its web/ folder. The folder goes with tidy(), or at the latest with this process. */
 export function checkout(commit) {
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(1)); // so that 'exit' tidies up, however often Ctrl-C is pressed
   const top = realpathSync(mkdtempSync(join(tmpdir(), 'cpbl-replay-'))), web = join(top, 'repo/web'), link = join(web, 'node_modules'), git = (...args) => execFileSync('git', args, { cwd: ROOT, env: { ...process.env, GIT_INDEX_FILE: join(top, 'index') } });
-  const tidy = () => { if (existsSync(link)) unlinkSync(link); rmSync(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); }; process.on('exit', tidy); // the link goes first, so that nothing behind it is touched
+  const tidy = () => { // the link goes first, so that nothing behind it is touched; an interrupted build may hold on to the folder for a moment
+    for (let i = 0; ; i++) try { if (existsSync(link)) unlinkSync(link); return rmSync(top, { recursive: true, force: true }); } catch (e) { if (i === 100) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); }
+  };
+  process.on('exit', tidy);
   git('read-tree', commit); git('checkout-index', '--all', `--prefix=${join(top, 'repo').replaceAll('\\', '/')}/`);
   if (!existsSync(join(web, 'models.json'))) throw new Error('The commit is from before models.json, so nobody can tell which models it needs.');
   symlinkSync(PACKAGES, link, 'junction'); mkdirSync(join(web, 'public/models'), { recursive: true });

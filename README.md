@@ -45,6 +45,8 @@ node pipeline/check-plans.mjs <暫存資料夾>
 
 `convert.py` 每次都會驗證全部比賽，並列出無法對上的打席數。
 
+要看改動影響了哪些打席，在 `web/` 執行 `npm run compare`（和 `main` 比）或 `npm run compare <commit>`，再把 `tools/compare.js` 貼到它顯示的網頁執行。
+
 ## 授權與來源
 
 - 比賽資料：[野球革命 rebas.tw Open Data](https://github.com/rebas-tw/rebas.tw-open-data)，ODC-By。
