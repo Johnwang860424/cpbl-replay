@@ -14,9 +14,9 @@ const print = (path) => createHash('sha256').update(readFileSync(path)).digest('
 
 /** Lays out a commit in a temporary folder that lasts as long as this process, and returns its web/ folder. */
 export function checkout(commit) {
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(1)); // so that 'exit' tidies up, however often Ctrl-C is pressed
   const top = realpathSync(mkdtempSync(join(tmpdir(), 'cpbl-replay-'))), web = join(top, 'repo/web'), link = join(web, 'node_modules'), git = (...args) => execFileSync('git', args, { cwd: ROOT, env: { ...process.env, GIT_INDEX_FILE: join(top, 'index') } });
   process.on('exit', () => { if (existsSync(link)) unlinkSync(link); rmSync(top, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }); }); // the link goes first, so that nothing behind it is touched
-  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(s, () => process.exit(1)); // so that 'exit' tidies up
   git('read-tree', commit); git('checkout-index', '--all', `--prefix=${join(top, 'repo').replaceAll('\\', '/')}/`);
   const differ = otherPackages(web); if (differ.length) throw new Error(`The commit needs other packages than the ones installed here (${differ.slice(0, 5).join(', ')}${differ.length > 5 ? ', …' : ''}). Run "npm install" in web/, and commit package.json and package-lock.json if they changed.`);
   symlinkSync(PACKAGES, link, 'junction'); mkdirSync(join(web, 'public/models'), { recursive: true });
