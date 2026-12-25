@@ -1,0 +1,3 @@
+#!/bin/sh
+# Pushing main publishes the site: build what is about to go live first. Switched on by `npm install` in web/.
+exec node web/pre-push.mjs
