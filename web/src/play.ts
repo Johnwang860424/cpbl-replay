@@ -187,14 +187,15 @@ export class Play extends Stage {
     const ease = this.pickAnim ? Math.min(1.3, this.room) : 0.3, steps = this.pickAnim ? Math.min(40 * STEP, this.room - ease) : 0, tb = steps / c, want = Math.atan2(this.chaseDir.x, this.chaseDir.z), turn = Math.atan2(Math.sin(want - base), Math.cos(want - base)); let gone = past < tb ? past * c : steps + ease * (1 - Math.exp((-(past - tb) * c) / ease)), dist = past > 0 ? D + gone : cruise(u);
     if (B.homer) dist = Math.min(dist, B.pick.distanceTo(this.chaseA) - 0.5);
     F.root.position.copy(this.chaseA).addScaledVector(this.chaseDir, dist); F.root.rotation.y = base + turn * ss(0, 0.5, u);
-    const stride = 1 + ((dist / 5.92) * 64) % 32, pick = past > 0 ? 25 + gone / STEP : 25 + (t - tr) * 60;
+    const stride = 1 + ((dist / 5.92) * 64) % 32, short = steps < 40 * STEP, pick = past > 0 && !short ? 25 + gone / STEP : 25 + (t - tr) * 60;
     if (B.homer) { const stop = ss(span - 0.5, span + 0.1, u); F.pose('sprint', stride, 'field_idle', idle, Math.max(1 - ss(0, 0.2, u), stop)); F.pinHips(); return; }
     if (!this.pickAnim) { // a step or two: bend down to it
       const k = ss(-0.45, 0, t - tr) * (1 - ss(0.15, 0.7, t - tr)); F.pose('field_idle', idle, 'scoop', 40, k); F.pinHips(); F.reach('Left', this.mitt.copy(B.pick).setY(0.13), k); return;
     }
     if (pick < 1) F.pose('sprint', stride, pitching ? 'pitch_b' : 'field_idle', pitching ? pf : idle, 1 - ss(0, 0.3, u));
     else if (pick < 11) F.pose('sprint', stride, 'run_pickup', pick, pick / 11);
-    else { const run = 1 + ((((25 + (gone - 40 * STEP) / 0.0925) % 32) + 32) % 32), k = ss(tb + (1.3 * ease) / c, tb + (1.3 * ease) / c + 0.45, past); if (past < tb) F.pose('run_pickup', pick, 'sprint', run, ss(steps - 6 * STEP, steps, gone)); else F.pose('sprint', run, 'field_idle', idle, k); }
+    else if (short) F.pose('run_pickup', Math.min(73, pick), 'field_idle', idle, ss(50, 85, pick)); // no room to run on: the whole pick-up, nearly on the spot
+    else { const run = 1 + ((((25 + (gone - 40 * STEP) / 0.0925) % 32) + 32) % 32), k = ss(tb + (1.3 * ease) / c, tb + (1.3 * ease) / c + 0.45, past); if (past <= 0 || past < tb) F.pose('run_pickup', pick, 'sprint', run, ss(steps - 6 * STEP, steps, gone)); else F.pose('sprint', run, 'field_idle', idle, k); }
     F.pinHips(); F.reach('Left', this.mitt.copy(B.pick).setY(0.13), ss(12, 24, pick) * (1 - ss(26, 34, pick)));
   }
 
