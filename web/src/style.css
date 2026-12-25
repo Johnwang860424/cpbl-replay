@@ -59,8 +59,8 @@ footer,#note,#call,#pitch { z-index:2; }
   #pitch { top:10px; right:12px; bottom:auto; min-width:0; padding:7px 11px; } #pitch .kph { font-size:20px; } #pitch .t,#pitch .r { font-size:12px; } #pitch .z { width:92px; height:92px; margin-top:3px; } #pitch .m { display:none; }
   #call { left:320px; bottom:auto; top:10px; padding:7px 13px; max-width:min(330px,calc(100vw - 458px)); } #call h1 { font-size:18px; } #call p { font-size:12px; margin-top:1px; line-height:1.45; }
   footer { left:12px; right:12px; bottom:28px; padding:5px 10px 3px; gap:0 10px; } #curve,#curve svg { height:52px; } #we .sides { padding-bottom:11px; font-size:11px; } #we .sides i { display:none; } button { min-height:32px; }
-  #note { left:12px; right:12px; bottom:7px; font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } #replayTag { top:10px; }
-  #card .in { gap:8px; padding-bottom:110px; } #card .when { font-size:26px; } #card .score { font-size:16px; } #card .score b { font-size:28px; } #card .sit,#card .vs { font-size:14px; } #card .sit svg { width:44px; height:32px; }
+  #note { left:12px; right:12px; bottom:7px; font-size:10px; display:flex; white-space:nowrap; } #note span:first-child { overflow:hidden; text-overflow:ellipsis; min-width:0; } #note .src { flex:none; } #replayTag { top:10px; }
+  #card { place-items:start center; } #card .in { gap:7px; padding:16px 20px 0; } #card .when { font-size:26px; } #card .score { font-size:16px; } #card .score b { font-size:28px; } #card .sit,#card .vs { font-size:14px; } #card .sit svg { width:44px; height:32px; }
   body::after { height:170px; }
 }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
