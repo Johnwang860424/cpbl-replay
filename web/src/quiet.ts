@@ -34,6 +34,13 @@ export class Quiet extends Stage {
       this.pitchTrail = this.tube(24, 0.017, (u) => pitch.pos(this.tRelease + u * pitch.time, V()), color, 0.75); this.dot = this.mark({ n: marks.length + 1, at: pitch.end, color }, 1);
     }
     this.grab = deed === 'foul' || deed === 'hurt' ? tc : tc + 0.5;
+    // --- what to hear
+    if (pitch) {
+      const got = tc + pitch.beyond(1.45), pace = THREE.MathUtils.clamp(((ev.kph ?? 135) - 100) / 50, 0.3, 1);
+      if (deed === 'take' || deed === 'miss' || deed === 'tip') this.cues.push({ t: got, kind: 'mitt', gain: 0.45 + 0.4 * pace });
+      if (deed === 'miss' && ev.code !== 'TRY_BUNT') this.cues.push({ t: tc, kind: 'swish', gain: 0.35 }); if (deed === 'tip') this.cues.push({ t: tc, kind: 'tap', gain: 0.35 });
+      if (deed === 'foul') this.cues.push({ t: tc, kind: ev.code === 'FOUL_BUNT' ? 'tap' : 'bat', gain: 0.6 }); if (deed === 'hurt') this.cues.push({ t: tc, kind: 'thud', gain: 0.8 });
+    }
     // --- the swing
     if (deed === 'miss' || deed === 'tip') {
       const low = pitch!.end.y < 0.75, target = pitch!.end.clone(); if (deed === 'miss') target.y += low ? 0.2 : -0.2; // over a low one, under a high one

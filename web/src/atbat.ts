@@ -29,7 +29,7 @@ export class AtBat {
   }
   get last() { return this.scenes[this.scenes.length - 1]; }
   /** Screen time -> scene and its own clock. */
-  at(T: number) { const c = this.cuts.find((q) => T <= q.at + q.len) ?? this.cuts[this.cuts.length - 1]; return { scene: c.scene, t: Math.min(c.shot.b, c.shot.a + Math.max(0, T - c.at) * c.shot.rate), replay: c.shot.replay }; }
+  at(T: number) { const c = this.cuts.find((q) => T <= q.at + q.len) ?? this.cuts[this.cuts.length - 1]; return { scene: c.scene, t: Math.min(c.shot.b, c.shot.a + Math.max(0, T - c.at) * c.shot.rate), replay: c.shot.replay, rate: c.shot.rate }; }
   /** Screen time at which the last scene's clock first reads t. */
   when(t: number) { const c = this.cuts.filter((q) => q.scene === this.last && !q.shot.replay), hit = c.find((q) => t <= q.shot.b) ?? c[c.length - 1]; return hit.at + Math.max(0, Math.min(t, hit.shot.b) - hit.shot.a) / hit.shot.rate; }
   dispose() { this.scenes.forEach((s) => s.dispose()); }

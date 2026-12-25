@@ -53,3 +53,7 @@ node pipeline/check-plans.mjs <暫存資料夾>
 `web/public/glow.bin` 是球場在頭盔上的反射，已預先模糊好；改過球場後用 `tools/envmap.js` 重新產生。載入各階段的時間可在瀏覽器主控台用 `performance.getEntriesByType('mark')` 查看。
 
 觸控裝置預設載入輕量版（`player-lite.glb`、`stadium-lite.glb`，在 `web/` 執行 `node ../blender/lite.mjs` 產生），控制列可切換並會記住；播放太慢時會自動退回。`?q=low`、`?q=high` 可強制指定。
+
+## 聲音
+
+預設靜音，按「靜音」或 M 鍵開啟。所有聲音（觀眾、歡呼、拍手、擊球、接球）都由 `web/src/sound.ts` 在瀏覽器裡用雜訊與振盪器即時合成，沒有使用任何錄音、取樣或第三方音檔，因此沒有外部授權；這些合成音效以 CC0 釋出。沒有語音播報，也沒有應援曲。

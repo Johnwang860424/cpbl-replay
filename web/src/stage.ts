@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { Cue } from './sound';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { BASES, MOUND_H, SPOTS } from './diamond.ts';
 import { moundHeight } from './field';
@@ -149,6 +150,8 @@ export abstract class Stage {
   /** When the last out of the scene can be seen. */
   abstract get outAt(): number;
   abstract noise(t: number): number;
+  /** What can be heard, and when. */
+  readonly cues: Cue[] = [];
 
   protected pitching(t: number) { const P = this.pitcher; P.pose('pitch_b', Math.min(237, 1 + Math.max(0, t - 0.5) * 60), 'field_idle', P.loop('field_idle', t), ss(3.6, 4.3, t)); }
   /** Catcher in his crouch: mitt up as a target, then onto the pitch. `rise` is when he stands. */

@@ -80,6 +80,8 @@ export class Play extends Stage {
         this.mates.push({ p, run: new Run(new THREE.CatmullRomCurve3([V(-22, 0, 8.4 + dir * (0.8 + i * 0.35)), V(-10, 0, 5.6 + dir * (1.3 + i * 0.25)), ...way, ring(1.35, a)], false, 'centripetal'), last - 3.1 + i * 0.32, 7.4, 5, 1.6) });
       });
     }
+    // --- what to hear
+    const bunt = this.pitchEv.code === 'BUNT'; this.cues.push({ t: this.tContact, kind: bunt ? 'tap' : 'bat', gain: bunt ? 0.5 : B.homer ? 1 : { S: 0.6, M: 0.8, H: 1 }[pa.hard ?? 'M'] ?? 0.8 }); if (!B.homer) this.cues.push({ t: this.tReach, kind: 'glove', gain: B.caught ? 0.45 : 0.22 });
     // --- what to show. A home-run trot is cut from first base to the last ninety feet.
     const R0 = this.tRelease - 0.35, RC = this.tContact - 0.1, R1 = this.tContact + 0.16, R2 = this.tContact + 0.75;
     if (trot) { this.tEnd = last + 2.2; const cut = this.tLand + 2.6, back = Math.max(cut, last - 4.2); this.shots.push({ a: 0, b: cut, rate: 1, replay: false }, { a: back, b: this.tEnd, rate: 1, replay: false }); }

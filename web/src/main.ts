@@ -15,6 +15,7 @@ import { finalEvent, inPlay, isHit, labelOf, lineScore, playable, ranLabel, ranO
 import { Play } from './play';
 import { Timeline } from './timeline';
 import { Quiet } from './quiet';
+import { Sound } from './sound';
 import { PITCH, Squad, ss, type Stage } from './stage';
 import type { Team } from './player';
 
@@ -99,7 +100,7 @@ async function main() {
     if (thrown) calls[calls.length - 1] = `<h1>${thrown.n} ${ranLabel(thrown)}</h1><p>三人出局，${pa.batter} 的打席下一局重新開始<br>${team_}勝率 <b>${(we * 100).toFixed(1)}%</b> → <b>${THREE.MathUtils.clamp((we + pa.wpa) * 100, 0, 100).toFixed(1).replace(/\.0$/, '')}%</b></p>`;
     else calls[calls.length - 1] = `<h1>${pa.batter} ${last.walkoff ? '再見' : ''}${last.walkoff && pa.result === '1B' ? '安打' : labelOf(pa)}</h1><p>${how_}${pa.result === 'HR' ? '，' + (runs > 1 ? `${runs} 分砲` : '陽春砲') : names.length ? `，${names.join('、')} 回本壘得分` : ''}<br>${team_}勝率 <b>${(we * 100).toFixed(1)}%</b> → <b>${THREE.MathUtils.clamp((we + pa.wpa) * 100, 0, 100).toFixed(1).replace(/\.0$/, '')}%</b></p>`;
     $<HTMLSelectElement>('hits').value = String(pa.i);
-    Object.assign(window, { __dbg: { play: last, ab, scene, camera, renderer, LIVE, TOTAL, game, load } });
+    Object.assign(window, { __dbg: { sound: () => sound, play: last, ab, scene, camera, renderer, LIVE, TOTAL, game, load } });
   };
 
   let T = resume?.T ?? Number(q.get('t') ?? 0), playing = resume?.playing ?? !q.has('t'), cam = CAMS.map((c) => c[0]).find((c) => c === (resume?.cam ?? q.get('cam'))) ?? 'auto';
@@ -168,6 +169,9 @@ async function main() {
     if (b.dataset.m === mode) return; setMode(b.dataset.m as typeof mode); T = Math.min(T, until()); if (mode === 'full') go(shown[0]); else if (reel.includes(here())) { cue(); address(); } else go(beside(1, here().i) ?? reel[0]);
   };
   $('share').onclick = async () => { const u = new URL(location.href); u.searchParams.delete('t'); let ok = true; try { await navigator.clipboard.writeText(u.href); } catch { ok = false; } $('share').textContent = ok ? '已複製' : '請複製網址列'; setTimeout(() => ($('share').textContent = '複製連結'), 1800); };
+  // --- sound: off until asked for
+  const sound = new Sound(), hear = async () => { const b = $('sound'); b.setAttribute('aria-busy', 'true'); const on = await sound.toggle(); b.removeAttribute('aria-busy'); b.textContent = on ? '有聲' : '靜音'; b.setAttribute('aria-pressed', String(on)); b.title = on ? '關閉聲音（M）' : '開啟聲音（M）'; };
+  $('sound').onclick = (e) => { void hear(); if (e.detail) $('sound').blur(); };
   // --- quality: chosen by hand, or brought down when the machine cannot keep up
   const switchTo = (high: boolean, why?: string) => {
     const kept = keep('localStorage', 'quality', high ? 'high' : 'low') && keep('sessionStorage', 'resume', JSON.stringify({ pa: here().i, mode, T: card ? 0 : T, playing: playing || !!card, cam, why } satisfies Resume));
@@ -187,7 +191,7 @@ async function main() {
   playBtn.onclick = toggle; seek.oninput = () => { if (card) return; T = Number(seek.value) * until(); setPlaying(false); cue(); };
   addEventListener('keydown', (e) => {
     const on = e.target as HTMLElement; if (e.code === 'Space' && on.tagName !== 'BUTTON') { e.preventDefault(); toggle(); }
-    if (on.id === 'curve') return;
+    if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && on.tagName !== 'SELECT') void hear(); if (on.id === 'curve') return;
     if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && !/INPUT|SELECT/.test(on.tagName)) step(e.code === 'ArrowRight' ? 1 : -1);
   });
   setPlaying(playing);
@@ -231,11 +235,12 @@ async function main() {
   function frame(dt: number, hidden = false) {
     if (!hidden && card) { if (carding(playing ? dt : 0)) dt = 0; }
     if (playing && !card && !hidden) { const was = T; T += dt; if (T >= until()) { T = until(); const p = list().includes(pa) ? beside(1, pa.i) : undefined; if (p) go(p); else setPlaying(false); } if (was < 1.5 !== T < 1.5) cue(); }
-    const { scene: play, t, replay } = ab.at(T); if (play !== scene_) { ab.scenes.forEach((x) => { x.group.visible = x === play; }); scene_ = play; if (shot !== 'tv') shot = ''; } play.group.visible = true;
+    const { scene: play, t, replay, rate } = ab.at(T); if (play !== scene_) { ab.scenes.forEach((x) => { x.group.visible = x === play; }); scene_ = play; if (shot !== 'tv') shot = ''; } play.group.visible = true;
     play.update(t, camera); direct(play, t, replay, playing ? dt : 0); play.late(camera);
     play.setTags(shot.startsWith('base') || shot === 'home' ? 'run' : shot); if (replay || shot === 'side' || shot === 'plate') play.hideTags();
     const last = play === ab.last, n = replay ? 0 : play.scores.filter((x) => t > x).length, big = 0.3 + Math.min(0.7, Math.abs(pa.wpa) * 2.4);
-    stadium.update(replay || !last ? T : t, replay ? 0 : Math.min(1, big * play.noise(t)), (pa.wpa >= 0) === (pa.half === 1));
+    const cheer = replay ? 0 : Math.min(1, big * play.noise(t)), homeFans = (pa.wpa >= 0) === (pa.half === 1); stadium.update(replay || !last ? T : t, cheer, homeFans);
+    if (!hidden) sound.frame(play, t, play.cues, { playing, card: !!card, replay, rate, cheer: card || replay ? 0 : play.noise(t) * (0.2 + 0.8 * Math.min(1, Math.abs(pa.wpa) / 0.4)), homeFans });
     const f = orbit.target; const near = shot === 'side'; const s = near ? 4.5 : shot === 'tv' ? 13 : 26;
     const c = key.shadow.camera; if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 160; c.updateProjectionMatrix(); }
     const fx = shot === 'tv' ? 0 : f.x, fz = shot === 'tv' ? -9 : f.z; key.target.position.set(fx, 0, fz); key.position.set(fx + 22, 62, fz + 26);
