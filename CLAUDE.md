@@ -11,3 +11,7 @@ The five default labels, each named after its role. See `docs/agents/triage-labe
 ### Domain docs
 
 Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
+
+### Workflow
+
+One branch per ticket, verified by a separate agent before merging; pushing `main` deploys to the public site. Read `docs/agents/workflow.md` before starting, merging or pushing a ticket.

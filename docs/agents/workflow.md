@@ -1,0 +1,46 @@
+# Workflow
+
+How work goes from idea to the live site in this repo.
+
+## Order of skills
+
+`/grill-with-docs` → `/to-spec` → `/to-tickets` → `/implement` → `/retro`
+
+- Work that fits in one session skips `/to-spec` and `/to-tickets`.
+- Only the user can start these five. When the next step is one of them, tell the user what to type.
+- `/ask-matt` covers every other situation.
+
+## One ticket
+
+1. Branch `issue-<number>` from `main`.
+2. Build it, then run the checks below.
+3. Have a fresh agent, one that did not write the change, verify it against the ticket's acceptance criteria. Fix what it finds and verify again.
+4. Once it passes, merge to `main`, push and close the issue. No need to ask the user, except for the cases under **Ask first**.
+
+## Checks
+
+| Changed | Run |
+| --- | --- |
+| Anything in `web/` | `npm run build` in `web/` (includes the type check), and watch the affected plays in the browser |
+| `pipeline/convert.py` | Convert all games again; it validates every one and lists the plate appearances it cannot reconcile |
+| Ball, fielding or running logic (`web/src/plan.ts`, `run.ts`, `diamond.ts`), or `convert.py` | `pipeline/check-plans.mjs` over the whole season |
+| `blender/` | Rebuild the affected models and look at them in the browser |
+
+The commands are in `README.md`.
+
+## Going live
+
+Pushing `main` deploys to the public site. There is no CI, so every check happens before the push.
+
+If models were rebuilt, the order matters, or the build fails:
+
+1. Run `npm run models:pack` in `web/`.
+2. Ask the user to upload `assets/upload/` to R2, and wait for them to confirm.
+3. Push `main` with the new `models.json`.
+
+Never commit model files, Mixamo files or the bucket's address (`MODELS_URL`).
+
+## Ask first
+
+- Making the repo public.
+- Pushing rebuilt models, until the R2 upload is confirmed.
