@@ -31,13 +31,21 @@ const look = new Map(Object.entries(salts).map(([n, s]) => [n, lookFor(n, s)])),
 const clash = (n, l, stop = 1e9) => { let c = 0; for (const [m, want] of beside.get(n)) { const d = distance(l, look.get(m)); if (d < want) c += (want + 0.1 - d) ** 2 * (want === CLEAR ? 3 : 1); if (c >= stop) break; } return c; };
 /** Pairs too much alike for how often they are seen together, worst first. */
 const muddled = () => { const out = []; for (const [a, s] of beside) for (const [b, want] of s) if (a < b) { const d = distance(look.get(a), look.get(b)); if (d < want) out.push([d, a, b, want]); } return out.sort((x, y) => x[0] - x[3] - y[0] + y[3]); };
-for (let moved = true; moved; ) { // every change lowers the total, so this ends
-  moved = false;
-  for (const n of [...new Set(muddled().flatMap(([, a, b]) => [a, b]))]) {
-    let c = clash(n, look.get(n)), best = -1; tries(n).forEach((l, s) => { const d = clash(n, l, c); if (d < c - 1e-6) { c = d; best = s; } });
-    if (best >= 0) { salts[n] = best; look.set(n, lookFor(n, best)); changed.add(n); moved = true; }
-  }
+/** The face least like those he plays beside, never one of `not`; -1 if he already has it. */
+const better = (n, limit, not = -1) => { let c = limit, best = -1; tries(n).forEach((l, s) => { if (s === not) return; const d = clash(n, l, c); if (d < c - 1e-6) { c = d; best = s; } }); return best; };
+const wear = (n, s) => { salts[n] = s; look.set(n, lookFor(n, s)); }, settle = () => { // every change lowers the total, so this ends
+  for (let moved = true; moved; ) { moved = false; for (const n of new Set(muddled().flatMap(([, a, b]) => [a, b]))) { const s = better(n, clash(n, look.get(n))); if (s >= 0) { wear(n, s); moved = true; } } }
+}, total = () => muddled().reduce((t, [d, , , want]) => t + (want - d + 0.02) * (want === CLEAR ? 3 : 1), 0);
+const first = { ...salts }; settle();
+// Stuck with a few pairs left: give one of them another face although it is worse, settle again, and keep what helps.
+let score = total(), turn = 0; const until = Date.now() + 40000, seen = new Map();
+while (score > 0 && Date.now() < until && turn < 4000) {
+  const kept = { ...salts }, left = muddled(), [, a, b] = left[turn % left.length], n = (turn / left.length) & 1 ? a : b, others = [...beside.get(n)].filter(([m, want]) => distance(look.get(n), look.get(m)) < want + 0.15).map(([m]) => m); turn++;
+  const k = seen.get(n) ?? 0; seen.set(n, k + 1); const m = others.length ? others[k % others.length] : n;
+  wear(m, better(m, 1e9, salts[m])); const s = better(n, clash(n, look.get(n))); if (s >= 0) wear(n, s); settle(); const now = total();
+  if (now < score - 1e-6) score = now; else for (const [x, v] of Object.entries(kept)) if (salts[x] !== v) wear(x, v);
 }
+for (const n in salts) if (salts[n] !== first[n]) changed.add(n);
 writeFileSync(OUT, JSON.stringify(salts));
 for (const w of [CLEAR, APART]) { const left = muddled().filter((m) => m[3] === w); console.log(w === CLEAR ? 'start together' : 'play together', 'and closer than', w, ':', left.length, left.slice(0, 4).map(([d, a, b]) => `${a}/${b} ${d.toFixed(2)}`).join(' ')); }
 console.log('new faces', changed.size);

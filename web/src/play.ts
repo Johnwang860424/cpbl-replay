@@ -14,7 +14,7 @@ export class Play extends Stage {
   readonly ball: BallPlan; readonly pitch: Pitch; contact = V();
   private fielder: Player; private hitV = V();
   private swing: Swing; private lean = 0; private dip = 0; private tSwing = 0; private tCut = 0; private home0 = V(); private cutFrame = 0;
-  private chaseA = V(); private chaseDir = V(); private chaseV = 0; private chaseStart = 0; private pickAnim = true; private chaseRamp = 0.8; private room = 9;
+  private chaseA = V(); private chaseDir = V(); private chaseV = 0; private chaseStart = 0; private pickAnim = true; private chaseRamp = 0.8; private room = 9; private tStop = 1e9; private trot: Run | null = null;
   private cover: { p: Player; run: Run; base: number }[] = []; private catchRun: Run | null = null; private umpRun: Run | null = null;
   private glide: Run | null = null; private stand = V(); private catchAt = V(); private catchYaw = 0;
   private hitTrail: THREE.Mesh; private landing: THREE.Mesh; 
@@ -66,6 +66,8 @@ export class Play extends Stage {
       this.chaseRamp = Math.min(0.8, Math.max(0.2, span - SLOW)); this.chaseV = Math.min(8.2, (gap - (SLOW * SCOOP) / 2) / Math.max(0.3, span - this.chaseRamp / 2 - SLOW / 2)); if (this.chaseV < SCOOP) this.chaseV = gap / Math.max(0.5, span - this.chaseRamp / 2);
       const at = V(); for (this.room = 0.4; this.room < 6; this.room += 0.2) { at.copy(this.chaseA).addScaledVector(this.chaseDir, gap + this.room); if (Math.hypot(at.x, at.z) > wallAt(at.x, at.z) - 0.9) break; } // and pulls up before the wall
     }
+    if (B.homer) { const to = this.chaseA.clone().addScaledVector(this.chaseDir, Math.max(1, far - 0.5)); for (let v = 5; v <= 8.2; v += 0.4) { this.trot = new Run(new THREE.CatmullRomCurve3([this.chaseA.clone(), this.chaseA.clone().lerp(to, 0.5), to]), this.chaseStart, v, 5, 2.6); if (this.trot.end < this.tReach) break; } }
+    else if (this.pickAnim) this.pursue(this.tReach); // sets when he pulls up
     for (const [who, base] of covers(B)) {
       const p = this.players[who], a = p.root.position.clone(), to = coverSpot(base, B.cut ? Math.sign(a.x) : 0); if (a.distanceTo(to) < 1.5) continue;
       this.cover.push({ p, base, run: new Run(new THREE.CatmullRomCurve3([a, a.clone().lerp(to, 0.5).add(V(base === 1 && pa.bases0 & 1 ? -2.4 : 0, 0, 0)), to]), this.tContact + 0.45, 5.6, 4, 1.2) });
@@ -119,13 +121,13 @@ export class Play extends Stage {
 
   update(t: number, camera: THREE.Camera) {
     this.now = t; this.enter();
-    const { batter: b, catcher: C, fielder: F, ball: B, tContact: tc, tReach: tr } = this, idle = (p: Player, k = 0) => p.loop('field_idle', t + k);
+    const { batter: b, catcher: C, fielder: F, ball: B, tContact: tc } = this, idle = (p: Player, k = 0) => p.loop('field_idle', t + k);
     this.pitching(t);
     // fielders who are not involved turn with the ball
     const covering = new Map(this.cover.map((c) => [c.p, c]));
     this.players.slice(2, 9).forEach((p, i) => {
-      if (p === F) return; const c = covering.get(p), [, x, z] = SPOTS[i + 2], bp = this.ballPos(THREE.MathUtils.clamp(t, tc, Math.max(tc, tr)));
-      if (c && t >= c.run.start) { this.runAndStand(p, c.run, t, ['field_idle', idle(p, i)], 'field_idle', idle(p, i), Math.atan2(-x, -z)); if (t > c.run.end) { const w = Math.atan2(bp.x - p.root.position.x, bp.z - p.root.position.z), h = c.run.heading(1e3), d = Math.atan2(Math.sin(w - h), Math.cos(w - h)); p.root.rotation.y = h + d * ss(c.run.end, c.run.end + 0.6, t); } return; }
+      if (p === F) return; const c = covering.get(p), [, x, z] = SPOTS[i + 2];
+      if (c && t >= c.run.start) { if (t < c.run.end) this.runAndStand(p, c.run, t, ['field_idle', idle(p, i)], 'field_idle', idle(p, i), Math.atan2(-x, -z)); else { const e = c.run.at(1e3); /* turns to where the ball ends up, not after it: his way round must not change */ this.rest(p, c.run.end, t, c.run.heading(1e3), Math.atan2(B.pick.x - e.x, B.pick.z - e.z), (q) => this.stopPose(p, c.run, q, 'field_idle', p.loop('field_idle', q + i))); } return; }
       this.readyPose(p, V(x, 0, z), 0, c ? idle(p, i) : p.loop('field_idle', t * (0.8 + i * 0.05) + i * 0.7), c?.run.start);
       const base = Math.atan2(-x, -z), last = wrap(Math.atan2(B.pick.x - x, B.pick.z - z) - base); // the body turns steadily to where the ball ends up; the head does the tracking
       p.root.rotation.y = c ? base : base + last * ss(tc + 0.25 + i * 0.05, tc + 1.3 + i * 0.06, t);
@@ -134,9 +136,9 @@ export class Play extends Stage {
     if (F === C) { if (t < this.chaseStart) this.crouch(t, this.chaseStart, true); }
     else if (!this.catchRun || t < this.catchRun.start) this.crouch(t, this.catchRun?.start ?? tc + 1, !!this.catchRun);
     else if (t < this.catchRun.end) this.runPose(C, this.catchRun, t, ['field_idle', 1], 0.35, Math.PI);
-    else { const r = this.catchRun, h = r.heading(r.end); this.stopPose(C, r, t, 'victory', 1); C.root.rotation.y = h + wrap(Math.atan2(-1, 0.05) - h) * ss(r.end, r.end + 0.6, t); }
+    else { const r = this.catchRun, h = r.heading(r.end); this.rest(C, r.end, t, h, Math.atan2(-1, 0.05), (q) => this.stopPose(C, r, q, 'victory', 1)); }
     const U = this.ump, ur = this.umpRun;
-    if (ur && t >= ur.start) { if (t < ur.end) this.runPose(U, ur, t, ['victory', 1], 0.35, Math.PI); else { const h = ur.heading(ur.end); this.stopPose(U, ur, t, 'victory', 1); U.root.rotation.y = h + wrap(Math.PI / 2 - h) * ss(ur.end, ur.end + 0.6, t); } }
+    if (ur && t >= ur.start) { if (t < ur.end) this.runPose(U, ur, t, ['victory', 1], 0.35, Math.PI); else { const h = ur.heading(ur.end); this.rest(U, ur.end, t, h, Math.PI / 2, (q) => this.stopPose(U, ur, q, 'victory', 1)); } }
     else { U.unpin(); U.root.position.set(b.mirror ? 0.42 : -0.42, 0, 2.5); U.root.rotation.y = Math.PI; } if (!ur || t < ur.start) U.pose('umpire', 1 + (Math.sin(t * 0.9) + 1) * 6, 'victory', 1, ur ? ss(ur.start - 0.6, ur.start - 0.05, t) : ss(tc + 0.4, tc + 1.1, t)); if (ur && t < ur.start) this.gather(U, ur.start);
 
     if (B.caught) this.camp(t); else this.chase(t);
@@ -166,7 +168,8 @@ export class Play extends Stage {
   }
 
   /** Get under a fly ball and catch it. */
-  private camp(t: number) {
+  private camp(t: number) { const g = this.glide; if (g && t >= g.end) this.rest(this.fielder, g.end, t, this.catchYaw, this.catchYaw, (q) => this.under(q)); else this.under(t); }
+  private under(t: number) {
     const { fielder: F, tReach: tr, glide: g } = this, [, x, z] = SPOTS[this.ball.fielder], idle = F.loop('field_idle', t), who = this.ball.fielder, base = who === 1 ? Math.PI : who ? Math.atan2(-x, -z) : 0, f = THREE.MathUtils.clamp(24 + (t - tr) * 60, 1, 76), up = ss(tr - 0.75, tr - 0.3, t);
     const pf = Math.min(237, 1 + Math.max(0, t - 0.5) * 60), before: [string, number] = who ? ['field_idle', who === 1 ? 1 : idle] : ['pitch_b', pf];
     if (t < this.chaseStart) { if (who > 1) this.readyPose(F, V(x, 0, z), base, idle, this.chaseStart); return; }
@@ -179,16 +182,21 @@ export class Play extends Stage {
   }
 
   private chase(t: number) {
+    const F = this.fielder, r = this.trot;
+    if (r && t >= this.chaseStart) { // a home run: he goes back to the wall, slows down and watches it leave
+      const base = Math.atan2(-this.chaseA.x, -this.chaseA.z), h = r.heading(1e3); if (t < r.end) this.runPose(F, r, t, ['field_idle', F.loop('field_idle', t)], 0.6, base); else this.rest(F, r.end, t, h, h, (q) => this.stopPose(F, r, q, 'field_idle', F.loop('field_idle', q))); return;
+    }
+    const want = Math.atan2(this.chaseDir.x, this.chaseDir.z); if (this.pickAnim && t >= this.tStop) this.rest(F, this.tStop, t, want, want, (q) => this.pursue(q)); else this.pursue(t);
+  }
+  private pursue(t: number) {
     const { fielder: F, ball: B, tReach: tr } = this, [, x, z] = SPOTS[B.fielder], idle = F.loop('field_idle', t), base = Math.atan2(-x, -z);
     const pitching = B.fielder === 0, pf = Math.min(237, 1 + Math.max(0, t - 0.5) * 60);
     if (t < this.chaseStart) { if (F === this.catcher) return; if (pitching) { F.unpin(); F.root.position.set(x, MOUND_H, z); F.root.rotation.y = 0; } else this.readyPose(F, this.chaseA, base, idle, this.chaseStart); return; }
     const u = t - this.chaseStart, ramp = this.chaseRamp, v = this.chaseV, span = tr - this.chaseStart, c = this.pickAnim ? Math.min(v, SCOOP) : v, late = (q: number) => Math.max(0, q - span + SLOW), cruise = (q: number) => (q < ramp ? (v * q * q) / (2 * ramp) : v * (q - ramp / 2)) - ((v - c) * late(q) ** 2) / (2 * SLOW), D = cruise(span), past = Math.max(0, t - tr);
     // after the pick-up: the clip's own steps, then a couple of shorter ones to a stop
-    const ease = this.pickAnim ? Math.min(1.3, this.room) : 0.3, steps = this.pickAnim ? Math.min(40 * STEP, this.room - ease) : 0, tb = steps / c, want = Math.atan2(this.chaseDir.x, this.chaseDir.z), turn = Math.atan2(Math.sin(want - base), Math.cos(want - base)); let gone = past < tb ? past * c : steps + ease * (1 - Math.exp((-(past - tb) * c) / ease)), dist = past > 0 ? D + gone : cruise(u);
-    if (B.homer) dist = Math.min(dist, B.pick.distanceTo(this.chaseA) - 0.5);
+    const ease = this.pickAnim ? Math.min(1.3, this.room) : 0.3, steps = this.pickAnim ? Math.min(40 * STEP, this.room - ease) : 0, tb = steps / c, want = Math.atan2(this.chaseDir.x, this.chaseDir.z), turn = Math.atan2(Math.sin(want - base), Math.cos(want - base)); const gone = past < tb ? past * c : steps + ease * (1 - Math.exp((-(past - tb) * c) / ease)), dist = past > 0 ? D + gone : cruise(u); this.tStop = tr + (steps < 40 * STEP ? Math.max(0.42, tb + ease / c) : tb + (1.3 * ease) / c);
     F.root.position.copy(this.chaseA).addScaledVector(this.chaseDir, dist); F.root.rotation.y = base + turn * ss(0, 0.5, u);
     const stride = 1 + ((dist / 5.92) * 64) % 32, short = steps < 40 * STEP, pick = past > 0 && !short ? 25 + gone / STEP : 25 + (t - tr) * 60;
-    if (B.homer) { const stop = ss(span - 0.5, span + 0.1, u); F.pose('sprint', stride, 'field_idle', idle, Math.max(1 - ss(0, 0.2, u), stop)); F.pinHips(); return; }
     if (!this.pickAnim) { // a step or two: bend down to it
       const k = ss(-0.45, 0, t - tr) * (1 - ss(0.15, 0.7, t - tr)); F.pose('field_idle', idle, 'scoop', 40, k); F.pinHips(); F.reach('Left', this.mitt.copy(B.pick).setY(0.13), k); return;
     }

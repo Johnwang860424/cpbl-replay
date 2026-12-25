@@ -101,13 +101,13 @@ export class Quiet extends Stage {
     this.now = t; this.enter(); const tc = this.tContact, b = this.batter, U = this.ump, pc = camera as THREE.PerspectiveCamera, k0 = this.pitch ? t : 0;
     this.pitching(k0);
     this.players.slice(2, 9).forEach((p, i) => {
-      const [, x, z] = SPOTS[i + 2], c = this.cover.find((q) => q.p === p), idle = p.loop('field_idle', t + i); if (c) { if (t >= c.run.start) this.runAndStand(p, c.run, t, ['field_idle', idle], 'field_idle', idle, Math.atan2(-x, -z)); else this.readyPose(p, V(x, 0, z), Math.atan2(-x, -z), idle, c.run.start); return; }
+      const [, x, z] = SPOTS[i + 2], c = this.cover.find((q) => q.p === p), idle = p.loop('field_idle', t + i); if (c) { if (t >= c.run.end) this.rest(p, c.run.end, t, c.run.heading(1e3), c.run.heading(1e3), (q) => this.stopPose(p, c.run, q, 'field_idle', p.loop('field_idle', q + i))); else if (t >= c.run.start) this.runAndStand(p, c.run, t, ['field_idle', idle], 'field_idle', idle, Math.atan2(-x, -z)); else this.readyPose(p, V(x, 0, z), Math.atan2(-x, -z), idle, c.run.start); return; }
       this.readyPose(p, V(x, 0, z), Math.atan2(-x, -z), p.loop('field_idle', t * (0.8 + i * 0.05) + i * 0.7)); });
     if (!this.catchRun || t < this.catchRun.start) this.crouch(t, this.catchRun?.start ?? (this.last && this.pa.result !== 'SO' ? tc + 1.7 : 1e3), !!this.catchRun);
-    else if (t < this.catchRun.end) this.runPose(this.catcher, this.catchRun, t, ['field_idle', 1], 0.35, Math.PI); else this.stopPose(this.catcher, this.catchRun, t, 'victory', 1);
+    else if (t < this.catchRun.end) this.runPose(this.catcher, this.catchRun, t, ['field_idle', 1], 0.35, Math.PI); else { const r = this.catchRun, h = r.heading(r.end); this.rest(this.catcher, r.end, t, h, h, (q) => this.stopPose(this.catcher, r, q, 'victory', 1)); }
     // umpire: rings up a strikeout
     const ur = this.umpRun, out = this.last && this.pa.result === 'SO', f = 1 + (Math.sin(t * 0.9) + 1) * 6, call = THREE.MathUtils.clamp(13 + (t - tc - 0.3) * 60, 13, 157);
-    if (ur && t >= ur.start) { if (t < ur.end) this.runPose(U, ur, t, this.last && !out ? ['victory', 1] : ['umpire', out ? call : f], 0.35, Math.PI); else this.stopPose(U, ur, t, 'victory', 1); }
+    if (ur && t >= ur.start) { if (t < ur.end) this.runPose(U, ur, t, this.last && !out ? ['victory', 1] : ['umpire', out ? call : f], 0.35, Math.PI); else { const h = ur.heading(ur.end); this.rest(U, ur.end, t, h, h, (q) => this.stopPose(U, ur, q, 'victory', 1)); } }
     else { U.unpin(); U.root.position.set(b.mirror ? 0.42 : -0.42, 0, 2.5); U.root.rotation.y = Math.PI; U.pose('umpire', out && t > tc + 0.3 ? call : f, 'victory', 1, this.last && !out ? ss(tc + 0.8, tc + 1.5, t) : 0); if (ur) this.gather(U, ur.start); }
 
     this.bat(t);

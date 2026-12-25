@@ -216,6 +216,26 @@ export abstract class Stage {
   protected stopPose(p: Player, run: Run, t: number, stand: string, frame: number) {
     p.root.position.copy(run.at(t)); p.pose(stand, frame, 'sprint', run.frame(t), 1 - ss(run.end, run.end + 0.35, t)); p.pinHips(1 - ss(run.end + 0.35, run.end + 1, t));
   }
+  private steps = new Map<Player, { at: number; from: THREE.Vector3[]; to: THREE.Vector3[]; mid: THREE.Vector3[]; first: number }>();
+  /**
+   * Come to rest at `at` and turn from one heading to another on his feet: one foot stays planted while the other steps.
+   * `pose` puts him as he would stand at a given moment, feet sliding; his heading is set here.
+   */
+  protected rest(p: Player, at: number, t: number, yaw0: number, yaw1: number, pose: (t: number) => void) {
+    const d = wrap(yaw1 - yaw0), n = Math.abs(d) > 1.7 ? 4 : 2, all = n === 4 ? 1 : 0.6, one = all / n, SIDES = ['Left', 'Right'] as const, yaw = (q: number) => yaw0 + d * ss(at, at + all, q), set = (q: number) => { pose(q); p.root.rotation.y = yaw(q); };
+    if (t >= at + 1.05) return set(t);
+    let s = this.steps.get(p);
+    if (!s || s.at !== at) {
+      const feet = () => SIDES.map((k) => p.bonePos(k + 'Foot', V())); set(at); const from = feet(); set(at + 1.05); const to = feet(), c = p.root.position.clone(), mid = to.map((q) => q.clone().sub(c).applyAxisAngle(V(0, 1, 0), -d / 2).add(c));
+      this.steps.set(p, (s = { at, from, to, mid, first: from[0].y > from[1].y ? 0 : 1 })); // the foot in the air comes down first
+    }
+    set(t); const now = yaw(t), { from, to, mid, first } = s;
+    SIDES.forEach((side, i) => {
+      let a = from[i], b = from[i], fa = yaw0, fb = yaw0, k = 0, was = from[i], f = yaw0;
+      for (let j = i === first ? 0 : 1; j < n; j += 2) { const half = n === 4 && j < 2, goal = half ? mid[i] : to[i], g = half ? yaw0 + d / 2 : yaw0 + d; if (t >= at + j * one) { a = was; fa = f; b = goal; fb = g; k = ss(at + j * one, at + (j + 1) * one, t); } was = goal; f = g; }
+      const q = a.clone().lerp(b, k); q.y = (a !== from[i] ? to[i].y : THREE.MathUtils.lerp(a.y, to[i].y, i === first ? k : ss(at, at + 0.12, t))) + 0.09 * Math.sin(Math.PI * k); p.place(side, q, wrap(fa + (fb - fa) * k - now));
+    });
+  }
   /** Stand ready, easing the hips over the feet just before a run so it starts without a hitch. */
   protected readyPose(p: Player, at: THREE.Vector3, yaw: number, frame: number, start = 1e9) {
     p.unpin(); p.root.position.copy(at); p.root.rotation.y = yaw; p.pose('field_idle', frame); this.gather(p, start);

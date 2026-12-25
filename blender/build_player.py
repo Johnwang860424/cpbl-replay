@@ -123,12 +123,26 @@ edit_world(jersey, loosen)
 uv = jersey.data.uv_layers.new(name="Lettering")
 mw = jersey.matrix_world
 nm = mw.to_3x3()
+trunk = [mw @ v.co for v in jersey.data.vertices if abs((mw @ v.co).x) < 0.1]
+flipped = 0
+
+
+def middle(z):
+    """Halfway between chest and back at height z."""
+    ys = [c.y for c in trunk if abs(c.z - z) < 0.03]
+    return (min(ys) + max(ys)) / 2
+
+
 for p in jersey.data.polygons:
     front = (nm @ p.normal).y < 0
+    c = mw @ p.center
+    if abs(c.x) < 0.1:      # a fold in the back can face forward: it is still the back
+        flipped += front != (c.y < middle(c.z)); front = c.y < middle(c.z)
     for li in p.loop_indices:
         c = mw @ jersey.data.vertices[jersey.data.loops[li].vertex_index].co
         u = 0.5 + c.x if front else 0.5 - c.x
         uv.data[li].uv = (u * 0.5 + (0 if front else 0.5), (c.z - 0.9) / 0.7)
+print("KEY folds put on the right side", flipped)
 set_material(jersey, M_JERSEY)
 set_material(under, M_SLEEVE)
 
@@ -279,10 +293,20 @@ def sew(o, seam):
         r = bmesh.ops.bridge_loops(bm, edges=edges); print("KEY sewn", sx, len(edges), "edges ->", len(r["faces"]), "faces")
         assert r["faces"]
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    near = {v: smooth(0.085, 0.02, abs(z(v) - seam)) for v in bm.verts}
+    relax(bm, lambda v: smooth(0.085, 0.02, abs(z(v) - seam)), 12)
+    # between the legs the cloth hung in a point when he crouched: it follows the hips while the thighs lift away
+    low = min((mw @ v.co for v in bm.verts if abs((mw @ v.co).x) < 0.012 and z(v) > seam - 0.05), key=lambda c: c.z)
+    print("KEY crotch", [round(q, 3) for q in low])
+    relax(bm, lambda v: smooth(0.10, 0.03, ((mw @ v.co) - low).length), 30)
+    bm.to_mesh(o.data); bm.free()
+
+
+def relax(bm, weight, times):
+    """Even out shape and skin weights where weight(v) > 0."""
+    near = {v: weight(v) for v in bm.verts}
     near = {v: k for v, k in near.items() if k > 0 and not v.is_boundary}
     dl = bm.verts.layers.deform.active
-    for _ in range(12):
+    for _ in range(times):
         co, wt = {}, {}
         for v, k in near.items():
             around = [e.other_vert(v) for e in v.link_edges]
@@ -297,7 +321,6 @@ def sew(o, seam):
             for g, w in wt[v].items():
                 if w > 0.003:
                     v[dl][g] = w
-    bm.to_mesh(o.data); bm.free()
 
 
 def islands(bm):
@@ -796,8 +819,10 @@ def smoothed_bulk(c):
     return sum((bulk(p, n) for p, n in got), Vector()) / len(got)
 
 
-for o in (jersey, under, pants):
+for o in (jersey, under):
     shape(o, "Bulk", bulk)
+# between the legs the cloth is gathered and its normals point every way: pushed out along them it would hang in a tail
+shape(pants, "Bulk", lambda c, n: bulk(c, n) * max(smooth(0.01, 0.05, abs(c.x)), smooth(0.84, 0.92, c.z)))
 # the guard is carried by the cloth below it, so it grows with the jersey instead of along its own normals
 shape(chest, "Bulk", lambda c, n: smoothed_bulk(c))
 shape(jersey, "Guarded", lambda c, n: -n * 0.03 * under_guard(c) if n.y < 0.35 else Vector())
