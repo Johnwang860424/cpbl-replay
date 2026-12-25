@@ -57,3 +57,12 @@ node pipeline/check-plans.mjs <暫存資料夾>
 ## 聲音
 
 預設靜音，按「靜音」或 M 鍵開啟。所有聲音（觀眾、歡呼、拍手、擊球、接球）都由 `web/src/sound.ts` 在瀏覽器裡用雜訊與振盪器即時合成，沒有使用任何錄音、取樣或第三方音檔，因此沒有外部授權；這些合成音效以 CC0 釋出。沒有語音播報，也沒有應援曲。
+
+## 部署
+
+模型檔含有 Mixamo 的作品，可以在網站上展示，但不能當成檔案散布，所以不在 repo 裡。`web/models.json` 記錄每個檔案的指紋，建置時由 `web/models.mjs` 從儲存空間（Cloudflare R2）下載並核對。
+
+1. 在 `web/` 執行 `npm run models:pack`，把 `assets/upload/` 的檔案全部上傳到 R2 的 bucket 最上層。
+2. Cloudflare Pages 連接 repo：根目錄 `web`、建置指令 `npm run build`、輸出目錄 `dist`，環境變數 `MODELS_URL` 填 bucket 的公開網址。
+
+重建模型後重做第 1 步，並提交 `models.json`。檔名帶有指紋，舊檔不用刪。

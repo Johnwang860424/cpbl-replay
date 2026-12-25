@@ -1,1 +1,24 @@
-{"name":"cpbl-replay","private":true,"type":"module","scripts":{"dev":"vite","build":"tsc --noEmit && vite build","preview":"vite preview"},"dependencies":{"three":"^0.188.0"},"devDependencies":{"@gltf-transform/cli":"^4.5.1","@types/three":"^0.188.0","typescript":"^7.1.2","vite":"^8.4.6"}}
+{
+  "name": "cpbl-replay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "node models.mjs && tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "models": "node models.mjs",
+    "models:pack": "node models.mjs pack"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  },
+  "engines": {
+    "node": ">=22.12"
+  }
+}
