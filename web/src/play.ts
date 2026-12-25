@@ -175,7 +175,7 @@ export class Play extends Stage {
     if (t < this.chaseStart) { if (who > 1) this.readyPose(F, V(x, 0, z), base, idle, this.chaseStart); return; }
     if (g && t < g.end) {
       this.runPose(F, g, t, before, 0.55, base); const k = ss(g.end - 0.55, g.end, t), h = F.root.rotation.y; F.root.rotation.y = h + wrap(this.catchYaw - h) * k;
-      if (k > 0) { F.pose('sprint', g.frame(t), 'field_idle', idle, k); F.pinHips(); } return;
+      if (k > 0) { F.pose('sprint', g.frame(t), 'field_idle', idle, k); if (up > 0) F.blendTo('catch_high', f, up * k); /* arms already on the way up as he arrives */ F.pinHips(); } return;
     }
     const k = g ? 1 : ss(this.chaseStart, Math.max(this.chaseStart + 0.4, tr - 0.35), t); F.unpin(); if (g) F.root.position.copy(g.at(t)).lerp(this.stand, ss(g.end, g.end + 0.3, t)); else F.root.position.set(x, 0, z).lerp(this.stand, k); F.root.rotation.y = base + wrap(this.catchYaw - base) * k;
     if (!who && t < this.chaseStart + 0.6) F.pose('pitch_b', pf, 'field_idle', idle, ss(this.chaseStart, this.chaseStart + 0.6, t)); else F.pose('field_idle', idle, 'catch_high', f, up); F.pinHips();
@@ -183,7 +183,7 @@ export class Play extends Stage {
 
   private chase(t: number) {
     const F = this.fielder, r = this.trot;
-    if (r && t >= this.chaseStart) { // a home run: he goes back to the wall, slows down and watches it leave
+    if (r && t >= this.chaseStart) { // a home run: he goes back to the wall, slows down and pulls up
       const base = Math.atan2(-this.chaseA.x, -this.chaseA.z), h = r.heading(1e3); if (t < r.end) this.runPose(F, r, t, ['field_idle', F.loop('field_idle', t)], 0.6, base); else this.rest(F, r.end, t, h, h, (q) => this.stopPose(F, r, q, 'field_idle', F.loop('field_idle', q))); return;
     }
     const want = Math.atan2(this.chaseDir.x, this.chaseDir.z); if (this.pickAnim && t >= this.tStop) this.rest(F, this.tStop, t, want, want, (q) => this.pursue(q)); else this.pursue(t);

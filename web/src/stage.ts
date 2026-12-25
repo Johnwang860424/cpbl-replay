@@ -214,7 +214,7 @@ export abstract class Stage {
   }
   /** Come to rest from a run. The sprint clip travels, so the hips stay pinned until it has faded out. */
   protected stopPose(p: Player, run: Run, t: number, stand: string, frame: number) {
-    p.root.position.copy(run.at(t)); p.pose(stand, frame, 'sprint', run.frame(t), 1 - ss(run.end, run.end + 0.35, t)); p.pinHips(1 - ss(run.end + 0.35, run.end + 1, t));
+    p.root.position.copy(run.at(t)); p.root.rotation.y = run.heading(t); p.pose(stand, frame, 'sprint', run.frame(t), 1 - ss(run.end, run.end + 0.35, t)); p.pinHips(1 - ss(run.end + 0.35, run.end + 1, t));
   }
   private steps = new Map<Player, { at: number; from: THREE.Vector3[]; to: THREE.Vector3[]; mid: THREE.Vector3[]; first: number }>();
   /**
@@ -233,7 +233,7 @@ export abstract class Stage {
     SIDES.forEach((side, i) => {
       let a = from[i], b = from[i], fa = yaw0, fb = yaw0, k = 0, was = from[i], f = yaw0;
       for (let j = i === first ? 0 : 1; j < n; j += 2) { const half = n === 4 && j < 2, goal = half ? mid[i] : to[i], g = half ? yaw0 + d / 2 : yaw0 + d; if (t >= at + j * one) { a = was; fa = f; b = goal; fb = g; k = ss(at + j * one, at + (j + 1) * one, t); } was = goal; f = g; }
-      const q = a.clone().lerp(b, k); q.y = (a !== from[i] ? to[i].y : THREE.MathUtils.lerp(a.y, to[i].y, i === first ? k : ss(at, at + 0.12, t))) + 0.09 * Math.sin(Math.PI * k); p.place(side, q, wrap(fa + (fb - fa) * k - now));
+      const q = a.clone().lerp(b, k); q.y = (a !== from[i] ? to[i].y : THREE.MathUtils.lerp(a.y, to[i].y, i === first ? k : ss(at, at + 0.12, t))) + 0.09 * Math.sin(Math.PI * k); p.place(side, q, wrap(fa + (fb - fa) * k - now), ss(at, at + 0.15, t) * (1 - ss(at + 0.85, at + 1.05, t)));
     });
   }
   /** Stand ready, easing the hips over the feet just before a run so it starts without a hitch. */

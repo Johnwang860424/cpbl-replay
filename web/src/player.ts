@@ -189,18 +189,18 @@ export class Player {
   }
   /** Pull a wrist toward a world point. */
   reach(side: 'Left' | 'Right', target: THREE.Vector3, w: number) { if (w >= 0.001) this.bend(side + 'Arm', side + 'ForeArm', side + 'Hand', target, w); }
-  /** Put a foot (its ankle) at a world point, turned by `yaw` from where the pose has it pointing. */
-  place(side: 'Left' | 'Right', ankle: THREE.Vector3, yaw: number) {
+  /** Put a foot (its ankle) at a world point, turned by `yaw` from where the pose has it pointing. `soft` (0-1) keeps the knee from snapping straight at full stretch. */
+  place(side: 'Left' | 'Right', ankle: THREE.Vector3, yaw: number, soft = 0) {
     this.begin(); const foot = this.bones.get(side + 'Foot')!, sole = this.rot(foot).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.mirror ? -yaw : yaw));
-    this.bend(side + 'UpLeg', side + 'Leg', side + 'Foot', ankle, 1); this.orient(foot, sole, 1);
+    this.bend(side + 'UpLeg', side + 'Leg', side + 'Foot', ankle, 1, soft); this.orient(foot, sole, 1);
   }
   /** Two-bone IK. */
-  private bend(upper: string, lower: string, end: string, target: THREE.Vector3, w: number) {
+  private bend(upper: string, lower: string, end: string, target: THREE.Vector3, w: number, soft = 0) {
     this.begin();
     const A = this.bones.get(upper)!, B = this.bones.get(lower)!, C = this.bones.get(end)!;
     const turn = (o: THREE.Bone, R: THREE.Quaternion) => { this.keep(o); const P = this.rot(o.parent!); o.quaternion.premultiply(P.clone().invert().multiply(R).multiply(P)); o.updateWorldMatrix(false, true); };
     const a = this.at(A), b = this.at(B), c = this.at(C), l1 = a.distanceTo(b), l2 = b.distanceTo(c);
-    const goal = c.clone().lerp(this.toLocal(target), w), dir = goal.clone().sub(a), d = THREE.MathUtils.clamp(dir.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.995); goal.copy(a).addScaledVector(dir.normalize(), d);
+    const goal = c.clone().lerp(this.toLocal(target), w), dir = goal.clone().sub(a), full = l1 + l2, far = dir.length() / full - 0.92, d = THREE.MathUtils.clamp(far > 0 ? full * (0.92 + far + (0.065 * (1 - Math.exp(-far / 0.065)) - far) * soft) : dir.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.995); goal.copy(a).addScaledVector(dir.normalize(), d);
     const ang = (x: number) => Math.acos(THREE.MathUtils.clamp((l1 * l1 + l2 * l2 - x * x) / (2 * l1 * l2), -1, 1));
     const n = a.clone().sub(b).cross(c.clone().sub(b)); if (n.lengthSq() < 1e-8) n.set(0, 1, 0); n.normalize();
     turn(B, new THREE.Quaternion().setFromAxisAngle(n, ang(d) - ang(a.distanceTo(c))));
