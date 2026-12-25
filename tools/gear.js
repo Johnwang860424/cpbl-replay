@@ -1,7 +1,8 @@
 // Paste into the page (dev server) to list everybody whose gear does not fit his part, over two games: who wears something he should not
 // or goes without something he needs, at any pitch; whose glove changes colour; whose team-mates' gloves have fewer than three colours
 // between them; where a ball somebody has caught or picked up does not sit in his glove; where a pitch or a ground ball goes through
-// leather on its way in; and where the glove is not on the ground when it takes a ground ball. An empty `wrong` means all is well.
+// leather on its way in; where the glove is not on the ground when it takes a ground ball, or sinks into it before or after; and where the
+// fielder folds up over the ball. An empty `wrong` means all is well.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game).
 // To see that it notices, set one of these first: window.__swap = ["InfieldGlove", "OutfieldGlove"], and whoever wears the one is read as
 // wearing the other; window.__dye = "a player's name", and his glove is read as another colour every other time; window.__shift = 0.05, and
@@ -59,7 +60,11 @@ async () => {
         const pitched = s.pitch && s.deed && !['foul', 'hurt'].includes(s.deed), B = s.ball, from = pitched ? s.tContact + s.pitch.beyond(1.45) + 0.08 : B && !B.homer ? s.tReach + 0.02 : null; if (from === null) continue;
         const who = pitched ? s.catcher : s.fielder, kind = pitched ? 'pitch' : B.caught ? 'fly' : 'ground ball';
         if (kind !== 'fly' && pierces(s, who, from - (pitched ? 0.08 : 0.02))) note(`${kind} goes through the leather`, `${at} ${who.name}`);
-        if (kind === 'ground ball') { s.update(s.tReach, camera); const up = lowest(who) - (who === s.pitcher ? who.root.position.y : 0); if (up > 0.05 || up < -0.015) note(`glove not on the ground for a ground ball`, `${at} ${who.name} ${Math.round(up * 100)} cm`); }
+        if (kind === 'ground ball') {
+          const above = () => lowest(who) - (who === s.pitcher ? who.root.position.y : 0), tell = (what, m) => note(what, `${at} ${who.name} ${Math.round(m * 100)} cm`); let deep = 0, head = 9;
+          for (let q = -0.3; q < 0.5; q += 0.05) { s.update(s.tReach + q, camera); deep = Math.min(deep, above()); head = Math.min(head, who.bonePos('Head', new V()).y - who.root.position.y); }
+          s.update(s.tReach, camera); if (above() > 0.05) tell('glove off the ground for a ground ball', above()); if (deep < -0.03) tell('glove in the ground around a ground ball', deep); if (head < 0.4) tell('head by the ground for a ground ball', head);
+        }
         for (const later of [0, 0.35, pitched ? 0.9 : 1.6]) { const t = from + later; if (t > s.tEnd) continue; s.update(t, camera); held++; const why = !s.ballMesh.visible ? 'not to be seen' : misplaced(who, s.ballMesh.position.clone().setY(s.ballMesh.position.y + (window.__shift ?? 0)), s.ballMesh.geometry.parameters.radius); if (why) note(`${kind}, ball ${why}`, `${at} ${who.name} +${later} s`); }
       }
       one.dispose(); await new Promise((r) => setTimeout(r));

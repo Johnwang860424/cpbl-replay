@@ -14,7 +14,7 @@ export class Play extends Stage {
   readonly ball: BallPlan; readonly pitch: Pitch; contact = V();
   private fielder: Player; private hitV = V();
   private swing: Swing; private lean = 0; private dip = 0; private tSwing = 0; private tCut = 0; private home0 = V(); private cutFrame = 0;
-  private chaseA = V(); private chaseDir = V(); private chaseV = 0; private chaseStart = 0; private pickAnim = true; private chaseRamp = 0.8; private room = 9; private tStop = 1e9; private trot: Run | null = null;
+  private chaseA = V(); private sidle = V(); private chaseDir = V(); private chaseV = 0; private chaseStart = 0; private pickAnim = true; private chaseRamp = 0.8; private room = 9; private tStop = 1e9; private trot: Run | null = null;
   private cover: { p: Player; run: Run; base: number }[] = []; private catchRun: Run | null = null; private umpRun: Run | null = null;
   private glide: Run | null = null; private stand = V(); private catchAt = V(); private catchYaw = 0;
   private hitTrail: THREE.Mesh; private landing: THREE.Mesh; 
@@ -60,8 +60,12 @@ export class Play extends Stage {
     const f0 = this.fielder.root.position.clone(); if (B.fielder === 0) { this.pitcher.pose('pitch_b', Math.min(237, 1 + (this.tContact + 0.35 - 0.5) * 60)); this.pitcher.bonePos('Hips', f0).setY(0); }
     this.chaseStart = this.tContact + (catcher ? 0.95 : 0.35); this.chaseA.copy(f0); this.chaseDir.copy(B.pick).sub(f0).setY(0);
     const far = this.chaseDir.length(); this.chaseDir.normalize(); this.pickAnim = !B.homer && far > 3.2;
-    if (this.pickAnim) { const left = V(this.chaseDir.z, 0, -this.chaseDir.x); if (B.fielder > 1) this.chaseA.addScaledVector(left, -0.3); this.chaseDir.copy(B.pick).addScaledVector(left, -0.3).sub(this.chaseA).setY(0).normalize(); }
-    const gap = Math.max(0.1, B.pick.distanceTo(this.chaseA) - (this.pickAnim ? 0.5 : 0.8)), span = this.tReach - this.chaseStart; this.chaseV = Math.min(7.6, gap / Math.max(0.5, span - 0.4));
+    /** Toward the side he wears his glove on. */ const gloveSide = () => V(this.chaseDir.z, 0, -this.chaseDir.x).multiplyScalar(this.fielder.mirror ? -1 : 1);
+    if (this.pickAnim) { const left = gloveSide(); if (B.fielder > 1) this.chaseA.addScaledVector(left, -0.3); this.chaseDir.copy(B.pick).addScaledVector(left, -0.3).sub(this.chaseA).setY(0).normalize(); }
+    if (!this.pickAnim && !B.homer && far < 0.8) { // straight at him: he stays facing the plate, and shifts until it comes to his glove side
+      this.chaseDir.set(-f0.x, 0, -f0.z).normalize(); const left = gloveSide(); this.sidle.copy(left).multiplyScalar(B.pick.clone().sub(f0).dot(left) - 0.25);
+    }
+    const gap = this.pickAnim || B.homer ? Math.max(0.1, B.pick.distanceTo(this.chaseA) - 0.5) : B.pick.clone().sub(f0).setY(0).dot(this.chaseDir) - 0.8 /* backs away from one hit right at him */, span = this.tReach - this.chaseStart; this.chaseRamp = Math.min(0.8, span * 0.6); this.chaseV = Math.min(7.6, gap / Math.max(0.2, span - this.chaseRamp / 2));
     if (this.pickAnim) { // slows to the pace of the pick-up over the last steps
       this.chaseRamp = Math.min(0.8, Math.max(0.2, span - SLOW)); this.chaseV = Math.min(8.2, (gap - (SLOW * SCOOP) / 2) / Math.max(0.3, span - this.chaseRamp / 2 - SLOW / 2)); if (this.chaseV < SCOOP) this.chaseV = gap / Math.max(0.5, span - this.chaseRamp / 2);
       const at = V(); for (this.room = 0.4; this.room < 6; this.room += 0.2) { at.copy(this.chaseA).addScaledVector(this.chaseDir, gap + this.room); if (Math.hypot(at.x, at.z) > wallAt(at.x, at.z) - 0.9) break; } // and pulls up before the wall
@@ -196,8 +200,8 @@ export class Play extends Stage {
     if (t < this.chaseStart) { if (F === this.catcher) return; if (pitching) { F.unpin(); F.root.position.set(x, MOUND_H, z); F.root.rotation.y = 0; } else this.readyPose(F, this.chaseA, base, idle, this.chaseStart); return; }
     const u = t - this.chaseStart, ramp = this.chaseRamp, v = this.chaseV, span = tr - this.chaseStart, c = this.pickAnim ? Math.min(v, SCOOP) : v, late = (q: number) => Math.max(0, q - span + SLOW), cruise = (q: number) => (q < ramp ? (v * q * q) / (2 * ramp) : v * (q - ramp / 2)) - ((v - c) * late(q) ** 2) / (2 * SLOW), D = cruise(span), past = Math.max(0, t - tr);
     // after the pick-up: the clip's own steps, then a couple of shorter ones to a stop
-    const ease = this.pickAnim ? Math.min(1.3, this.room) : 0.3, steps = this.pickAnim ? Math.min(40 * STEP, this.room - ease) : 0, tb = steps / c, want = Math.atan2(this.chaseDir.x, this.chaseDir.z), turn = Math.atan2(Math.sin(want - base), Math.cos(want - base)); const gone = past < tb ? past * c : steps + ease * (1 - Math.exp((-(past - tb) * c) / ease)), dist = past > 0 ? D + gone : cruise(u); this.tStop = tr + (steps < 40 * STEP ? Math.max(0.42, tb + ease / c) : tb + (1.3 * ease) / c);
-    F.root.position.copy(this.chaseA).addScaledVector(this.chaseDir, dist); F.root.rotation.y = base + turn * ss(0, 0.5, u);
+    const ease = this.pickAnim ? Math.min(1.3, this.room) : 0.3, steps = this.pickAnim ? Math.min(40 * STEP, this.room - ease) : 0, pace = Math.max(0.1, Math.abs(c)), tb = steps / pace, want = Math.atan2(this.chaseDir.x, this.chaseDir.z), turn = Math.atan2(Math.sin(want - base), Math.cos(want - base)); const gone = past < tb ? past * c : steps + Math.sign(c) * ease * (1 - Math.exp((-(past - tb) * pace) / ease)), dist = past > 0 ? D + gone : cruise(u); this.tStop = tr + (steps < 40 * STEP ? Math.max(0.42, tb + ease / pace) : tb + (1.3 * ease) / pace);
+    F.root.position.copy(this.chaseA).addScaledVector(this.chaseDir, dist).addScaledVector(this.sidle, ss(0, Math.max(0.3, span - 0.4), u)); F.root.rotation.y = base + turn * ss(0, 0.5, u);
     const stride = 1 + ((dist / 5.92) * 64) % 32, short = steps < 40 * STEP, pick = past > 0 && !short ? 25 + gone / STEP : 25 + (t - tr) * 60;
     if (!this.pickAnim) { // a step or two: bend down to it
       const k = ss(-0.45, 0, t - tr) * (1 - ss(0.15, 0.7, t - tr)); F.pose('field_idle', idle, 'scoop', 40, k); F.pinHips(); this.down(k); return;
