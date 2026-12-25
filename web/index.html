@@ -9,7 +9,7 @@
   // Which version: ?q= wins, then what was chosen last time, then light for touch screens. The big files start downloading at once.
   (() => {
     let saved = null; try { saved = localStorage.getItem('quality'); } catch {}
-    const q = new URLSearchParams(location.search).get('q'), high = q ? q !== 'low' : saved ? saved === 'high' : !matchMedia('(pointer: coarse)').matches; window.HIGH = high;
+    const q = new URLSearchParams(location.search).get('q'), high = q ? q !== 'low' : saved === 'high' || saved === 'low' ? saved === 'high' : !matchMedia('(pointer: coarse)').matches; window.HIGH = high;
     for (const f of [`models/player${high ? '' : '-lite'}.glb`, `models/stadium${high ? '' : '-lite'}.glb`, 'glow.bin']) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = f; document.head.append(l); }
   })();
 </script>

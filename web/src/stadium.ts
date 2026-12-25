@@ -169,7 +169,7 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
   const lum = lightReader(assets); let q = 5; const rnd = () => ((q = (q * 16807) % 2147483647) / 2147483647);
   const spots = seating().map((s) => ({ s, lum: lum(s), r: rnd() })), taken = spots.filter((x) => x.r > 0.07 && (hq || x.r > 0.45));
   const atlas = crowdAtlas(renderer, gltf, hq ? 192 : 96, fansOf(teams.kits.home, teams.kits.away)), crowd = buildCrowd(atlas.texture, taken); G.add(crowd);
-  const seen = spots.filter((x) => x.r <= 0.07 || (hq && x.s.tier === 0 && x.s.row < 5));
+  const seen = spots.filter((x) => x.r <= (hq ? 0.07 : 0.45) || (hq && x.s.tier === 0 && x.s.row < 5));
   if (seatMesh) {
     const root = seatMesh as THREE.Object3D; root.removeFromParent(); root.updateMatrixWorld(true);
     root.traverse((o) => {

@@ -27,11 +27,11 @@ export type View = 'tv' | 'fly' | 'field' | 'home' | 'base' | 'plate' | 'side';
 
 /** Keeps player models between plays: building one means drawing its shirt and cloning a skeleton. */
 export class Squad {
-  private pool = new Map<string, Player>(); private n = 0;
+  private pool = new Map<string, Player>();
   constructor(private gltf: GLTF, private group: THREE.Group, private hq: boolean) {}
   get(team: Team, name: string, role: string, kit: Kit, num: string, mirror = false) {
     const k = [team.jersey, name, role, kit, mirror].join('|'); let p = this.pool.get(k);
-    if (!p) { p = new Player(this.gltf, team, name, num, role, kit, this.hq, this.n++, mirror); this.pool.set(k, p); this.group.add(p.root); }
+    if (!p) { p = new Player(this.gltf, team, name, num, role, kit, this.hq, [...k].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7), mirror); this.pool.set(k, p); this.group.add(p.root); }
     this.used.set(p, this.turn); p.root.visible = true; p.tagged = true; p.unpin(); return p;
   }
   private used = new Map<Player, number>(); private turn = 0;

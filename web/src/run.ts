@@ -13,7 +13,10 @@ export class Run {
     this.marks.push({ d: 0, f: 0 });
     for (const p of touch) { const d = this.nearest(p) + PLANT, last = this.marks[this.marks.length - 1], raw = last.f + ((d - last.d) / STRIDE) * 32; this.marks.push({ d, f: Math.round((raw - 13) / 16) * 16 + 13 }); }
   }
-  nearest(p: THREE.Vector3) { let best = 1e9, at = 0; for (let i = 0; i <= 2000; i++) { const q = this.curve.getPointAt(i / 2000), e = Math.hypot(q.x - p.x, q.z - p.z); if (e < best) { best = e; at = (i / 2000) * this.len; } } return at; }
+  private found = new Map<string, number>();
+  /** Distance along the path to its closest point to p. A long search, asked for every frame: remember the answers. */
+  nearest(p: THREE.Vector3) { const k = `${p.x},${p.z}`; let d = this.found.get(k); if (d === undefined) { d = this.search(p); this.found.set(k, d); } return d; }
+  private search(p: THREE.Vector3) { let best = 1e9, at = 0; for (let i = 0; i <= 2000; i++) { const q = this.curve.getPointAt(i / 2000), e = Math.hypot(q.x - p.x, q.z - p.z); if (e < best) { best = e; at = (i / 2000) * this.len; } } return at; }
   private raw(t: number) { const u = Math.max(0, t - this.start), ta = this.vmax / this.acc; return u < ta ? 0.5 * this.acc * u * u : 0.5 * this.acc * ta * ta + this.vmax * (u - ta); }
   private time(d: number) { const ta = this.vmax / this.acc, da = 0.5 * this.vmax * ta; return this.start + (d < da ? Math.sqrt((2 * d) / this.acc) : ta + (d - da) / this.vmax); }
   dist(t: number) { const r = this.raw(t), k = this.len - this.brake; return r <= k || !this.brake ? Math.min(r, this.len) : k + this.brake * (1 - Math.exp(-(r - k) / this.brake)); }

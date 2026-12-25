@@ -22,9 +22,12 @@ const mark = (n: string) => performance.mark(`load:${n}`); mark('script');
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const q = new URLSearchParams(location.search);
 const hq = (window as unknown as { HIGH: boolean }).HIGH; // decided in index.html, before anything downloads
-const store = (s: 'localStorage' | 'sessionStorage', k: string, v?: string) => { try { if (v === undefined) { const x = window[s].getItem(k); return x; } window[s].setItem(k, v); } catch { /* private window: nothing is remembered */ } return null; };
+/** Browser storage that may be blocked: reading gives null, writing says whether it worked. */
+const recall = (s: 'localStorage' | 'sessionStorage', k: string) => { try { return window[s].getItem(k); } catch { return null; } };
+const keep = (s: 'localStorage' | 'sessionStorage', k: string, v: string) => { try { window[s].setItem(k, v); return window[s].getItem(k) === v; } catch { return false; } };
 /** Where to pick up after changing quality, which takes a reload. */
-const resume = JSON.parse(store('sessionStorage', 'resume') ?? 'null') as { pa: number; mode: string; T: number; playing: boolean; why?: string } | null; store('sessionStorage', 'resume', 'null');
+interface Resume { pa: number; mode: string; T: number; playing: boolean; cam: string; why?: string }
+const resume = ((): Resume | null => { try { const r = JSON.parse(recall('sessionStorage', 'resume') ?? 'null'); return r && Number.isFinite(r.pa) && Number.isFinite(r.T) ? r : null; } catch { return null; } })(); try { sessionStorage.removeItem('resume'); } catch { /* blocked */ }
 const TEAMS: Record<string, Team> = {
   crew: { name: '  ', jersey: '#1d2128', trim: '#0e1014', ink: '#1d2128', pants: '#5d6269', cap: '#0e1014' },
   中信兄弟: { name: '兄弟', jersey: '#f3b200', trim: '#14213f', ink: '#14213f', pants: '#d3d0c6', cap: '#14213f' },
@@ -99,7 +102,7 @@ async function main() {
     Object.assign(window, { __dbg: { play: last, ab, scene, camera, renderer, LIVE, TOTAL, game, load } });
   };
 
-  let T = resume?.T ?? Number(q.get('t') ?? 0), playing = resume?.playing ?? !q.has('t'), cam: Cam = (q.get('cam') as Cam) ?? 'auto';
+  let T = resume?.T ?? Number(q.get('t') ?? 0), playing = resume?.playing ?? !q.has('t'), cam = CAMS.map((c) => c[0]).find((c) => c === (resume?.cam ?? q.get('cam'))) ?? 'auto';
   /** Count, outs, runs and bases as they stand on screen. */
   interface Now { /** Batting side's runs when the scene opened. */ base: number; runs: number; on: number; b: number; s: number; outs: number; done: boolean }
   const drawBug = ({ base, runs: n, on, b, s: st, outs, done: over }: Now) => {
@@ -166,7 +169,10 @@ async function main() {
   };
   $('share').onclick = async () => { const u = new URL(location.href); u.searchParams.delete('t'); let ok = true; try { await navigator.clipboard.writeText(u.href); } catch { ok = false; } $('share').textContent = ok ? '已複製' : '請複製網址列'; setTimeout(() => ($('share').textContent = '複製連結'), 1800); };
   // --- quality: chosen by hand, or brought down when the machine cannot keep up
-  const switchTo = (high: boolean, why?: string) => { store('localStorage', 'quality', high ? 'high' : 'low'); store('sessionStorage', 'resume', JSON.stringify({ pa: here().i, mode, T: card ? 0 : T, playing: playing || !!card, why })); const u = new URL(location.href); u.searchParams.delete('q'); u.searchParams.delete('t'); location.replace(u); };
+  const switchTo = (high: boolean, why?: string) => {
+    const kept = keep('localStorage', 'quality', high ? 'high' : 'low') && keep('sessionStorage', 'resume', JSON.stringify({ pa: here().i, mode, T: card ? 0 : T, playing: playing || !!card, cam, why } satisfies Resume));
+    const u = new URL(location.href); u.searchParams.delete('t'); u.searchParams.set('pa', String(here().i)); if (kept) u.searchParams.delete('q'); else u.searchParams.set('q', high ? 'high' : 'low'); location.replace(u); // nothing can be stored: the address carries the choice
+  };
   $('quality').textContent = hq ? '高畫質' : '輕量'; $('quality').title = hq ? '改用輕量版（較順、較省電）' : '改用高畫質'; $('quality').setAttribute('aria-label', `畫質：${hq ? '高畫質' : '輕量'}，按下切換`); $('quality').onclick = () => switchTo(!hq);
   const say = (s: string) => { $('toast').textContent = s; $('toast').classList.add('on'); setTimeout(() => $('toast').classList.remove('on'), 5000); };
   const pace = { frames: 0, time: 0, slow: 0, scale: 1 };
