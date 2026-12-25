@@ -19,7 +19,7 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 
 1. Branch `issue-<number>` from `main`.
 2. Build it, then run the checks below.
-3. Have a fresh agent, one that did not write the change, verify it against the ticket's acceptance criteria. The Spec agent of `/code-review` is this agent: have it check every acceptance criterion in the browser too. Fix what it finds and verify again.
+3. Run `/code-review` in two steps. First the Standards agent: fix what it finds and commit. Then the Spec agent, a fresh one that did not write the change: have it check every acceptance criterion, in the browser too. Fix whatever breaks a criterion and have only the fix verified again; note other findings in the ticket.
 4. Once it passes, merge to `main`, push and close the issue. No need to ask the user, except for the cases under **Ask first**.
 
 ## Checks
