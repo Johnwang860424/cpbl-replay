@@ -61,13 +61,13 @@ export class Play extends Stage {
     this.chaseStart = this.tContact + (catcher ? 0.95 : 0.35); this.chaseA.copy(f0); this.chaseDir.copy(B.pick).sub(f0).setY(0);
     const far = this.chaseDir.length(); this.chaseDir.normalize(); this.pickAnim = !B.homer && far > 3.2;
     if (this.pickAnim) { const left = V(this.chaseDir.z, 0, -this.chaseDir.x); if (B.fielder > 1) this.chaseA.addScaledVector(left, -0.3); this.chaseDir.copy(B.pick).addScaledVector(left, -0.3).sub(this.chaseA).setY(0).normalize(); }
-    const gap = Math.max(0.1, B.pick.distanceTo(this.chaseA) - (this.pickAnim ? 0.2 : 0.45)), span = this.tReach - this.chaseStart; this.chaseV = Math.min(7.6, gap / Math.max(0.5, span - 0.4));
+    const gap = Math.max(0.1, B.pick.distanceTo(this.chaseA) - (this.pickAnim ? 0.5 : 0.8)), span = this.tReach - this.chaseStart; this.chaseV = Math.min(7.6, gap / Math.max(0.5, span - 0.4));
     if (this.pickAnim) { // slows to the pace of the pick-up over the last steps
       this.chaseRamp = Math.min(0.8, Math.max(0.2, span - SLOW)); this.chaseV = Math.min(8.2, (gap - (SLOW * SCOOP) / 2) / Math.max(0.3, span - this.chaseRamp / 2 - SLOW / 2)); if (this.chaseV < SCOOP) this.chaseV = gap / Math.max(0.5, span - this.chaseRamp / 2);
       const at = V(); for (this.room = 0.4; this.room < 6; this.room += 0.2) { at.copy(this.chaseA).addScaledVector(this.chaseDir, gap + this.room); if (Math.hypot(at.x, at.z) > wallAt(at.x, at.z) - 0.9) break; } // and pulls up before the wall
     }
     if (B.homer) { const to = this.chaseA.clone().addScaledVector(this.chaseDir, Math.max(1, far - 0.5)); for (let v = 5; v <= 8.2; v += 0.4) { this.trot = new Run(new THREE.CatmullRomCurve3([this.chaseA.clone(), this.chaseA.clone().lerp(to, 0.5), to]), this.chaseStart, v, 5, 2.6); if (this.trot.end < this.tReach) break; } }
-    else if (this.pickAnim) this.pursue(this.tReach); // sets when he pulls up
+    else if (this.pickAnim || !B.caught) this.pursue(this.tReach); // sets when he pulls up, and how low he has to get
     for (const [who, base] of covers(B)) {
       const p = this.players[who], a = p.root.position.clone(), to = coverSpot(base, B.cut ? Math.sign(a.x) : 0); if (a.distanceTo(to) < 1.5) continue;
       this.cover.push({ p, base, run: new Run(new THREE.CatmullRomCurve3([a, a.clone().lerp(to, 0.5).add(V(base === 1 && pa.bases0 & 1 ? -2.4 : 0, 0, 0)), to]), this.tContact + 0.45, 5.6, 4, 1.2) });
@@ -112,7 +112,13 @@ export class Play extends Stage {
     if (t < this.tRelease) return this.pitcher.bonePos('RightHandMiddle3', o);
     if (t < this.tContact) return this.pitch.pos(t, o);
     if (this.ball.homer) return this.hitPos(t, o); if (t >= this.tReach) return this.fielder.pocket(o);
-    this.hitPos(t, o); const k = this.ball.caught ? 0 : ss(this.tReach - 0.1, this.tReach, t); return k ? o.lerp(this.fielder.pocket(V()), k) : o; // rolls up into the glove
+    return this.ball.caught || t < this.tReach - 0.17 ? this.hitPos(t, o) : this.lastHop(t, o);
+  }
+  /** The end of a ball along the ground: up over the fingertips and in from the open side, round the front of the glove if it comes from behind him. */
+  private lastHop(t: number, o: THREE.Vector3) {
+    const F = this.fielder, from = this.tReach - 0.17, near = this.tReach - 0.05, mouth = F.mouth(V()); if (t >= near) return o.copy(mouth).lerp(F.pocket(V()), (t - near) / 0.05);
+    const y = F.root.rotation.y, ahead = V(Math.sin(y), 0, Math.cos(y)), left = V(ahead.z, 0, -ahead.x), k = ((t - from) / (near - from)) ** 2; this.hitPos(t, o); // late, or a hard one would be hurried
+    const round = mouth.clone().addScaledVector(ahead, 0.25).addScaledVector(left, THREE.MathUtils.clamp(o.clone().sub(mouth).dot(left), -0.45, 0.45)); return o.lerp(round, k).lerp(round.lerp(mouth, k), k);
   }
 
   update(t: number, camera: THREE.Camera) {
@@ -194,14 +200,17 @@ export class Play extends Stage {
     F.root.position.copy(this.chaseA).addScaledVector(this.chaseDir, dist); F.root.rotation.y = base + turn * ss(0, 0.5, u);
     const stride = 1 + ((dist / 5.92) * 64) % 32, short = steps < 40 * STEP, pick = past > 0 && !short ? 25 + gone / STEP : 25 + (t - tr) * 60;
     if (!this.pickAnim) { // a step or two: bend down to it
-      const k = ss(-0.45, 0, t - tr) * (1 - ss(0.15, 0.7, t - tr)); F.pose('field_idle', idle, 'scoop', 40, k); F.pinHips(); F.scoop(B.pick, k); return;
+      const k = ss(-0.45, 0, t - tr) * (1 - ss(0.15, 0.7, t - tr)); F.pose('field_idle', idle, 'scoop', 40, k); F.pinHips(); this.down(k); return;
     }
     if (pick < 1) F.pose('sprint', stride, pitching ? 'pitch_b' : 'field_idle', pitching ? pf : idle, 1 - ss(0, 0.3, u));
     else if (pick < 11) F.pose('sprint', stride, 'run_pickup', pick, pick / 11);
     else if (short) F.pose('run_pickup', Math.min(73, pick), 'field_idle', idle, ss(50, 85, pick)); // no room to run on: the whole pick-up, nearly on the spot
     else { const run = 1 + ((((25 + (gone - 40 * STEP) / 0.0925) % 32) + 32) % 32), k = ss(tb + (1.3 * ease) / c, tb + (1.3 * ease) / c + 0.45, past); if (past <= 0 || past < tb) F.pose('run_pickup', pick, 'sprint', run, ss(steps - 6 * STEP, steps, gone)); else F.pose('sprint', run, 'field_idle', idle, k); }
-    F.pinHips(); F.scoop(B.pick, ss(12, 24, pick) * (1 - ss(26, 34, pick)));
+    F.pinHips(); this.down(ss(3, 23, pick) * (1 - ss(26, 48, pick)));
   }
+  /** Glove to the ground, `w` of the way. How low that takes is found once, for the moment he has the ball: found anew on the way there, it would change by the frame. */
+  private down(w: number) { this.depth = this.fielder.scoop(this.ball.pick, w, this.depth); }
+  private depth?: number;
 
   private props(t: number, pc: THREE.PerspectiveCamera) {
     const tc = this.tContact, B = this.ball, m = this.ballMesh; this.fallingBat(t);

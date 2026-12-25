@@ -116,10 +116,10 @@ def closed_web(web, seam=0.5):
 
 
 def trapeze(web):
-    """One long strip up the middle, hung from both fingers by a ladder of laces."""
+    """One long strip up the middle, from the palm to a thong across the top, hung from both fingers by a ladder of laces."""
     half = lambda q: 1.45 + 0.35 * q
     def pieces(p, q):
-        return [(np.minimum(half(q) - np.abs(p - 0.5) * web.wide(q), np.minimum(q + 0.06, 1.02 - q) * web.length), q * web.length)]
+        return [(np.minimum(half(q) - np.abs(p - 0.5) * web.wide(q), np.minimum(q + 0.30, 1.02 - q) * web.length), q * web.length), (strip(web, p, q, 0.955, 1.02), p * web.wide(q))]
     return pieces, [(q, float(0.5 - (half(q) - 0.45) / web.wide(q))) for q in np.linspace(0.08, 0.96, 9)]
 
 

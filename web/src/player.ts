@@ -6,6 +6,8 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 export type Kit = 'bat' | 'run' | 'pitch' | 'catch' | 'first' | 'infield' | 'outfield' | 'ump' | 'fan';
 export interface Team { name: string; jersey: string; trim: string; ink: string; pants: string; cap: string }
 const FPS = 60;
+/** The lowest a fielder gets for a ball on the ground: hips down in metres, back forward in radians. */
+const SINK = 0.4, BEND = 0.55;
 const COMMON = ['Body', 'Eyelashes', 'Shoes', 'Socks', 'Pants', 'Jersey', 'Undershirt'];
 const KITS: Record<Kit, string[]> = {
   bat: ['Helmet', 'BatMesh'], run: ['Helmet'], pitch: ['Cap', 'PitcherGlove'], first: ['Cap', 'FirstBaseMitt'], infield: ['Cap', 'InfieldGlove'], outfield: ['Cap', 'OutfieldGlove'],
@@ -231,14 +233,27 @@ export class Player {
   }
   /** How a hand is turned, in root space, when its palm and fingers point these ways in the world. */
   private facing(normal: THREE.Vector3, fingers: THREE.Vector3) { const z = this.dirLocal(normal), f = this.dirLocal(fingers), y = f.addScaledVector(z, -f.dot(z)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)); }
-  /** Open the glove on the ground (at height 0), facing the way he does, with its pocket above or beside `at`. */
-  scoop(at: THREE.Vector3, w: number) {
-    if (w < 0.001) return; const y = this.root.rotation.y, ahead = new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), normal = ahead.clone().multiplyScalar(0.9).setY(0.45).normalize(), fingers = ahead.clone().multiplyScalar(0.35).setY(-0.95);
+  /** A point in front of the pocket, on the open side: whatever comes in by way of it meets no leather. */
+  mouth(out = new THREE.Vector3()) { this.pocket(out); return out.addScaledVector(new THREE.Vector3().setFromMatrixColumn(this.bones.get('LeftHand')!.matrixWorld, 2).normalize(), 0.16); }
+  /** Get down and open the glove on the ground (at height 0) just behind `at`, facing the way he does. `depth` (0-1) is how low he gets: left out, as low as it takes. Says how low that was. */
+  scoop(at: THREE.Vector3, w: number, depth?: number) {
+    if (w < 0.001) return depth; const y = this.root.rotation.y, ahead = new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), normal = ahead.clone().multiplyScalar(0.9).setY(0.45).normalize(), fingers = ahead.clone().multiplyScalar(0.35).setY(-0.95);
     // the hand will be turned just so, whatever the arm does: from that follows where the wrist has to be
     this.begin(); const turn = this.facing(normal, fingers), size = new THREE.Vector3().setFromMatrixScale(this.rel(this.bones.get('LeftHand')!)).x;
     this.fingertips ??= this.reachOfGlove(new THREE.Vector3(0, -1, 0).applyQuaternion(turn.clone().invert())); // he always turns it the same way, so once is enough
-    const pocket = this.hollow!.position.clone().applyQuaternion(turn).multiplyScalar(size).applyMatrix4(this.root.matrixWorld.clone().setPosition(0, 0, 0)), CLEAR = 0.004;
-    this.reach('Left', new THREE.Vector3(at.x - pocket.x, this.fingertips * size + CLEAR, at.z - pocket.z), w); this.palm('Left', normal, fingers, w);
+    const pocket = this.hollow!.position.clone().applyQuaternion(turn).multiplyScalar(size).applyMatrix4(this.root.matrixWorld.clone().setPosition(0, 0, 0)), CLEAR = 0.004, BEHIND = 0.1;
+    const wrist = new THREE.Vector3(at.x - pocket.x, this.fingertips * size + CLEAR, at.z - pocket.z).addScaledVector(ahead, -BEHIND); depth ??= this.depthFor(wrist); this.stoop(depth * w); this.reach('Left', wrist, w); this.palm('Left', normal, fingers, w); return depth;
+  }
+  /** How far down, 0-1, the left arm gets to a point. */
+  private depthFor(wrist: THREE.Vector3) {
+    const [s, e, h, waist] = ['LeftArm', 'LeftForeArm', 'LeftHand', 'Spine'].map((n) => this.at(this.bones.get(n)!)), arm = 0.97 * (s.distanceTo(e) + e.distanceTo(h)), goal = this.toLocal(wrist), up = s.clone().sub(waist);
+    const short = (k: number) => { const c = Math.cos(BEND * k), d = Math.sin(BEND * k); return Math.hypot(s.x - goal.x, waist.y - SINK * k + up.y * c - up.z * d - goal.y, waist.z + up.y * d + up.z * c - goal.z) > arm; };
+    let k = 0; while (k < 1 && short(k)) k += 0.02; return Math.min(1, k);
+  }
+  /** Bend the knees and the back, feet where they are. */
+  private stoop(k: number) {
+    if (k < 1e-3) return; const feet = (['Left', 'Right'] as const).map((side) => [side, this.bonePos(side + 'Foot')] as const); this.model.position.y -= SINK * k; this.root.updateWorldMatrix(true, true);
+    for (const [side, ankle] of feet) this.place(side, ankle, 0, 1); this.bow(BEND * k, 0);
   }
   /** How far his glove goes from the wrist in a direction, both in the hand's own space. */
   private reachOfGlove(way: THREE.Vector3) {

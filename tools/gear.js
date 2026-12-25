@@ -1,6 +1,7 @@
 // Paste into the page (dev server) to list everybody whose gear does not fit his part, over two games: who wears something he should not
 // or goes without something he needs, at any pitch; whose glove changes colour; whose team-mates' gloves have fewer than three colours
-// between them; and where a ball somebody has caught or picked up does not sit in his glove. An empty `wrong` means all is well.
+// between them; where a ball somebody has caught or picked up does not sit in his glove; where a pitch or a ground ball goes through
+// leather on its way in; and where the glove is not on the ground when it takes a ground ball. An empty `wrong` means all is well.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game).
 // To see that it notices, set one of these first: window.__swap = ["InfieldGlove", "OutfieldGlove"], and whoever wears the one is read as
 // wearing the other; window.__dye = "a player's name", and his glove is read as another colour every other time; window.__shift = 0.05, and
@@ -8,6 +9,7 @@
 // It goes by the names of the meshes and by measuring, so whether they look right is for you to see.
 async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
+  if (document.getElementById('play').textContent !== '▶') document.getElementById('play').click(); // or the page takes the wait for a slow machine and changes to the light version
   const CLOTHES = ['Body', 'Eyelashes', 'Shoes', 'Socks', 'Pants', 'Jersey', 'Undershirt', 'Hair', 'BatMesh'];
   const FIELD = [['投手', 'PitcherGlove'], ['捕手', 'CatcherMitt'], ['一壘手', 'FirstBaseMitt'], ['二壘手', 'InfieldGlove'], ['三壘手', 'InfieldGlove'], ['游擊手', 'InfieldGlove'], ['左外野手', 'OutfieldGlove'], ['中外野手', 'OutfieldGlove'], ['右外野手', 'OutfieldGlove']]
     .map(([part, glove]) => [part, part === '捕手' ? ['CatcherMask', 'ChestGuard', 'ShinGuards', glove] : ['Cap', glove]]);
@@ -16,10 +18,25 @@ async () => {
   const names = (p) => [...p.meshes].filter(([name, mesh]) => (mesh.visible || p.worn.has(name)) && !CLOTHES.includes(name)).map(([name]) => name); // the light version melts what he wears into one mesh and keeps the names in `worn`
   const wears = (p) => names(p).map((name) => (name === swap[0] ? swap[1] : name)).sort().join(' + ') || 'nothing';
   const leather = (p) => p.meshes.get(names(p).find((n) => /Glove|Mitt/.test(n)));
+  /** Where a glove is: from its own points to the world. */
+  const placed = (m) => { const i = m.geometry.attributes.skinIndex.getX(0); return m.skeleton.bones[i].matrixWorld.clone().multiply(m.skeleton.boneInverses[i]).multiply(m.bindMatrix); };
+  const lowest = (p) => { const m = leather(p), P = m.geometry.attributes.position, q = new V(); p.root.updateWorldMatrix(true, true); const here = placed(m); let y = 1e9; for (let k = 0; k < P.count; k++) y = Math.min(y, q.fromBufferAttribute(P, k).applyMatrix4(here).y); return y; };
+  /** Whether the middle of the ball goes through his glove in the last moments before `end`, seen from the glove, which moves too. */
+  const pierces = (s, p, end) => {
+    const m = leather(p), P = m.geometry.attributes.position, I = m.geometry.index, a = new V(), b = new V(), c = new V(), way = []; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const ball = m.geometry.boundingSphere;
+    for (let t = end - 0.25; t <= end + 1e-6; t += 1 / 120) { s.update(t, camera); p.root.updateWorldMatrix(true, true); way.push(s.ballMesh.position.clone().applyMatrix4(placed(m).invert())); }
+    for (let k = 1; k < way.length; k++) {
+      const o = way[k - 1], d = way[k].clone().sub(o); if (Math.min(o.distanceTo(ball.center), way[k].distanceTo(ball.center)) > ball.radius * 1.5 && d.length() < ball.radius) continue;
+      for (let f = 0; f < I.count; f += 3) { // the crossing of a line and a triangle
+        a.fromBufferAttribute(P, I.getX(f)); b.fromBufferAttribute(P, I.getX(f + 1)).sub(a); c.fromBufferAttribute(P, I.getX(f + 2)).sub(a); const h = d.clone().cross(c), det = b.dot(h); if (Math.abs(det) < 1e-12) continue; const w = o.clone().sub(a), u = w.dot(h) / det; if (u < 0 || u > 1) continue; const e = w.cross(b), v = d.dot(e) / det, x = c.dot(e) / det; if (v >= 0 && u + v <= 1 && x >= 0 && x <= 1) return true;
+      }
+    }
+    return false;
+  };
   /** What keeps a ball at `at` from sitting in his glove, if anything: it has to touch the leather, be on the side of the palm, and be within its own radius of the pocket. */
   const misplaced = (p, at, BALL) => {
     const m = leather(p); if (!m) return 'no glove'; p.root.updateWorldMatrix(true, true);
-    const P = m.geometry.attributes.position, N = m.geometry.attributes.normal, i = m.geometry.attributes.skinIndex.getX(0), here = m.skeleton.bones[i].matrixWorld.clone().multiply(m.skeleton.boneInverses[i]).multiply(m.bindMatrix), q = new V(), far = []; let near = 1e9, facing = 0;
+    const P = m.geometry.attributes.position, N = m.geometry.attributes.normal, here = placed(m), q = new V(), far = []; let near = 1e9, facing = 0;
     for (let k = 0; k < P.count; k++) near = Math.min(near, (far[k] = q.fromBufferAttribute(P, k).applyMatrix4(here).distanceTo(at)));
     for (let k = 0; k < P.count; k++) if (far[k] < near * 1.4) facing += Math.sign(at.clone().sub(q.fromBufferAttribute(P, k).applyMatrix4(here)).dot(new V().fromBufferAttribute(N, k).transformDirection(here)));
     const off = p.model.getObjectByName(`${m.name}Pocket`)?.getWorldPosition(new V()).distanceTo(at) ?? 1e9;
@@ -41,6 +58,8 @@ async () => {
         // whoever ends up with the ball, and when he has it
         const pitched = s.pitch && s.deed && !['foul', 'hurt'].includes(s.deed), B = s.ball, from = pitched ? s.tContact + s.pitch.beyond(1.45) + 0.08 : B && !B.homer ? s.tReach + 0.02 : null; if (from === null) continue;
         const who = pitched ? s.catcher : s.fielder, kind = pitched ? 'pitch' : B.caught ? 'fly' : 'ground ball';
+        if (kind !== 'fly' && pierces(s, who, from - (pitched ? 0.08 : 0.02))) note(`${kind} goes through the leather`, `${at} ${who.name}`);
+        if (kind === 'ground ball') { s.update(s.tReach, camera); const up = lowest(who) - (who === s.pitcher ? who.root.position.y : 0); if (up > 0.05 || up < -0.015) note(`glove not on the ground for a ground ball`, `${at} ${who.name} ${Math.round(up * 100)} cm`); }
         for (const later of [0, 0.35, pitched ? 0.9 : 1.6]) { const t = from + later; if (t > s.tEnd) continue; s.update(t, camera); held++; const why = !s.ballMesh.visible ? 'not to be seen' : misplaced(who, s.ballMesh.position.clone().setY(s.ballMesh.position.y + (window.__shift ?? 0)), s.ballMesh.geometry.parameters.radius); if (why) note(`${kind}, ball ${why}`, `${at} ${who.name} +${later} s`); }
       }
       one.dispose(); await new Promise((r) => setTimeout(r));
