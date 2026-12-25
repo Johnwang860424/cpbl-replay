@@ -77,8 +77,6 @@ export class Play extends Stage {
 
     const last = this.scores[this.scores.length - 1] ?? 0, arrive = Math.max(...this.movers.filter((m) => m.run).map((m) => m.run!.end));
     if (this.walkoff) this.party(last);
-    // --- what to hear
-    const bunt = this.pitchEv.code === 'BUNT'; this.cues.push({ t: this.tContact, kind: bunt ? 'tap' : 'bat', gain: bunt ? 0.5 : B.homer ? 1 : { S: 0.6, M: 0.8, H: 1 }[pa.hard ?? 'M'] ?? 0.8 }); if (!B.homer) this.cues.push({ t: this.tReach, kind: 'glove', gain: B.caught ? 0.45 : 0.22 });
     // --- what to show. A home-run trot is cut from first base to the last ninety feet.
     const R0 = this.tRelease - 0.35, RC = this.tContact - 0.1, R1 = this.tContact + 0.16, R2 = this.tContact + 0.75;
     if (trot) { this.tEnd = last + 2.2; const cut = this.tLand + 2.6, back = Math.max(cut, last - 4.2); this.shots.push({ a: 0, b: cut, rate: 1, replay: false }, { a: back, b: this.tEnd, rate: 1, replay: false }); }

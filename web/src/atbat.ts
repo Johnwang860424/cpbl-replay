@@ -29,10 +29,8 @@ export class AtBat {
   }
   get last() { return this.scenes[this.scenes.length - 1]; }
   /** Screen time -> scene and its own clock. */
-  at(T: number) { const c = this.cuts.find((q) => T <= q.at + q.len) ?? this.cuts[this.cuts.length - 1]; return { scene: c.scene, t: Math.min(c.shot.b, c.shot.a + Math.max(0, T - c.at) * c.shot.rate), replay: c.shot.replay, rate: c.shot.rate }; }
+  at(T: number) { const c = this.cuts.find((q) => T <= q.at + q.len) ?? this.cuts[this.cuts.length - 1]; return { scene: c.scene, t: Math.min(c.shot.b, c.shot.a + Math.max(0, T - c.at) * c.shot.rate), replay: c.shot.replay }; }
   /** Screen time at which the last scene's clock first reads t. */
   when(t: number) { const c = this.cuts.filter((q) => q.scene === this.last && !q.shot.replay), hit = c.find((q) => t <= q.shot.b) ?? c[c.length - 1]; return hit.at + Math.max(0, Math.min(t, hit.shot.b) - hit.shot.a) / hit.shot.rate; }
-  /** Seconds of screen time from T until a scene's clock reads t, live or in the replay, and how fast it runs then. The speed may change on the way. */
-  due(T: number, scene: Stage, replay: boolean, t: number) { const c = this.cuts.find((q) => q.scene === scene && q.shot.replay === replay && t >= q.shot.a && t < q.shot.b); return c && { wait: c.at + (t - c.shot.a) / c.shot.rate - T, rate: c.shot.rate }; }
   dispose() { this.scenes.forEach((s) => s.dispose()); }
 }
