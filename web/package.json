@@ -8,6 +8,7 @@
     "preview": "vite preview",
     "prepare": "git config core.hooksPath .githooks || exit 0",
     "compare": "node compare.mjs",
+    "test": "node --test \"*.test.mjs\"",
     "models": "node models.mjs",
     "models:pack": "node models.mjs pack"
   },
