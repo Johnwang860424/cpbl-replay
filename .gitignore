@@ -10,3 +10,7 @@ data/raw/
 # Mixamo sources and anything built from them must not be redistributed as files
 assets/
 web/public/models/
+
+# Installed agent skills: restore with `npx skills install`, see skills-lock.json
+.agents/skills/
+.claude/skills/

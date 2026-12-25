@@ -9,6 +9,7 @@ How work goes from idea to the live site in this repo.
 - Work that fits in one session skips `/to-spec` and `/to-tickets`.
 - Only the user can start these five. When the next step is one of them, tell the user what to type.
 - `/ask-matt` covers every other situation.
+- The skills are not in git. In a new clone or worktree, run `npx skills install` at the repo root to restore them from `skills-lock.json`.
 
 ## One ticket
 
