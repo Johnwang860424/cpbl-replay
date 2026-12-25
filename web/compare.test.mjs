@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { after, before, describe, test } from 'node:test';
-import { clone, finish } from './throwaway.mjs';
+import { LOCK, RUN, clone, finish, otherThree, typeError } from './throwaway.mjs';
 
-const PORT = 4810, RUN = 'web/src/run.ts', wrong = (s) => `${s}\nexport const wrong: number = 'text';\n`, title = (t) => (s) => s.replace(/<title>[^<]*/, `<title>${t}`);
-const other = (s) => { const j = JSON.parse(s); j.packages['node_modules/three'].version = '0.0.1'; return JSON.stringify(j, null, 2); };
+const PORT = 4810, title = (t) => (s) => s.replace(/<title>[^<]*/, `<title>${t}`);
 const hold = async () => { const s = createServer(); s.listen(PORT, '127.0.0.1'); await once(s, 'listening'); return () => new Promise((r) => s.close(r)); };
 const page = async (path) => { const r = await fetch(`http://127.0.0.1:${PORT}${path}`); return { status: r.status, text: await r.text() }; };
 
@@ -41,11 +40,11 @@ describe('npm run compare', { concurrency: 4 }, () => {
   /** Name, what is done before, the commit named, what it has to say. */
   const refuses = [
     ['an unknown commit', async () => {}, ['nowhere'], /no commit called nowhere/],
-    ['other packages in the commit', async (c) => { c.edit('web/package-lock.json', other); await c.commit(); await c.git('checkout', '-q', 'HEAD~1', '--', 'web/package-lock.json'); }, ['HEAD'], /HEAD needs other packages[^]*three/],
-    ['other packages in the working folder', async (c) => c.edit('web/package-lock.json', other), [], /The working folder needs other packages[^]*three/],
+    ['other packages in the commit', async (c) => { c.edit(LOCK, otherThree); await c.commit(); await c.git('checkout', '-q', 'HEAD~1', '--', LOCK); }, ['HEAD'], /HEAD needs other packages[^]*three/],
+    ['other packages in the working folder', async (c) => c.edit(LOCK, otherThree), [], /The working folder needs other packages[^]*three/],
     ['a missing model', async (c) => c.remove('web/public/models/light.webp'), [], /missing here \(light\.webp\)[^]*npm run models/],
-    ['a commit that cannot be built', async (c) => { c.edit(RUN, wrong); await c.commit(); await c.git('checkout', '-q', 'HEAD~1', '--', RUN); }, ['HEAD'], /HEAD: The build failed[^]*TS2322/],
-    ['a working folder that cannot be built', async (c) => c.edit(RUN, wrong), [], /The working folder: The build failed[^]*TS2322/],
+    ['a commit that cannot be built', async (c) => { c.edit(RUN, typeError); await c.commit(); await c.git('checkout', '-q', 'HEAD~1', '--', RUN); }, ['HEAD'], /HEAD: The build failed[^]*TS2322/],
+    ['a working folder that cannot be built', async (c) => c.edit(RUN, typeError), [], /The working folder: The build failed[^]*TS2322/],
   ];
   for (const [name, prepare, args, says] of refuses) test(`refuses: ${name}`, async () => {
     const c = await clone(); await prepare(c); const was = await c.state(), r = await alone(() => c.script('compare.mjs', args)); assert.equal(r.code, 1, r.said); assert.match(r.said, says); assert.equal(await c.state(), was); assert.deepEqual(c.left(), []);
@@ -54,6 +53,6 @@ describe('npm run compare', { concurrency: 4 }, () => {
     const c = await clone(), r = await alone(async () => { const free = await hold(); try { return await c.script('compare.mjs'); } finally { await free(); } }); assert.equal(r.code, 1, r.said); assert.match(r.said, /port 4810 is taken/);
   });
   for (const stop of [0, 300, 700]) test(`leaves nothing behind when interrupted from ${stop} ms on`, async () => {
-    const c = await clone(), was = await c.state(), r = await alone(() => c.script('compare.mjs', [], { stop })); assert.equal(r.code, 1, r.said); assert.equal(await c.state(), was); assert.deepEqual(c.left(), []);
+    const c = await clone(), was = await c.state(), r = await alone(() => c.script('compare.mjs', [], { stop })); assert.equal(r.code, 1, r.said); assert.match(r.said, /^compare: building main [^\n]*\s*$/); assert.equal(await c.state(), was); assert.deepEqual(c.left(), []);
   });
 });
