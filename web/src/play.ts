@@ -1,18 +1,20 @@
 import * as THREE from 'three';
 import { BASES, MOUND_H, SPOTS } from './diamond.ts';
-import { pickDistinct } from './looks';
-import { covers, coverSpot, cutShort, lastPitch, legsOf, planBall, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
+import { campSpot, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, walkOff, wallAt, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
 import type { Player } from './player';
-import { basePath, leadOff, Run } from './run.ts';
+import { basePath, campRun, leadOff, Run } from './run.ts';
 import { BALL_R, Pitch, PITCH, ss, Stage, SWINGS, V, wrap, type Mark, type Squad, type Swing, type Teams, type View } from './stage';
+
+/** Pace of the running pick-up clip (m/s and metres per frame), and the seconds taken to slow down to it. */
+const SCOOP = 4.3, STEP = SCOOP / 60, SLOW = 0.4;
 
 /** The ball is put in play: contact, the fielder, the runners, and a walk-off party if it comes to that. */
 export class Play extends Stage {
-  mates: { p: Player; run: Run }[] = []; tLand = 0; tReach = 0;
+  tLand = 0; tReach = 0;
   readonly ball: BallPlan; readonly pitch: Pitch; contact = V();
   private fielder: Player; private hitV = V();
   private swing: Swing; private lean = 0; private dip = 0; private tSwing = 0; private tCut = 0; private home0 = V(); private cutFrame = 0;
-  private chaseA = V(); private chaseDir = V(); private chaseV = 0; private chaseStart = 0; private pickAnim = true;
+  private chaseA = V(); private chaseDir = V(); private chaseV = 0; private chaseStart = 0; private pickAnim = true; private chaseRamp = 0.8; private room = 9;
   private cover: { p: Player; run: Run; base: number }[] = []; private catchRun: Run | null = null; private umpRun: Run | null = null;
   private glide: Run | null = null; private stand = V(); private catchAt = V(); private catchYaw = 0;
   private hitTrail: THREE.Mesh; private landing: THREE.Mesh; 
@@ -32,18 +34,17 @@ export class Play extends Stage {
     // --- batted ball
     const B = this.ball, catcher = B.fielder === 1; this.tLand = this.tContact + B.hang; this.tReach = this.tContact + B.reach;
     if (B.caught) { // stand him behind the ball, facing the plate, and send the ball to where his glove will be
-      const F = this.fielder, home = Math.hypot(B.land.x, B.land.z) > 4 ? B.land : V(0, 0, 5), yaw = Math.atan2(-home.x, -home.z), at = B.land.clone().add(V(-Math.sin(yaw) * 0.65, 0, -Math.cos(yaw) * 0.65)), from = F.root.position.clone().setY(0); this.catchYaw = catcher ? Math.PI : yaw;
-      if (catcher) at.copy(B.land).add(V(0, 0, 0.65));
+      const F = this.fielder, home = Math.hypot(B.land.x, B.land.z) > 4 ? B.land : V(0, 0, 5), yaw = Math.atan2(-home.x, -home.z), at = campSpot(B.land, B.fielder), from = F.root.position.clone().setY(0); this.catchYaw = catcher ? Math.PI : yaw;
       F.unpin(); F.root.position.copy(at); F.root.rotation.y = this.catchYaw; F.pose('catch_high', 24); F.pinHips(); this.palm(F, this.catchAt); F.unpin(); F.root.position.copy(from);
       const start = this.tContact + (catcher ? 0.95 : 0.35); this.stand.copy(at);
-      if (from.distanceTo(at) > 2.2) for (let v = 3; v <= 8.6; v += 0.4) { this.glide = new Run(new THREE.CatmullRomCurve3([from, from.clone().lerp(at, 0.5), at]), start, v, 6, 1.4); if (this.glide.end < this.tReach - 0.3) break; }
+      this.glide = campRun(from, at, start, this.tReach);
     }
     this.hitV.copy(B.caught ? this.catchAt : B.land).sub(this.contact).divideScalar(B.hang); this.hitV.y = ((B.homer ? B.land.y : B.caught ? this.catchAt.y : BALL_R) - this.contact.y) / B.hang + 4.905 * B.hang;
 
     // --- batter breaks out of the box
     const full = this.swing === 'hit_single' && !lefty; // the single clip carries a right-hander out of the box by itself
     this.cutFrame = full ? 118 : SWINGS[this.swing][1]; this.tCut = this.tSwing + (this.cutFrame - 1) / 60;
-    b.pose(this.swing, this.cutFrame); const hips = b.bonePos('Hips').setY(0); this.letGo(this.tCut, V(0.75, 0, 0.45));
+    b.pose(this.swing, this.cutFrame); const hips = b.bonePos('Hips').setY(0); this.letGo(this.tCut, V(0.75, 0, 0.45), (t) => this.swinging(t));
     const legs = legsOf(pa), mine = legs[legs.length - 1], trot = B.homer;
     const steps = full ? [hips, hips.clone().add(V(2.2, 0, -0.9)), hips.clone().lerp(BASES[1], 0.5).add(V(0.7, 0, 0.7))] : [hips, hips.clone().add(V(0.35, 0, -1.1)), hips.clone().add(V(2.1, 0, -3.1)), hips.clone().lerp(BASES[1], 0.5).add(V(0.5, 0, 0.5))];
     const go = (leg: Leg, head: THREE.Vector3[], start: number, vmax: number) => { const n = legs.filter((l) => l.to === 4).indexOf(leg), path = basePath(head, leg.from, leg.to, leg.out ? 1.6 : 0, this.walkoff ? undefined : [V(0.75, 0, 1.2), V(0.5 - n * 1.3, 0, 4 + (n % 2) * 0.9)]); /* peel off behind the plate, clear of the next man */ return new Run(path.curve, start, trot ? 6 : vmax, trot ? 3 : 5, path.brake, path.touch); };
@@ -60,7 +61,11 @@ export class Play extends Stage {
     this.chaseStart = this.tContact + (catcher ? 0.95 : 0.35); this.chaseA.copy(f0); this.chaseDir.copy(B.pick).sub(f0).setY(0);
     const far = this.chaseDir.length(); this.chaseDir.normalize(); this.pickAnim = !B.homer && far > 3.2;
     if (this.pickAnim) { const left = V(this.chaseDir.z, 0, -this.chaseDir.x); if (B.fielder > 1) this.chaseA.addScaledVector(left, -0.3); this.chaseDir.copy(B.pick).addScaledVector(left, -0.3).sub(this.chaseA).setY(0).normalize(); }
-    this.chaseV = Math.min(7.6, Math.max(0.1, B.pick.distanceTo(this.chaseA) - (this.pickAnim ? 0.2 : 0.45)) / Math.max(0.5, this.tReach - this.chaseStart - 0.4));
+    const gap = Math.max(0.1, B.pick.distanceTo(this.chaseA) - (this.pickAnim ? 0.2 : 0.45)), span = this.tReach - this.chaseStart; this.chaseV = Math.min(7.6, gap / Math.max(0.5, span - 0.4));
+    if (this.pickAnim) { // slows to the pace of the pick-up over the last steps
+      this.chaseRamp = Math.min(0.8, Math.max(0.2, span - SLOW)); this.chaseV = Math.min(8.2, (gap - (SLOW * SCOOP) / 2) / Math.max(0.3, span - this.chaseRamp / 2 - SLOW / 2)); if (this.chaseV < SCOOP) this.chaseV = gap / Math.max(0.5, span - this.chaseRamp / 2);
+      const at = V(); for (this.room = 0.4; this.room < 6; this.room += 0.2) { at.copy(this.chaseA).addScaledVector(this.chaseDir, gap + this.room); if (Math.hypot(at.x, at.z) > wallAt(at.x, at.z) - 0.9) break; } // and pulls up before the wall
+    }
     for (const [who, base] of covers(B)) {
       const p = this.players[who], a = p.root.position.clone(), to = coverSpot(base, B.cut ? Math.sign(a.x) : 0); if (a.distanceTo(to) < 1.5) continue;
       this.cover.push({ p, base, run: new Run(new THREE.CatmullRomCurve3([a, a.clone().lerp(to, 0.5).add(V(base === 1 && pa.bases0 & 1 ? -2.4 : 0, 0, 0)), to]), this.tContact + 0.45, 5.6, 4, 1.2) });
@@ -68,18 +73,8 @@ export class Play extends Stage {
     if (this.scores.length && !catcher) this.catchRun = new Run(new THREE.CatmullRomCurve3([V(0, 0, 1.55), V(1.9, 0, 0.9), V(4.5, 0, -2.9)], false, 'centripetal'), this.tContact + 0.75, 3.6, 3.5, 0.9); // clear the baseline
     if (this.scores.length || (catcher && B.caught)) { const ux = lefty ? 0.42 : -0.42; const q = catcher && B.pick.x < 0 ? -1 : 1; this.umpRun = new Run(new THREE.CatmullRomCurve3([V(ux, 0, 2.5), V(-1.9 * q, 0, 2.3), V(-3.4 * q, 0, 0.9)], false, 'centripetal'), this.tContact + (catcher ? 0.6 : 1.15), 3, 3.5, 0.9); }
 
-    // --- walk-off: team-mates pour out of the dugout
     const last = this.scores[this.scores.length - 1] ?? 0, arrive = Math.max(...this.movers.filter((m) => m.run).map((m) => m.run!.end));
-    if (this.walkoff) {
-      const hero = this.movers.find((m) => m.leg.to === 4 && !m.leg.out)!, end = hero.run!.at(1e3), taken = new Set(this.movers.map((m) => m.p.name));
-      pickDistinct(Object.keys(bn).filter((n) => !taken.has(n)), hq ? 5 : 2, [hero.p.name]).forEach((n, i) => {
-        const p = add(squad.get(teams.bat, n, '', 'fan', bn[n])); p.show('Hair', false); p.show('Cap', true); p.tagged = false;
-        // far side of the ring first, each swinging round his own side so nobody crosses
-        const a = [0, 1.02, -1.02, 2.04, -2.04][i], ring = (r: number, q: number) => end.clone().add(V(Math.cos(q) * r, 0, Math.sin(q) * r)), dir = a < 0 ? -1 : 1, way = [];
-        for (let q = Math.PI - 0.35; q > Math.abs(a) + 0.5; q -= 0.6) way.push(ring(3 + (i % 3) * 0.35, dir * q));
-        this.mates.push({ p, run: new Run(new THREE.CatmullRomCurve3([V(-22, 0, 8.4 + dir * (0.8 + i * 0.35)), V(-10, 0, 5.6 + dir * (1.3 + i * 0.25)), ...way, ring(1.35, a)], false, 'centripetal'), last - 3.1 + i * 0.32, 7.4, 5, 1.6) });
-      });
-    }
+    if (this.walkoff) this.party(last);
     // --- what to hear
     const bunt = this.pitchEv.code === 'BUNT'; this.cues.push({ t: this.tContact, kind: bunt ? 'tap' : 'bat', gain: bunt ? 0.5 : B.homer ? 1 : { S: 0.6, M: 0.8, H: 1 }[pa.hard ?? 'M'] ?? 0.8 }); if (!B.homer) this.cues.push({ t: this.tReach, kind: 'glove', gain: B.caught ? 0.45 : 0.22 });
     // --- what to show. A home-run trot is cut from first base to the last ninety feet.
@@ -142,14 +137,13 @@ export class Play extends Stage {
     else { const r = this.catchRun, h = r.heading(r.end); this.stopPose(C, r, t, 'victory', 1); C.root.rotation.y = h + wrap(Math.atan2(-1, 0.05) - h) * ss(r.end, r.end + 0.6, t); }
     const U = this.ump, ur = this.umpRun;
     if (ur && t >= ur.start) { if (t < ur.end) this.runPose(U, ur, t, ['victory', 1], 0.35, Math.PI); else { const h = ur.heading(ur.end); this.stopPose(U, ur, t, 'victory', 1); U.root.rotation.y = h + wrap(Math.PI / 2 - h) * ss(ur.end, ur.end + 0.6, t); } }
-    else { U.unpin(); U.root.position.set(b.mirror ? 0.42 : -0.42, 0, 2.5); U.root.rotation.y = Math.PI; } if (!ur || t < ur.start) U.pose('umpire', 1 + (Math.sin(t * 0.9) + 1) * 6, 'victory', 1, ss(tc + 0.4, tc + 1.1, t));
+    else { U.unpin(); U.root.position.set(b.mirror ? 0.42 : -0.42, 0, 2.5); U.root.rotation.y = Math.PI; } if (!ur || t < ur.start) U.pose('umpire', 1 + (Math.sin(t * 0.9) + 1) * 6, 'victory', 1, ur ? ss(ur.start - 0.6, ur.start - 0.05, t) : ss(tc + 0.4, tc + 1.1, t)); if (ur && t < ur.start) this.gather(U, ur.start);
 
     if (B.caught) this.camp(t); else this.chase(t);
     // batter: stance, swing, out of the box
-    const bm = this.movers.find((m) => m.p === b)!, br = bm.run!, sf = 1 + (t - this.tSwing) * 60, cf = SWINGS[this.swing][0];
+    const bm = this.movers.find((m) => m.p === b)!, br = bm.run!;
     if (t < this.tCut) {
-      b.unpin(); b.root.rotation.y = Math.PI; b.root.position.copy(this.home0); b.pose(this.swing, Math.max(1, sf), 'bat_idle', b.loop('bat_idle', t), 1 - ss(this.tSwing - 0.05, this.tSwing + 0.2, t));
-      const w = ss(cf - 21, cf - 3, sf) * (1 - ss(cf + 7, cf + 27, sf)); b.lean(this.lean * w, this.dip * w);
+      this.swinging(t);
     } else if (t < br.end) {
       const at = Math.max(br.start, t - 0.45 + 0.45 * ss(this.tCut, this.tCut + 0.8, t)), k = ss(this.tCut, this.tCut + 0.32, t); this.runPose(b, br, at);
       if (k < 1) { b.root.rotation.y = Math.PI + wrap(br.heading(at) - Math.PI) * k; b.pose('sprint', br.frame(at), this.swing, this.cutFrame, 1 - k); b.pinHips(); }
@@ -161,11 +155,14 @@ export class Play extends Stage {
       if (!run || t < run.start) this.waiting(m, t, tc + 0.8);
       else if (t < run.end) { const to = BASES[(leg.from + 1) % 4]; this.runPose(p, run, t, ['field_idle', idle(p, leg.from)], 0.35, Math.atan2(to.x - m.from.x, to.z - m.from.z) - Math.PI / 2); } else this.settle(m, t);
     }
-    for (const { p, run } of this.mates) {
-      p.root.visible = t > run.start; if (!p.root.visible) continue;
-      if (t < run.end) this.runPose(p, run, t); else { const c = this.movers.find((m) => m.leg.to === 4 && !m.leg.out)!.p.root.position; p.root.rotation.y = Math.atan2(c.x - p.root.position.x, c.z - p.root.position.z); this.stopPose(p, run, t, 'victory', 1 + ((t - run.end) * 66) % 220); const y = Math.atan2(c.x - p.root.position.x, c.z - p.root.position.z), h = run.heading(run.end); p.root.rotation.y = h + wrap(y - h) * ss(run.end, run.end + 0.75, t); }
-    }
+    this.cheering(t);
     this.props(t, camera as THREE.PerspectiveCamera); this.heads(t); this.tags(camera as THREE.PerspectiveCamera);
+  }
+
+  /** The batter from his stance through the swing. */
+  private swinging(t: number) {
+    const b = this.batter, sf = 1 + (t - this.tSwing) * 60, cf = SWINGS[this.swing][0], w = ss(cf - 21, cf - 3, sf) * (1 - ss(cf + 7, Math.min(cf + 27, this.cutFrame), sf));
+    b.unpin(); b.root.rotation.y = Math.PI; b.root.position.copy(this.home0); b.pose(this.swing, Math.max(1, sf), 'bat_idle', b.loop('bat_idle', t), 1 - ss(this.tSwing - 0.05, this.tSwing + 0.2, t)); b.lean(this.lean * w, this.dip * w);
   }
 
   /** Get under a fly ball and catch it. */
@@ -185,18 +182,19 @@ export class Play extends Stage {
     const { fielder: F, ball: B, tReach: tr } = this, [, x, z] = SPOTS[B.fielder], idle = F.loop('field_idle', t), base = Math.atan2(-x, -z);
     const pitching = B.fielder === 0, pf = Math.min(237, 1 + Math.max(0, t - 0.5) * 60);
     if (t < this.chaseStart) { if (F === this.catcher) return; if (pitching) { F.unpin(); F.root.position.set(x, MOUND_H, z); F.root.rotation.y = 0; } else this.readyPose(F, this.chaseA, base, idle, this.chaseStart); return; }
-    const u = t - this.chaseStart, ramp = 0.8, v = this.chaseV, cruise = (q: number) => (q < ramp ? (v * q * q) / (2 * ramp) : v * (q - ramp / 2)), span = tr - this.chaseStart, D = cruise(span), past = Math.max(0, t - tr);
-    const coast = this.pickAnim ? 3.4 : 0.3, want = Math.atan2(this.chaseDir.x, this.chaseDir.z), turn = Math.atan2(Math.sin(want - base), Math.cos(want - base)); let dist = past > 0 ? D + coast * (1 - Math.exp((-past * v) / coast)) : cruise(u);
+    const u = t - this.chaseStart, ramp = this.chaseRamp, v = this.chaseV, span = tr - this.chaseStart, c = this.pickAnim ? Math.min(v, SCOOP) : v, late = (q: number) => Math.max(0, q - span + SLOW), cruise = (q: number) => (q < ramp ? (v * q * q) / (2 * ramp) : v * (q - ramp / 2)) - ((v - c) * late(q) ** 2) / (2 * SLOW), D = cruise(span), past = Math.max(0, t - tr);
+    // after the pick-up: the clip's own steps, then a couple of shorter ones to a stop
+    const ease = this.pickAnim ? Math.min(1.3, this.room) : 0.3, steps = this.pickAnim ? Math.min(40 * STEP, this.room - ease) : 0, tb = steps / c, want = Math.atan2(this.chaseDir.x, this.chaseDir.z), turn = Math.atan2(Math.sin(want - base), Math.cos(want - base)); let gone = past < tb ? past * c : steps + ease * (1 - Math.exp((-(past - tb) * c) / ease)), dist = past > 0 ? D + gone : cruise(u);
     if (B.homer) dist = Math.min(dist, B.pick.distanceTo(this.chaseA) - 0.5);
     F.root.position.copy(this.chaseA).addScaledVector(this.chaseDir, dist); F.root.rotation.y = base + turn * ss(0, 0.5, u);
-    const stride = 1 + ((dist / 5.92) * 64) % 32, pick = 25 + (t - tr) * 60;
+    const stride = 1 + ((dist / 5.92) * 64) % 32, pick = past > 0 ? 25 + gone / STEP : 25 + (t - tr) * 60;
     if (B.homer) { const stop = ss(span - 0.5, span + 0.1, u); F.pose('sprint', stride, 'field_idle', idle, Math.max(1 - ss(0, 0.2, u), stop)); F.pinHips(); return; }
     if (!this.pickAnim) { // a step or two: bend down to it
       const k = ss(-0.45, 0, t - tr) * (1 - ss(0.15, 0.7, t - tr)); F.pose('field_idle', idle, 'scoop', 40, k); F.pinHips(); F.reach('Left', this.mitt.copy(B.pick).setY(0.13), k); return;
     }
     if (pick < 1) F.pose('sprint', stride, pitching ? 'pitch_b' : 'field_idle', pitching ? pf : idle, 1 - ss(0, 0.3, u));
     else if (pick < 11) F.pose('sprint', stride, 'run_pickup', pick, pick / 11);
-    else F.pose('run_pickup', Math.min(73, pick), 'field_idle', idle, ss(55, 90, pick));
+    else { const run = 1 + ((((25 + (gone - 40 * STEP) / 0.0925) % 32) + 32) % 32), k = ss(tb + (1.3 * ease) / c, tb + (1.3 * ease) / c + 0.45, past); if (past < tb) F.pose('run_pickup', pick, 'sprint', run, ss(steps - 6 * STEP, steps, gone)); else F.pose('sprint', run, 'field_idle', idle, k); }
     F.pinHips(); F.reach('Left', this.mitt.copy(B.pick).setY(0.13), ss(12, 24, pick) * (1 - ss(26, 34, pick)));
   }
 
@@ -216,13 +214,15 @@ export class Play extends Stage {
     if (t < tc) b.look(bp, 0.92); else if (t < this.tCut) b.look(bp, 0.92 * (this.ball.homer ? 1 : 1 - ss(tc + 0.35, tc + 0.7, t)));
     this.catcher.look(bp, 0.9); this.ump.look(t < tc + 0.8 || !done ? bp : V(0, 0.6, 0), 0.85);
     this.players.slice(2, 9).forEach((p) => { if (p !== this.fielder || this.ball.caught || t < this.chaseStart || t > this.tReach + 0.7) p.look(p === this.fielder && (!this.ball.caught || t > this.tReach + 0.5) ? V(0, 1.5, 0) : see, 0.9); });
-    const ahead = (p: Player, run: Run) => { const h = run.heading(Math.min(t, run.end)), at = p.root.position; p.look(V(at.x + Math.sin(h) * 12, 1.35, at.z + Math.cos(h) * 12), 0.85); };
-    for (const { p, run } of this.movers) { if (p === b && t < this.tCut) continue; if (!run || t < run.start || t > run.end) p.look(see, 0.85); else ahead(p, run); }
-    for (const { p, run } of this.mates) if (t > run.start && t < run.end) ahead(p, run);
-    if (this.catchRun && t > this.catchRun.start && t < this.catchRun.end) ahead(this.catcher, this.catchRun);
+    for (const { p, run } of this.movers) { if (p === b && t < this.tCut) continue; if (!run || t < run.start || t > run.end) p.look(see, 0.85); else this.ahead(p, run); }
+    for (const { p, run } of this.mates) if (t > run.start && t < run.end) this.ahead(p, run);
+    if (this.catchRun && t > this.catchRun.start && t < this.catchRun.end) this.ahead(this.catcher, this.catchRun);
   }
 
-  private get seen() { return this.ball.homer ? this.tLand + 0.9 : Math.max(this.tContact + 1.6, this.tReach + (this.ball.cut ? 0.35 : -0.15)); }
+  /** When the camera is done with the ball: once it is fielded, or sooner if somebody is about to score. */
+  private get seen() { const B = this.ball, s = B.homer ? this.tLand + 0.9 : Math.max(this.tContact + 1.6, this.tReach + (B.cut ? (this.put.length ? 0.1 : 0.35) : -0.15)); return B.homer || B.caught || !this.scores.length ? s : Math.min(s, Math.max(this.tLand + 0.25, this.scores[0] - 1.1)); }
+  /** Runners put out on the way to a base, in the order it happens. */
+  private get put() { return this.ball.caught ? [] : this.movers.filter((m) => m.leg.out && m.run).sort((a, b) => a.run!.end - b.run!.end); }
   /** How far the camera has got through following the ball, 0-1. */
   follow(t: number) { return ss(this.tContact, this.seen, t); }
   view(t: number, replay: boolean): View {
@@ -232,7 +232,7 @@ export class Play extends Stage {
     }
     return replay ? 'side' : t < this.tContact + 0.28 ? 'tv' : t < this.seen ? 'fly' : this.star(t).to === 4 ? 'home' : 'base';
   }
-  star(t: number) { const all = this.movers; this.movers = all.filter((m) => (m.p !== this.batter || !this.ball.caught) && (m.p === this.batter || m.leg.to > m.leg.from)); try { return super.star(t); } finally { this.movers = all; } } // nobody follows a man who is out
+  star(t: number) { if (!this.scores.some((x) => t < x + 0.9)) { const m = this.put.find((q) => t < q.run!.end) ?? this.put[this.put.length - 1]; if (m) return { p: m.p, to: m.leg.to }; } const all = this.movers; this.movers = all.filter((m) => (m.p !== this.batter || !this.ball.caught) && (m.p === this.batter || m.leg.to > m.leg.from)); try { return super.star(t); } finally { this.movers = all; } } // an out is the story, unless a run is coming in; nobody follows a man caught in the air
   /** When everybody is where he is going. */
   get still() { return Math.max(this.tContact + 1.5, ...this.movers.filter((m) => m.run && m.leg.to !== m.leg.from).map((m) => (m.leg.to === 4 && !m.leg.out ? m.run!.when(BASES[0]) : m.run!.end - 0.6))); }
   /** When the last out of the play can be seen. */

@@ -195,7 +195,6 @@ src_low = duplicate(part["Body"], "src_low", lambda c: abs(c.x) < 0.35 and 0.35 
 hem = min((pants.matrix_world @ v.co).z for v in pants.data.vertices)
 t_short, t_low = world_bvh(pants), world_bvh(src_low)
 SEG, CUFF, TOP = 40, 0.355, hem + 0.17
-M_PANTS2 = material("pantsLeg")
 leg_objs = []
 for sx in (1, -1):
     zs = [TOP - (TOP - CUFF) * i / 30 for i in range(31)]
@@ -230,7 +229,7 @@ for sx in (1, -1):
         for k in range(SEG):
             a_, b_ = i * SEG + k, i * SEG + (k + 1) % SEG
             faces.append((a_, a_ + SEG, b_ + SEG, b_))
-    o = mesh_object("leg", verts, faces, M_PANTS2)
+    o = mesh_object("leg", verts, faces, M_PANTS)
     copy_weights(o, [pants, src_low]); bind_world(o); leg_objs.append(o)
 # trim the shorts where the new leg takes over
 bm = bmesh.new(); bm.from_mesh(pants.data)
@@ -242,7 +241,7 @@ for _ in range(14):
            for v in bm.verts if v.link_edges and not v.is_boundary and zs_[v] < 0.9}
     for v, c in new.items():
         v.co = c
-# seat the cloth just outside the new legs, with a level hem, so the seam reads as one garment
+# bring the cloth onto the new legs, with a level hem, ready to be sewn to them
 t_new = [BVHTree.FromPolygons([o.matrix_world @ v.co for v in o.data.vertices], [p.vertices[:] for p in o.data.polygons]) for o in leg_objs]
 inv_p = pants.matrix_world.inverted()
 for v in bm.verts:
@@ -254,14 +253,68 @@ for v in bm.verts:
         ax = leg_axis(c); d = Vector((c.x - ax.x, c.y - ax.y, 0)); z = min(c.z, TOP - 0.006)
         ax0 = leg_axis(Vector((c.x, 0, z))); hit = t_new[0 if c.x > 0 else 1].ray_cast(ax0, d.normalized(), 0.3)[3]
         if hit:
-            d = d.lerp(d.normalized() * (hit + 0.0025), k)
+            d = d.lerp(d.normalized() * hit, k)
         c = Vector((ax.x + d.x, ax.y + d.y, c.z))
     v.co = inv_p @ c
 bm.to_mesh(pants.data); bm.free()
 set_material(pants, M_PANTS)
 bpy.data.objects.remove(src_low)
-activate(leg_objs[0]); leg_objs[1].select_set(True); bpy.ops.object.join()
-leg_objs[0].name = "PantsLegs"; pants.name = "Pants"
+activate(pants)
+for o in leg_objs:
+    o.select_set(True)
+bpy.ops.object.join(); pants.name = "Pants"
+set_material(pants, M_PANTS)
+
+
+def sew(o, seam):
+    """Join each leg to the shorts at height `seam`, then relax shape and skin weights across the join so no line shows."""
+    bm = bmesh.new(); bm.from_mesh(o.data); mw, inv = o.matrix_world, o.matrix_world.inverted()
+    z = lambda v: (mw @ v.co).z
+    # legs reach up under the shorts: cut them off just below the hem. Only their rings are quads' columns of SEG.
+    legs_ = [i for i in islands(bm) if min(z(v) for v in i) < knee_z]
+    assert len(legs_) == 2, [len(i) for i in legs_]
+    bmesh.ops.delete(bm, geom=[v for i in legs_ for v in i if z(v) > seam - 0.006], context="VERTS")
+    for sx in (1, -1):
+        edges = [e for e in bm.edges if e.is_boundary and all((mw @ v.co).x * sx > 0 and abs(z(v) - seam) < 0.03 for v in e.verts)]
+        r = bmesh.ops.bridge_loops(bm, edges=edges); print("KEY sewn", sx, len(edges), "edges ->", len(r["faces"]), "faces")
+        assert r["faces"]
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    near = {v: smooth(0.085, 0.02, abs(z(v) - seam)) for v in bm.verts}
+    near = {v: k for v, k in near.items() if k > 0 and not v.is_boundary}
+    dl = bm.verts.layers.deform.active
+    for _ in range(12):
+        co, wt = {}, {}
+        for v, k in near.items():
+            around = [e.other_vert(v) for e in v.link_edges]
+            co[v] = v.co.lerp(sum((a.co for a in around), Vector()) / len(around), 0.5 * k)
+            mix = {g: w * (1 - 0.5 * k) for g, w in v[dl].items()}
+            for a in around:
+                for g, w in a[dl].items():
+                    mix[g] = mix.get(g, 0) + w * 0.5 * k / len(around)
+            wt[v] = mix
+        for v in near:
+            v.co = co[v]; v[dl].clear()
+            for g, w in wt[v].items():
+                if w > 0.003:
+                    v[dl][g] = w
+    bm.to_mesh(o.data); bm.free()
+
+
+def islands(bm):
+    left, out = set(bm.verts), []
+    while left:
+        todo, got = [left.pop()], []
+        while todo:
+            v = todo.pop(); got.append(v)
+            for e in v.link_edges:
+                w = e.other_vert(v)
+                if w in left:
+                    left.remove(w); todo.append(w)
+        out.append(got)
+    return out
+
+
+sew(pants, TOP - 0.035)
 socks = part["Socks"]; socks.name = "Socks"; set_material(socks, M_SOCK)
 edit_world(socks, lambda co, n: co + n * 0.002)
 bpy.data.objects.remove(shirt)
@@ -441,35 +494,80 @@ skin_rigid(join(cage, "CatcherMask"), "Head")
 
 M_GUARD = material("guard", (0.05, 0.05, 0.1), 0.45)
 t_jersey = world_bvh(jersey)
-NX, NZ = 24, 30
+NX, NZ, GZ, GH = 24, 30, 1.235, 0.215
+
+
+def guard_half(v):
+    """Half width of the guard at height v (-1 bottom, 1 top): a tapered shield."""
+    return 0.168 * (1 - 0.30 * smooth(0.35, 1.0, v) - 0.38 * smooth(-0.45, -1.0, v))
+
+
+def under_guard(c):
+    """1 where the guard covers the cloth, fading out just inside its edge."""
+    v = (c.z - GZ) / GH
+    if abs(v) > 1.1 or c.y > 0.06:
+        return 0.0
+    return smooth(1.02, 0.86, abs(c.x) / guard_half(max(-1, min(1, v)))) * smooth(1.04, 0.9, abs(v))
+
+
 verts, faces = [], []
 for j in range(NZ + 1):
     v = j / NZ * 2 - 1
-    half = 0.168 * (1 - 0.30 * smooth(0.35, 1.0, v) - 0.38 * smooth(-0.45, -1.0, v))   # tapered shield outline
     for i in range(NX + 1):
         u = i / NX * 2 - 1
-        x, z = u * half, 1.235 + v * 0.215 + 0.03 * abs(u) ** 2 * (1 if v > 0 else 0.6)
+        x, z = u * guard_half(v), GZ + v * GH + 0.012 * abs(u) ** 2 * (1 if v > 0 else 0.6)
         hit = t_jersey.ray_cast(Vector((x, -1, z)), Vector((0, 1, 0)))[0]
-        verts.append((x, (hit.y if hit else -0.08) - 0.024 + 0.012 * abs(u) ** 4, z))
+        verts.append([x, hit.y if hit else -0.08, z])
+# an even shell over the folds of the shirt: never closer than the cloth, the rim smoothed along itself
+cloth = [v[1] for v in verts]
+at = lambda j, i: j * (NX + 1) + i
+for _ in range(30):
+    ny = [v[1] for v in verts]
+    for j in range(NZ + 1):
+        for i in range(NX + 1):
+            ring = [(j, i - 1), (j, i + 1)] if j in (0, NZ) else [(j - 1, i), (j + 1, i)] if i in (0, NX) else [(j, i - 1), (j, i + 1), (j - 1, i), (j + 1, i)]
+            ring = [at(*q) for q in ring if 0 <= q[0] <= NZ and 0 <= q[1] <= NX]
+            ny[at(j, i)] = min(cloth[at(j, i)], (sum(verts[q][1] for q in ring) / len(ring) + verts[at(j, i)][1]) / 2)
+    for v, y in zip(verts, ny):
+        v[1] = y
 for _ in range(6):
     ny = [v[1] for v in verts]
     for j in range(1, NZ):
         for i in range(1, NX):
-            k = j * (NX + 1) + i
-            ny[k] = (verts[k - 1][1] + verts[k + 1][1] + verts[k - NX - 1][1] + verts[k + NX + 1][1]) / 4
-    verts = [(v[0], y, v[2]) for v, y in zip(verts, ny)]
+            ny[at(j, i)] = (verts[at(j, i - 1)][1] + verts[at(j, i + 1)][1] + verts[at(j - 1, i)][1] + verts[at(j + 1, i)][1]) / 4
+    for v, y in zip(verts, ny):
+        v[1] = y
 # quilted pads
-verts = [(x, y + 0.007 * (abs(((z * 12.5) % 1) - 0.5) * 2) ** 8, z) for x, y, z in verts]
+verts = [(x, y - 0.022 + 0.007 * (abs(((z * 12.5) % 1) - 0.5) * 2) ** 8, z) for x, y, z in verts]
 for j in range(NZ):
     for i in range(NX):
         k = j * (NX + 1) + i
         faces.append((k, k + 1, k + NX + 2, k + NX + 1))
 chest = mesh_object("ChestGuard", verts, faces, M_GUARD)
-m = chest.modifiers.new("s", "SOLIDIFY"); m.thickness = 0.022; m.offset = -1
+copy_weights(chest, [jersey])
+bm = bmesh.new(); bm.from_mesh(chest.data); dl = bm.verts.layers.deform.active      # stiff: the arms do not pull it about
+names_ = {g.index: g.name for g in chest.vertex_groups}
+for v in bm.verts:
+    for g in list(v[dl].keys()):
+        v[dl][g] *= 0 if "Arm" in names_[g] else 0.35 if "Shoulder" in names_[g] else 1
+for _ in range(10):
+    new = {}
+    for v in bm.verts:
+        mix = {}
+        for a in [v] + [e.other_vert(v) for e in v.link_edges]:
+            for g, w in a[dl].items():
+                mix[g] = mix.get(g, 0) + w
+        tot = sum(mix.values()); new[v] = {g: w / tot for g, w in mix.items() if w / tot > 0.004}
+    for v, mix in new.items():
+        v[dl].clear()
+        for g, w in mix.items():
+            v[dl][g] = w
+bm.to_mesh(chest.data); bm.free()
+m = chest.modifiers.new("s", "SOLIDIFY"); m.thickness = 0.03; m.offset = -1
 activate(chest); bpy.ops.object.modifier_apply(modifier="s")
-copy_weights(chest, [jersey]); bind_world(chest)
+bind_world(chest)
 
-t_leg = [world_bvh(o) for o in (socks, leg_objs[0])]
+t_leg = [world_bvh(o) for o in (socks, pants)]
 shins = []
 for side, sx in (("Left", 1), ("Right", -1)):
     verts, faces = [], []
@@ -608,6 +706,34 @@ goatee = np.exp(-((px / 0.025) ** 2 + ((pz - 1.543) / 0.0165) ** 2) ** 2) * st(-
 arch = 1.6665 + 0.0065 * np.sin(np.clip((ax_ - 0.012) / 0.046, 0, 1) * 2.3)
 brow = g(pz, arch, 0.0052) * st(0.010, 0.016, ax_) * st(0.062, 0.052, ax_) * st(-0.05, -0.075, py)
 side = st(0.076, 0.082, ax_) * st(-0.055, -0.045, py) * st(-0.012, -0.022, py) * st(1.60, 1.612, pz) * st(1.70, 1.68, pz)
+# The source picture has dark rings painted round the eyes and down beside the bridge of the nose. The scene lights the
+# face already, so lift those to the tone of the cheek: divide out the broad shading, keep the fine detail.
+sk = tex.image; arr = np.empty(SKIN * SKIN * 4, np.float32); sk.pixels.foreach_get(arr); arr = arr.reshape(SKIN, SKIN, 4)
+up = lambda a: np.repeat(np.repeat(a, SKIN // RES, 0), SKIN // RES, 1)
+
+
+def soften(a, r, w):
+    """Weighted blur: pixels with w = 0 (openings, brows, hair) lend nothing to their neighbours."""
+    k = np.exp(-(np.arange(-3 * r, 3 * r + 1) / r) ** 2 / 2)
+    run = lambda m: np.apply_along_axis(lambda q: np.convolve(q, k, "same"), 0, np.apply_along_axis(lambda q: np.convolve(q, k, "same"), 1, m))
+    return run(a * w) / np.maximum(run(w), 1e-4)
+
+
+eye_x = float(np.mean(np.abs([(part["Eyelashes"].matrix_world @ v.co).x for v in part["Eyelashes"].data.vertices])))
+print("KEY eye x", round(eye_x, 4), "z", round(eye_z, 4))
+socket = np.exp(-(((ax_ - eye_x) / 0.030) ** 2 + ((pz - eye_z + 0.008) / 0.022) ** 2) ** 2)
+bridge = np.exp(-(((ax_ - 0.012) / 0.014) ** 2 + ((pz - eye_z + 0.012) / 0.03) ** 2) ** 2)
+ring = np.maximum(socket, bridge) * st(-0.05, -0.075, py) * (1 - np.clip(brow, 0, 1)) * ok
+face_ = ok * st(-0.05, -0.075, py) * (1 - np.clip(brow * 1.5, 0, 1)) * st(1.585, 1.60, pz) * st(1.69, 1.68, pz)
+lum = arr[..., :3].mean(2); dark = up(ok) * st(0.42, 0.28, lum)                       # the rim of the eye openings spills onto the lids
+clean = up(face_) * (lum > 0.36); cheek_ = up(g(ax_, 0.045, 0.012) * g(pz, 1.618, 0.010) * ok * front)
+tone_ = (arr[..., :3] * cheek_[..., None]).sum((0, 1)) / cheek_.sum(); print("KEY cheek tone", tone_.round(3))
+for c_ in range(3):
+    broad = soften(arr[..., c_], 9, clean.astype(np.float32) + 1e-6)
+    gain = np.clip(tone_[c_] * 0.97 / np.maximum(broad, 0.05), 1, 2.2)
+    w_ = soften(up(ring), 4, np.ones((SKIN, SKIN), np.float32)); own = arr[..., c_] * (1 - dark * w_) + broad * 0.9 * dark * w_   # lashes keep a soft line
+    arr[..., c_] = np.clip(own * (1 + (gain - 1) * w_ * (1 - 0.25 * dark)), 0, 1)
+sk.pixels.foreach_set(arr.ravel()); sk.update(); sk.pack()
 scalp = np.maximum(st(1.688, 1.712, pz), st(-0.01, 0.018, py) * st(1.57, 1.60, pz))
 mask = np.zeros((RES, RES * 2, 4), np.float32); mask[..., 3] = 1
 for i, ch in enumerate((beard, stache, goatee)):
@@ -656,8 +782,25 @@ def bulk(c, n):
     return n * (0.014 * torso + 0.012 * legs_ + 0.007 * arm_) + Vector((0, -0.024 * belly, 0))
 
 
-for o in (jersey, under, pants, leg_objs[0], chest):
+from mathutils.kdtree import KDTree
+front_ = [(jersey.matrix_world @ v.co, (jersey.matrix_world.to_3x3() @ v.normal).normalized()) for v in jersey.data.vertices]
+front_ = [(c, n) for c, n in front_ if n.y < 0.35]
+kd_front = KDTree(len(front_))
+for i, (c, _) in enumerate(front_):
+    kd_front.insert(c, i)
+kd_front.balance()
+
+
+def smoothed_bulk(c):
+    got = [front_[i] for _, i, _ in kd_front.find_n(c, 24)]
+    return sum((bulk(p, n) for p, n in got), Vector()) / len(got)
+
+
+for o in (jersey, under, pants):
     shape(o, "Bulk", bulk)
+# the guard is carried by the cloth below it, so it grows with the jersey instead of along its own normals
+shape(chest, "Bulk", lambda c, n: smoothed_bulk(c))
+shape(jersey, "Guarded", lambda c, n: -n * 0.03 * under_guard(c) if n.y < 0.35 else Vector())
 
 # ------------------------------------------------------------------ bat: its own bone so clips can animate it
 activate(arm)

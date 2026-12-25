@@ -7,13 +7,19 @@ await Promise.all([MeshoptSimplifier.ready, MeshoptEncoder.ready, MeshoptDecoder
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 const tris = (m) => m.listPrimitives().reduce((s, p) => s + p.getIndices().getCount() / 3, 0);
 
+/** Simplify with an eye on the shading: plain simplification keeps the outline but leaves streaks across a face. */
+function simplifyShaded(p, ratio, error) {
+  const I = Uint32Array.from(p.getIndices().getArray()), el = (s) => { const a = p.getAttribute(s), n = a.getElementSize(), out = new Float32Array(a.getCount() * n), v = []; for (let i = 0; i < a.getCount(); i++) { a.getElement(i, v); out.set(v, i * n); } return out; };
+  const [J] = MeshoptSimplifier.simplifyWithAttributes(I, el('POSITION'), 3, el('NORMAL'), 3, [0.6, 0.6, 0.6], null, Math.floor((I.length * ratio) / 3) * 3, error); p.getIndices().setArray(J); F.compactPrimitive(p);
+}
+
 async function lighten(src, out, want, drop, tidy) {
   const doc = await io.read(src), root = doc.getRoot(); let a = 0, b = 0;
   for (const n of root.listNodes()) if (drop.includes(n.getName())) { n.getMesh()?.dispose(); n.dispose(); }
   await doc.transform(F.weld());
   for (const n of root.listNodes()) {
     const m = n.getMesh(); if (!m) continue; const k = want[n.getName()] ?? want['*'], t = tris(m), ratio = Math.min(1, k <= 1 ? k : k / t); a += t;
-    if (ratio < 1) for (const p of m.listPrimitives()) F.simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio, error: want.error ?? 0.02, lockBorder: false }); b += tris(m); console.log('  ', n.getName(), t, '->', tris(m));
+    if (ratio < 1) for (const p of m.listPrimitives()) if (want.shaded?.includes(n.getName())) simplifyShaded(p, ratio, 0.05); else F.simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio, error: want.error ?? 0.02, lockBorder: false }); b += tris(m); console.log('  ', n.getName(), t, '->', tris(m));
   }
   await tidy?.(doc); await doc.transform(F.prune({ keepAttributes: true }), F.dedup({ propertyTypes: ['Accessor', 'Mesh', 'Texture'] }), /* materials that look alike still mean different cloth */ F.reorder({ encoder: MeshoptEncoder }), F.quantize(), F.meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
   await io.write(out, doc); console.log(out, a, '->', b, 'triangles');
@@ -36,7 +42,7 @@ function sift(p, keep) {
   p.getIndices().setArray(new I.constructor(out)); F.compactPrimitive(p); console.log('   pieces kept', out.length / 3, 'of', I.length / 3);
 }
 await lighten('../assets/build/c.glb', 'public/models/player-lite.glb',
-  { Body: 3600, Hair: 1500, Jersey: 1900, Pants: 1300, PantsLegs: 1300, Shoes: 900, Undershirt: 900, Glove: 900, Mitt: 1000, CatcherMask: 2200, ChestGuard: 900, ShinGuards: 1100, Helmet: 1000, Cap: 800, Socks: 400, BatMesh: 1, '*': 1 }, ['Eyelashes'],
+  { shaded: ['Body'], Body: 4800, Hair: 1500, Jersey: 1900, Pants: 2600, Shoes: 900, Undershirt: 900, Glove: 900, Mitt: 1000, CatcherMask: 2200, ChestGuard: 900, ShinGuards: 1100, Helmet: 1000, Cap: 800, Socks: 400, BatMesh: 1, '*': 1 }, ['Eyelashes'],
   async (doc) => { // no normal maps, and half-size pictures
     for (const m of doc.getRoot().listMaterials()) { m.setNormalTexture(null); m.setMetallicRoughnessTexture(null); m.setOcclusionTexture(null); m.getExtension('KHR_materials_specular')?.dispose(); }
     for (const t of doc.getRoot().listTextures()) { const img = t.getImage(), s = sharp(img), { width } = await s.metadata(); if (width > 512) t.setImage(new Uint8Array(await s.resize(512).webp({ quality: 84 }).toBuffer())).setMimeType('image/webp'); }

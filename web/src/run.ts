@@ -7,8 +7,10 @@ import { BASES } from './diamond.ts';
  */
 const PLANT = 0.0, STRIDE = 2.96; // metres per 32-frame sprint cycle; a foot is planted every half cycle
 export class Run {
-  len: number; private marks: { d: number; f: number }[] = [];
-  constructor(public curve: THREE.Curve<THREE.Vector3>, public start: number, public vmax: number, public acc = 5, public brake = 0, touch: THREE.Vector3[] = []) {
+  // plain fields: node runs this file as it is for pipeline/check-plans.mjs
+  curve: THREE.Curve<THREE.Vector3>; start: number; vmax: number; acc: number; brake: number; len: number; private marks: { d: number; f: number }[] = [];
+  constructor(curve: THREE.Curve<THREE.Vector3>, start: number, vmax: number, acc = 5, brake = 0, touch: THREE.Vector3[] = []) {
+    this.curve = curve; this.start = start; this.vmax = vmax; this.acc = acc;
     curve.arcLengthDivisions = 800; curve.updateArcLengths(); this.len = curve.getLength(); this.brake = Math.min(brake, this.len * 0.45);
     this.marks.push({ d: 0, f: 0 });
     for (const p of touch) { const d = this.nearest(p) + PLANT, last = this.marks[this.marks.length - 1], raw = last.f + ((d - last.d) / STRIDE) * 32; this.marks.push({ d, f: Math.round((raw - 13) / 16) * 16 + 13 }); }
@@ -36,6 +38,13 @@ const V = (x: number, z: number) => new THREE.Vector3(x, 0, z), wrap = (b: numbe
 /** Outward (away from the infield) unit vector on the way from base b to b + 1. */
 const outOf = (b: number) => { const a = wrap(b), c = wrap(b + 1), d = c.clone().sub(a).normalize(); return V(-d.z, d.x); };
 export const leadOff = (b: number) => wrap(b).clone().lerp(wrap(b + 1), 0.14).addScaledVector(outOf(b), b === 2 ? 0.9 : 0.25);
+
+/** Run to where a fly ball comes down, no faster than it takes to be there and still by `by`. Null if a step will do. */
+export function campRun(from: THREE.Vector3, to: THREE.Vector3, start: number, by: number) {
+  if (from.distanceTo(to) <= 2.2) return null; let run!: Run;
+  for (let v = 3; v <= 8.6; v += 0.4) { run = new Run(new THREE.CatmullRomCurve3([from, from.clone().lerp(to, 0.5), to]), start, v, 6, 1.4); if (run.end < by - 0.3) break; }
+  return run;
+}
 
 /**
  * Path round the bases. `head` is where the runner starts (plus any steps out of the box),

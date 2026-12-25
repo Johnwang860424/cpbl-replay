@@ -5,7 +5,8 @@ import { BASES, MOUND_H, SPOTS } from './diamond.ts';
 import { moundHeight } from './field';
 import type { Ev, Game, Leg, PA } from './plan.ts';
 import { Player, type Kit, type Team } from './player';
-import type { Run } from './run.ts';
+import { pickDistinct } from './looks';
+import { Run } from './run.ts';
 
 export const PITCH: Record<string, [string, string]> = {
   FF: ['四縫線速球', '#ff4d4d'], SI: ['伸卡／二縫', '#ff9a3c'], FC: ['卡特球', '#c97b4a'], SL: ['滑球', '#ffd23c'], SW: ['橫掃球', '#e8c86a'],
@@ -82,6 +83,7 @@ export abstract class Stage {
   protected active: Player[] = [];
   protected ballMesh: THREE.Mesh; protected zone = new THREE.Group(); protected dot: THREE.Mesh | null = null; protected pitchTrail: THREE.Mesh | null = null;
   protected p0 = V(); protected mitt = V(); protected mittAt = V(); protected now = 0; protected bn: Record<string, string>;
+  mates: { p: Player; run: Run }[] = [];
   protected add = (p: Player) => { this.players.push(p); return p; };
 
   constructor(protected squad: Squad, game: Game, readonly pa: PA, protected teams: Teams, readonly pitchEv: Ev, marks: Mark[], protected hq: boolean) {
@@ -127,17 +129,19 @@ export abstract class Stage {
     const s = this.sweet(); b.root.position.x += at.x - s.x; b.root.position.z += at.z - s.z; return { clip, lean, dip, home: b.root.position.clone() };
   }
 
-  private drop: { mesh: THREE.Mesh; at: number; from: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; drift: THREE.Vector3 } | null = null;
-  /** Let go of the bat at time `at`, from the pose the batter is in now. */
-  protected letGo(at: number, drift: THREE.Vector3) {
+  private drop: { mesh: THREE.Mesh; at: number; from: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; drift: THREE.Vector3; axis: THREE.Vector3; spin: number; v: THREE.Vector3 } | null = null;
+  /** Let go of the bat at time `at`. `pose` puts the batter as he is at a given moment; the bat keeps the turn and speed it had. */
+  protected letGo(at: number, drift: THREE.Vector3, pose: (t: number) => void) {
+    const held = (t: number) => { pose(t); this.batter.root.updateWorldMatrix(true, true); const m = this.batter.bone('Bat').matrixWorld, up = V().setFromMatrixColumn(m, 1).normalize(); return { up, from: V().setFromMatrixPosition(m).addScaledVector(up, 0.45) }; }, dt = 1 / 60, was = held(at - dt), { up, from } = held(at);
+    const axis = was.up.clone().cross(up), spin = Math.min(9, was.up.angleTo(up) / dt), v = from.clone().sub(was.from).divideScalar(dt).clampLength(0, 3); if (axis.lengthSq() < 1e-10) axis.set(0, 1, 0); axis.normalize();
     const prof = [[0, 0], [0.025, 0.004], [0.014, 0.026], [0.013, 0.26], [0.025, 0.55], [0.033, 0.78], [0.024, 0.853], [0, 0.856]].map(([x, y]) => new THREE.Vector2(x, y));
     const mesh = new THREE.Mesh(new THREE.LatheGeometry(prof, 18).translate(0, -0.45, 0), this.batter.wood.clone()); mesh.castShadow = true; this.group.add(mesh);
-    this.batter.root.updateWorldMatrix(true, true); const bone = this.batter.bone('Bat'), up = V().setFromMatrixColumn(bone.matrixWorld, 1).normalize(), from = V().setFromMatrixPosition(bone.matrixWorld).addScaledVector(up, 0.45), flat = V(up.x, 0, up.z); if (flat.lengthSq() < 0.02) flat.set(0.8, 0, 0.6);
-    this.drop = { mesh, at, from, q0: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), up), q1: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), flat.normalize()), drift };
+    const flat = V(up.x, 0, up.z); if (flat.lengthSq() < 0.02) flat.set(0.8, 0, 0.6);
+    this.drop = { mesh, at, from, q0: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), up), q1: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), flat.normalize()), drift, axis, spin, v };
   }
   protected fallingBat(t: number) {
     const d = this.drop; if (!d) return; d.mesh.visible = t >= d.at; if (!d.mesh.visible) return;
-    const fall = Math.sqrt(Math.max(0.05, d.from.y - 0.035) / 4.905), k = Math.min(1, (t - d.at) / fall); d.mesh.position.copy(d.from).addScaledVector(d.drift, k); d.mesh.position.y = Math.max(0.035, d.from.y - (d.from.y - 0.035) * k * k); d.mesh.quaternion.slerpQuaternions(d.q0, d.q1, ss(0, 1, k));
+    const fall = Math.sqrt(Math.max(0.05, d.from.y - 0.035) / 4.905), k = Math.min(1, (t - d.at) / fall), carry = 0.1 * (1 - Math.exp(-(t - d.at) / 0.1)); d.mesh.position.copy(d.from).addScaledVector(d.drift, k * k * (3 - 2 * k)).addScaledVector(d.v, carry); d.mesh.position.y = Math.max(0.035, d.from.y - (d.from.y - 0.035) * k * k); d.mesh.quaternion.setFromAxisAngle(d.axis, d.spin * carry).multiply(d.q0).slerp(d.q1, ss(0, 1, k));
   }
 
   abstract update(t: number, camera: THREE.Camera): void;
@@ -158,11 +162,42 @@ export abstract class Stage {
   protected crouch(t: number, rise: number, still: boolean) {
     const C = this.catcher, tc = this.tContact, at = this.mittAt, track = ss(this.tRelease + 0.1, tc - 0.03, t), hold = ss(0.7, 1.3, t) * (1 - ss(this.grab, this.grab + 0.35, t)), back = Math.min(this.grab + 1.1, rise - 0.05);
     const low = 1 - ss(0.38, 0.82, at.y), down = track * (1 - ss(Math.min(this.grab + 0.1, back - 0.3), back, t)); // how far he has to get down for it
-    C.unpin(); C.root.position.set((at.x + 0.08) * 0.78 * down, 0, 1.55); /* slides over with the pitch */ C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t));
+    C.unpin(); C.root.position.set((at.x + 0.08) * 0.78 * down, 0, 1.55); /* slides over with the pitch */ C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); this.gather(C, rise);
     C.bow(0.85 * low * down, 0); C.root.updateWorldMatrix(true, true);
     // above the knees the mitt points up and takes the ball over the wrist; below, it turns over
-    this.mitt.copy(at); this.mitt.x += 0.1; this.mitt.y += THREE.MathUtils.lerp(-0.13, 0.13, low); C.reach('Left', this.mitt.lerp(V(-0.08, 0.62, 0.92), 1 - track), hold);
-    C.palm('Left', V(0, 0.05, -1), V(-0.25, 1, 0).lerp(V(-0.3, -1, -0.25), low * track), hold);
+    const wrist = at.clone(), up = V(-0.25, 1, 0).lerp(V(-0.3, -1, -0.25), low * track); wrist.x += 0.1; wrist.y += THREE.MathUtils.lerp(-0.13, 0.13, low); wrist.lerp(V(-0.08, 0.62, 0.92), 1 - track);
+    for (let i = 0; i < 4; i++) { // then nudge the wrist until the pocket itself is where the ball will be
+      if (i) wrist.addScaledVector(this.pocket(V()).sub(at).clampLength(0, 0.3), -track * hold); C.reach('Left', wrist, hold); C.palm('Left', V(0, 0.05, -1), up, hold); if (track * hold < 0.01) break;
+    }
+  }
+  /** Where a pitch sits in the catcher's mitt. */
+  protected pocket(o: THREE.Vector3) { this.catcher.bonePos('LeftHand', o); return o.lerp(this.catcher.bonePos('LeftHandMiddle1', this.mitt), 1.6).add(V(0, 0.03, -0.035)); }
+
+  /** A walk-off: team-mates pour out of the dugout and ring the man who scored at `last`. */
+  protected party(last: number) {
+    const hero = this.movers.find((m) => m.leg.to === 4 && !m.leg.out)!, end = hero.run!.at(1e3), taken = new Set(this.movers.map((m) => m.p.name)), { bn } = this;
+    pickDistinct(Object.keys(bn).filter((n) => !taken.has(n)), this.hq ? 5 : 2, [hero.p.name]).forEach((n, i) => {
+      const p = this.add(this.squad.get(this.teams.bat, n, '', 'fan', bn[n])); p.show('Hair', false); p.show('Cap', true); p.tagged = false;
+      // far side of the ring first, each swinging round his own side so nobody crosses
+      const a = [0, 1.02, -1.02, 2.04, -2.04][i], ring = (r: number, q: number) => end.clone().add(V(Math.cos(q) * r, 0, Math.sin(q) * r)), dir = a < 0 ? -1 : 1, way = [];
+      for (let q = Math.PI - 0.35; q > Math.abs(a) + 0.5; q -= 0.6) way.push(ring(3 + (i % 3) * 0.35, dir * q));
+      const run = new Run(new THREE.CatmullRomCurve3([V(-22, 0, 8.4 + dir * (0.8 + i * 0.35)), V(-10, 0, 5.6 + dir * (1.3 + i * 0.25)), ...way, ring(1.35, a)], false, 'centripetal'), 0, 7.4, 5, 1.6);
+      run.start = Math.max(this.tContact + 0.7 + i * 0.12, last + 1.15 + i * 0.22 - run.end); this.mates.push({ p, run }); // there to meet him, but not off the bench before the ball is hit
+    });
+  }
+  protected cheering(t: number) {
+    for (const { p, run } of this.mates) {
+      p.root.visible = t > run.start; if (!p.root.visible) continue; if (t < run.end) { this.runPose(p, run, t); continue; }
+      const c = this.movers.find((m) => m.leg.to === 4 && !m.leg.out)!.p.root.position; this.stopPose(p, run, t, 'victory', 1 + ((t - run.end) * 66) % 220); const y = Math.atan2(c.x - p.root.position.x, c.z - p.root.position.z), h = run.heading(run.end); p.root.rotation.y = h + wrap(y - h) * ss(run.end, run.end + 0.75, t);
+    }
+  }
+  /** Eyes on the way he is running. */
+  protected ahead(p: Player, run: Run) { const h = run.heading(Math.min(this.now, run.end)), at = p.root.position; p.look(V(at.x + Math.sin(h) * 12, 1.35, at.z + Math.cos(h) * 12), 0.85); }
+  /** Bring the hips over the feet just before a run, so it starts without a hitch. */
+  protected gather(p: Player, start: number) { const k = ss(start - 0.5, start, this.now); if (k > 0) p.pinHips(k); }
+  /** Bases taken at time t, as a mask: each runner holds the last one he has touched. */
+  bases(t: number) {
+    return this.movers.reduce((m, { run, leg }) => { let b = leg.from; if (leg.out ? t > this.outAt : false) return m; if (run && !leg.out) for (let k = b + 1; k <= leg.to; k++) if (t > (k === leg.to && k < 4 ? Math.min(run.when(BASES[k]), run.end - 0.6) : run.when(BASES[k % 4]))) b = k; return b > 0 && b < 4 ? m | (1 << (b - 1)) : m; }, 0);
   }
   /** Until when the catcher holds the mitt where the pitch came in. */
   protected grab = 0;
@@ -183,7 +218,7 @@ export abstract class Stage {
   }
   /** Stand ready, easing the hips over the feet just before a run so it starts without a hitch. */
   protected readyPose(p: Player, at: THREE.Vector3, yaw: number, frame: number, start = 1e9) {
-    p.unpin(); p.root.position.copy(at); p.root.rotation.y = yaw; p.pose('field_idle', frame); const k = ss(start - 0.5, start, this.now); if (k > 0) p.pinHips(k);
+    p.unpin(); p.root.position.copy(at); p.root.rotation.y = yaw; p.pose('field_idle', frame); this.gather(p, start);
   }
   /** Run, then settle into a standing pose. */
   protected runAndStand(p: Player, run: Run, t: number, from: [string, number], stand: string, frame: number, yaw0: number) {

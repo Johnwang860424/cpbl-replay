@@ -28,11 +28,15 @@ const recall = (s: 'localStorage' | 'sessionStorage', k: string) => { try { retu
 const keep = (s: 'localStorage' | 'sessionStorage', k: string, v: string) => { try { window[s].setItem(k, v); return window[s].getItem(k) === v; } catch { return false; } };
 /** Where to pick up after changing quality, which takes a reload. */
 interface Resume { pa: number; mode: string; T: number; playing: boolean; cam: string; why?: string }
-const resume = ((): Resume | null => { try { const r = JSON.parse(recall('sessionStorage', 'resume') ?? 'null'); return r && Number.isFinite(r.pa) && Number.isFinite(r.T) ? r : null; } catch { return null; } })(); try { sessionStorage.removeItem('resume'); } catch { /* blocked */ }
+const resume = ((): Resume | null => { try { const r = JSON.parse(location.hash.startsWith('#resume=') ? decodeURIComponent(location.hash.slice(8)) : recall('sessionStorage', 'resume') ?? 'null'); return r && Number.isFinite(r.pa) && Number.isFinite(r.T) ? r : null; } catch { return null; } })(); if (location.hash.startsWith('#resume=')) history.replaceState(null, '', location.pathname + location.search); try { sessionStorage.removeItem('resume'); } catch { /* blocked */ }
 const TEAMS: Record<string, Team> = {
   crew: { name: '  ', jersey: '#1d2128', trim: '#0e1014', ink: '#1d2128', pants: '#5d6269', cap: '#0e1014' },
   中信兄弟: { name: '兄弟', jersey: '#f3b200', trim: '#14213f', ink: '#14213f', pants: '#d3d0c6', cap: '#14213f' },
   味全龍: { name: '味全', jersey: '#b3141f', trim: '#1a1d24', ink: '#ffffff', pants: '#a9adb2', cap: '#9c0f19' },
+  '統一7-ELEVEn獅': { name: '統一', jersey: '#e2601a', trim: '#1b2a24', ink: '#ffffff', pants: '#dcdad2', cap: '#1f4a35' },
+  樂天桃猿: { name: '樂天', jersey: '#e9e6df', trim: '#6d1230', ink: '#6d1230', pants: '#e4e1da', cap: '#6d1230' },
+  富邦悍將: { name: '富邦', jersey: '#1f5fb4', trim: '#10203f', ink: '#ffffff', pants: '#c9ccd1', cap: '#10203f' },
+  台鋼雄鷹: { name: '台鋼', jersey: '#0c5a4c', trim: '#0a2b27', ink: '#e8c34a', pants: '#d8d4c4', cap: '#0a2b27' },
 };
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !hq, powerPreference: 'high-performance' });
@@ -55,7 +59,7 @@ addEventListener('resize', resize); resize();
 const FIELD: Record<string, string> = { '7': '左外野', '8': '中外野', '9': '右外野', '78': '左中外野', '89': '右中外野', '3': '一壘方向', '4': '二壘方向', '5': '三壘方向', '6': '游擊方向', '34': '一、二壘間', '56': '三遊間', '1': '投手前', '13': '投手前', '15': '投手前', '2': '本壘前', '23': '本壘前', '25': '本壘前' };
 const where = (pa: PA) => pa.loc?.endsWith('F') ? '界外' : FIELD[/^\d+/.exec(pa.loc ?? '')?.[0] ?? ''] ?? '', how = (pa: PA) => ({ G: '滾地', L: '平飛', F: '高飛', P: '內野高飛' })[pa.traj ?? ''] ?? '';
 /** Team colours stepped to read as lines on the dark panel. */
-const LINES: Record<string, string> = { 中信兄弟: '#c89200', 味全龍: '#e0484c' };
+const LINES: Record<string, string> = { 中信兄弟: '#c89200', 味全龍: '#e0484c', '統一7-ELEVEn獅': '#f07a35', 樂天桃猿: '#d98aa2', 富邦悍將: '#5b97e6', 台鋼雄鷹: '#2fa68c' };
 type Cam = 'auto' | 'tv' | 'catcher' | 'side' | 'free';
 const CAMS: [Cam, string][] = [['auto', '導播'], ['tv', '中外野'], ['catcher', '捕手後方'], ['side', '打擊區'], ['free', '自由']];
 
@@ -63,7 +67,9 @@ class NoGame extends Error {}
 async function main() {
   // --- progress: files by the byte, then the programs the graphics card has to compile
   const bar = (k: number) => { $('bar').style.width = `${Math.round(k * 100)}%`; }, sizes: Record<string, [number, number]> = { player: [0, hq ? 4.23e6 : 2.81e6], stadium: [0, hq ? 3.54e6 : 3.04e6] };
-  const got = (k: string) => (e: ProgressEvent) => { sizes[k] = [e.loaded, e.lengthComputable ? e.total : Math.max(sizes[k][1], e.loaded)]; const v = Object.values(sizes); bar(0.6 * v.reduce((a, x) => a + x[0], 0) / v.reduce((a, x) => a + x[1], 0)); };
+  const got = (k: string) => (e: ProgressEvent) => { beat(); sizes[k] = [e.loaded, e.lengthComputable ? e.total : Math.max(sizes[k][1], e.loaded)]; const v = Object.values(sizes); bar(0.6 * v.reduce((a, x) => a + x[0], 0) / v.reduce((a, x) => a + x[1], 0)); };
+  /** Something arrived: index.html says so when nothing has for a while. */
+  const beat = (over = false) => { (window as unknown as { __beat(over: boolean): void }).__beat(over); };
   const breathe = () => new Promise((f) => setTimeout(f)); // let the page paint
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [game, gltf, dome, mask, glow] = await Promise.all([
@@ -74,7 +80,7 @@ async function main() {
     loadGlow(),
     document.fonts.ready,
   ]);
-  $('loadText').textContent = '搭建球場中…'; bar(0.62); await breathe();
+  beat(true); $('loadText').textContent = '搭建球場中…'; bar(0.62); await breathe();
   mark('files'); mask.flipY = false; mask.anisotropy = 4; gltf.userData.mask = mask;
   const team = (n: string) => TEAMS[n] ?? { name: n.slice(0, 2), jersey: '#3f6fb0', trim: '#14213f', ink: '#ffffff', pants: '#d3d0c6', cap: '#14213f' };
   // reflections come from the dome itself, seen from the plate (tools/envmap.js)
@@ -174,8 +180,8 @@ async function main() {
   $('sound').onclick = (e) => { void hear(); if (e.detail) $('sound').blur(); };
   // --- quality: chosen by hand, or brought down when the machine cannot keep up
   const switchTo = (high: boolean, why?: string) => {
-    const kept = keep('localStorage', 'quality', high ? 'high' : 'low') && keep('sessionStorage', 'resume', JSON.stringify({ pa: here().i, mode, T: card ? 0 : T, playing: playing || !!card, cam, why } satisfies Resume));
-    const u = new URL(location.href); u.searchParams.delete('t'); u.searchParams.set('pa', String(here().i)); if (kept) u.searchParams.delete('q'); else u.searchParams.set('q', high ? 'high' : 'low'); location.replace(u); // nothing can be stored: the address carries the choice
+    const state = JSON.stringify({ pa: here().i, mode, T: card ? 0 : T, playing: playing || !!card, cam, why } satisfies Resume), kept = keep('localStorage', 'quality', high ? 'high' : 'low') && keep('sessionStorage', 'resume', state);
+    const u = new URL(location.href); u.searchParams.delete('t'); u.searchParams.set('pa', String(here().i)); if (kept) u.searchParams.delete('q'); else { u.searchParams.set('q', high ? 'high' : 'low'); u.hash = `resume=${encodeURIComponent(state)}`; } location.replace(u); // nothing can be stored: the address carries the choice
   };
   $('quality').textContent = hq ? '高畫質' : '輕量'; $('quality').title = hq ? '改用輕量版（較順、較省電）' : '改用高畫質'; $('quality').setAttribute('aria-label', `畫質：${hq ? '高畫質' : '輕量'}，按下切換`); $('quality').onclick = () => switchTo(!hq);
   const say = (s: string) => { $('toast').textContent = s; $('toast').classList.add('on'); setTimeout(() => $('toast').classList.remove('on'), 5000); };
@@ -216,7 +222,7 @@ async function main() {
       pos.set((4 - 5 * k) * sx, 5.5 + (play.ball.homer ? 3 : 5) * k, 11 - 16 * k * z); look.copy(bp).setY(bp.y * (play.ball.homer ? 0.55 : play.ball.caught ? 0.34 : 0.6) + 0.6); fov = play.ball.homer ? 50 - 22 * ss(0.45, 1, k) : 40 - 20 * k * z; name = 'fly'; follow = 9;
     }
     else if (mode === 'field' && play instanceof Play) { // close on the man under the ball, from the infield side
-      const p = play.ball.pick, d = rp.set(-p.x, 0, -18 - p.z); if (d.length() < 9) d.set(0, 0, 1); d.normalize(); pos.set(p.x + d.x * 14 - d.z * 4, 1.9, p.z + d.z * 14 + d.x * 4); const y = THREE.MathUtils.clamp(bp.y, 1.1, 4.5); look.set(p.x, 0.75 + y * 0.42, p.z); fov = 17 + y * 2.2; name = 'field'; follow = 8;
+      const p = play.ball.pick, d = rp.set(-p.x, 0, -18 - p.z); if (d.length() < 9) d.set(0, 0, 1); d.normalize(); const s = p.z > -14 ? -7 : 4; /* near the plate, from the third-base side: the batter is on his way to first */ pos.set(p.x + d.x * 14 - d.z * s, 1.9, p.z + d.z * 14 + d.x * s); const y = THREE.MathUtils.clamp(bp.y, 1.1, 4.5); look.set(p.x, 0.75 + y * 0.42, p.z); fov = 17 + y * 2.2; name = 'field'; follow = 8;
     }
     else if (mode === 'home') { star.p.bonePos('Hips', rp); if (play instanceof Quiet && pa.bh === 'L' && !play.movers.some((m) => m.p === play.batter)) pos.set(4.6, 2.1, 8.6); else pos.set(9.6, 2.1, 6.4); /* round a left-hander still in the box */ look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.8 / rp.distanceTo(pos)) * 57.3, 8, 34); name = 'home'; follow = 12; }
     else if (mode === 'base') { // beyond the bag he is heading for, so he runs into the lens
@@ -232,6 +238,8 @@ async function main() {
     camera.position.copy(pos); camera.fov = Math.min(75, fov * portrait()); camera.updateProjectionMatrix(); camera.lookAt(smooth); orbit.target.copy(smooth);
   }
 
+  /** Behind a card or the loading screen, frames are drawn only to warm up: nothing may be read out from them. */
+  const secret = () => !!card || !$('load').classList.contains('off');
   function frame(dt: number, hidden = false) {
     if (!hidden && card) { if (carding(playing ? dt : 0)) dt = 0; }
     if (playing && !card && !hidden) { const was = T; T += dt; if (T >= until()) { T = until(); const p = list().includes(pa) ? beside(1, pa.i) : undefined; if (p) go(p); else setPlaying(false); } if (was < 1.5 !== T < 1.5) cue(); }
@@ -246,10 +254,11 @@ async function main() {
     const fx = shot === 'tv' ? 0 : f.x, fz = shot === 'tv' ? -9 : f.z; key.target.position.set(fx, 0, fz); key.position.set(fx + 22, 62, fz + 26);
     seek.value = String(Math.min(1, T / until())); if (!hidden) curve.move(card ? (card.loaded || card.to.i === pa.i ? card.to.i : pa.i + 0.999) : pa.i + Math.min(1, T / Math.max(LIVE, 0.1)) * 0.999);
     const landed = t > play.tContact - 0.03, told = play.told, i = ab.scenes.indexOf(play), before = ab.scenes.slice(0, Math.max(0, i)).reverse().find((x) => x.pitchEv.t === 'PITCH')?.pitchEv, ev = play.pitchEv, quiet = play instanceof Quiet, thrown = !quiet || !!play.pitch;
-    $('pitch').classList.toggle('on', thrown && t > play.tRelease + 0.1 && (replay || !last || t < told + (quiet ? 0.2 : -0.6))); if (i !== callKey) { callKey = i; if (calls[i]) $('call').innerHTML = calls[i]; } $('call').classList.toggle('on', !replay && t > told); $('replayTag').classList.toggle('on', replay); spill(last && (replay || t > told));
-    const pk = `${i}|${landed}`; if (thrown && pk !== pitchKey) { pitchKey = pk; drawPitch(play, landed); }
-    const st = ab.states[i], moved = !replay && t > (play instanceof Play ? play.still : last && !!pa.result ? Math.max(play.tContact + 1.5, told) : told), out = !replay && t > play.outAt, home = replay ? 0 : play.movers.reduce((m, x) => (x.run && x.leg.to === 4 && !x.leg.out && t > x.run.when(BASES[0]) ? m | (1 << (x.leg.from - 1)) : m), 0), count = quiet && landed && thrown ? ev : before;
-    const now: Now = { base: st.runs, runs: n, on: moved ? st.on1 : st.on0 & ~home, b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: out ? st.outs1 : st.outs0, done: last && !replay && t > (quiet ? Math.min(told, play.tContact + 0.3) : isHit(pa) ? play.tContact + 1.5 : play.outAt) };
+    $('pitch').classList.toggle('on', thrown && t > play.tRelease + 0.1 && (replay || !last || t < told + (quiet ? 0.2 : -0.6))); { // the caption is written when it is shown, not before: screen readers announce it the moment it is in the page
+      const show = !replay && t > told && !secret(), k = show ? i : -1; if (k !== callKey) { callKey = k; if (show && calls[i]) $('call').innerHTML = calls[i]; } $('call').classList.toggle('on', show); } $('replayTag').classList.toggle('on', replay); spill(last && (replay || t > told));
+    const pk = `${i}|${landed}`; if (thrown && pk !== pitchKey && !secret()) { pitchKey = pk; drawPitch(play, landed); }
+    const st = ab.states[i], moved = !replay && t > (play instanceof Play ? play.still : last && !!pa.result ? Math.max(play.tContact + 1.5, told) : told), out = !replay && t > play.outAt, count = quiet && landed && thrown ? ev : before;
+    const now: Now = { base: st.runs, runs: n, on: moved ? st.on1 : replay ? st.on0 : play.bases(t), b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: out ? st.outs1 : st.outs0, done: last && !replay && t > (quiet ? Math.min(told, play.tContact + 0.3) : isHit(pa) ? play.tContact + 1.5 : play.outAt) };
     const k = JSON.stringify(now); if (k !== bugKey) { bugKey = k; drawBug(now); }
     if (hq) composer.render(); else renderer.render(scene, camera);
   }
@@ -273,4 +282,4 @@ async function main() {
   mark('ready'); $('load').classList.add('off');
   setPlaying(autoplay); if (resume?.why === 'slow') say('畫面不夠順，已改用輕量版');
 }
-main().catch((e) => { console.error(e); $('load').classList.remove('mini'); $('loadText').textContent = e instanceof NoGame ? '找不到這場比賽，請檢查網址。' : '載入失敗，請重新整理頁面。'; });
+main().catch((e) => { console.error(e); (window as unknown as { __beat(over: boolean): void }).__beat(true); $('load').classList.remove('mini'); $('loadText').textContent = e instanceof NoGame ? '找不到這場比賽，請檢查網址。' : '載入失敗，請重新整理頁面。'; });

@@ -51,13 +51,13 @@ export class Quiet extends Stage {
     if (deed === 'hurt') this.away.set(-0.9 * side, 1.1, -0.9);
 
     // --- runners: a lead while the count goes on, a trot to first (and on, if forced) after ball four
-    const legs = last ? legsOf(pa) : legsAt(ev), mine = legs.find((l) => l.from === 0), walks = last && !!mine; if (walks) { this.tGo = tc + (deed === 'hurt' ? 1.25 : 0.95); this.tDrop = this.tGo - 0.45; }
+    const JOG = 4.8, legs = last ? legsOf(pa) : legsAt(ev), mine = legs.find((l) => l.from === 0), walks = last && !!mine; if (walks) { this.tGo = tc + (deed === 'hurt' ? 1.25 : 0.95); this.tDrop = this.tGo - 0.45; }
     legs.filter((l) => l.from).forEach((leg) => {
       const n = leg.name ?? '', p = this.add(squad.get(teams.bat, n, `${'一二三'[leg.from - 1]}壘跑者`, 'run', this.bn[n] ?? '')), from = leadOff(leg.from); let run: Run | null = null;
       const off = leg.how && leg.how !== 'ADVANCE' ? (pitch ? this.tRelease - 0.25 : 0.7) : pitch ? tc + 0.35 : 0.9; // a thief goes with the pitcher, the others once they see a chance
       if (leg.to > leg.from) {
-        const path = basePath([from], leg.from, leg.to, leg.out ? 1.6 : 0, [V(0.75, 0, 1.2), V(0.5, 0, 4)]), free = !walks || (!!leg.how && leg.how !== 'ADVANCE');
-        run = free ? new Run(path.curve, off, 8.1, 5, path.brake, path.touch) : new Run(path.curve, this.tGo + 0.25, 3.6, 3, path.brake, path.touch);
+        const path = basePath([from], leg.from, leg.to, leg.out ? 1.6 : 0, this.walkoff ? undefined : [V(0.75, 0, 1.2), V(0.5, 0, 4)]), free = !walks || (!!leg.how && leg.how !== 'ADVANCE');
+        run = free ? new Run(path.curve, off, 8.1, 5, path.brake, path.touch) : new Run(path.curve, this.tGo + 0.25, JOG, 3, path.brake, path.touch);
       } else if (leg.out) { const bag = BASES[leg.from]; run = new Run(new THREE.CatmullRomCurve3([from, from.clone().lerp(bag, 0.45), from.clone().lerp(bag, 0.85)]), off + 0.2, 4.5, 6, 1); } // picked off, diving back
       if (run && !(walks && (leg.how ?? 'ADVANCE') === 'ADVANCE')) this.ran.push({ leg, run });
       this.movers.push({ p, leg, from, run });
@@ -68,18 +68,19 @@ export class Quiet extends Stage {
     }
     if (walks) {
       const from = this.stance.clone(), path = basePath([from, from.clone().add(V(0.5, 0, -1.2)), from.clone().add(V(2.4, 0, -3.4)), from.clone().lerp(BASES[1], 0.5)], 0, 1);
-      this.movers.push({ p: b, leg: mine!, from, run: new Run(path.curve, this.tGo, 3.6, 3, path.brake, path.touch) });
-      this.bat(this.tDrop - 1e-3); this.letGo(this.tDrop, V(0.2, 0, 0.35));
+      this.movers.push({ p: b, leg: mine!, from, run: new Run(path.curve, this.tGo, JOG, 3, path.brake, path.touch) });
+      this.letGo(this.tDrop, V(0.2, 0, 0.35), (t) => this.bat(t - 1e-3));
     }
     this.scores = this.movers.filter((m) => m.leg.to === 4 && m.run).map((m) => m.run!.when(BASES[0]));
     if (this.scores.length) {
       this.catchRun = new Run(new THREE.CatmullRomCurve3([V(0, 0, 1.55), V(1.9, 0, 0.9), V(4.5, 0, -2.9)], false, 'centripetal'), tc + 1.1, 3.6, 3.5, 0.9);
       this.umpRun = new Run(new THREE.CatmullRomCurve3([V(0.42 * side, 0, 2.5), V(-1.9, 0, 2.3), V(-3.4, 0, 0.9)], false, 'centripetal'), tc + (last ? 1.5 : 0.3), 3, 3.5, 0.9);
     }
+    if (this.walkoff && this.scores.length) this.party(this.scores[0]);
     // --- shots
     const over = this.ran.length ? Math.max(...this.ran.map((x) => (x.leg.to === 4 ? x.run.when(BASES[0]) + 1.4 : x.run.end + 0.7))) : 0;
     if (!last) { this.tEnd = Math.max(tc + 0.45, over); this.shots.push({ a: pitch ? this.tRelease - 0.32 : 0, b: this.tEnd, rate: 1, replay: false }); return; }
-    this.tEnd = walks ? Math.max(this.tGo + 3.6, (this.scores[0] ?? 0) + (this.walkoff ? 3 : 1.6)) : Math.max(pa.result ? tc + 3.7 : 0, over + 0.6);
+    this.tEnd = walks ? Math.max(...this.movers.filter((m) => m.run).map((m) => m.run!.when(BASES[m.leg.to % 4]) + 0.5), (this.scores[0] ?? 0) + (this.walkoff ? 4 : 1.6)) : Math.max(pa.result ? tc + 3.7 : 0, over + 0.6);
     this.shots.push({ a: marks.length && pitch ? this.tRelease - 1.25 : 0, b: this.tEnd, rate: 1, replay: false });
     if (pitch && pa.result && pa.result !== 'uBB') this.shots.push({ a: this.tRelease - 0.35, b: tc - 0.1, rate: 0.4, replay: true }, { a: tc - 0.1, b: tc + 0.16, rate: 0.12, replay: true }, { a: tc + 0.16, b: tc + 0.7, rate: 0.35, replay: true });
   }
@@ -93,7 +94,7 @@ export class Quiet extends Stage {
       return o;
     }
     const got = tc + p.beyond(1.45); if (t < got) return p.pos(t, o); // then it is in the mitt
-    this.catcher.bonePos('LeftHand', o); const f = this.catcher.bonePos('LeftHandMiddle1', this.mitt); o.lerp(f, 1.6).add(V(0, 0.03, -0.035)); const k = (t - got) / 0.07; return k < 1 ? o.lerp(p.pos(got, V()), 1 - k) : o;
+    this.pocket(o); const k = (t - got) / 0.07; return k < 1 ? o.lerp(p.pos(got, V()), 1 - k) : o;
   }
 
   update(t: number, camera: THREE.Camera) {
@@ -106,14 +107,15 @@ export class Quiet extends Stage {
     else if (t < this.catchRun.end) this.runPose(this.catcher, this.catchRun, t, ['field_idle', 1], 0.35, Math.PI); else this.stopPose(this.catcher, this.catchRun, t, 'victory', 1);
     // umpire: rings up a strikeout
     const ur = this.umpRun, out = this.last && this.pa.result === 'SO', f = 1 + (Math.sin(t * 0.9) + 1) * 6, call = THREE.MathUtils.clamp(13 + (t - tc - 0.3) * 60, 13, 157);
-    if (ur && t >= ur.start) { if (t < ur.end) this.runPose(U, ur, t, this.last && !out ? ['victory', 1] : ['umpire', f], 0.35, Math.PI); else this.stopPose(U, ur, t, 'victory', 1); }
-    else { U.unpin(); U.root.position.set(b.mirror ? 0.42 : -0.42, 0, 2.5); U.root.rotation.y = Math.PI; U.pose('umpire', out && t > tc + 0.3 ? call : f, 'victory', 1, this.last && !out ? ss(tc + 0.8, tc + 1.5, t) : 0); }
+    if (ur && t >= ur.start) { if (t < ur.end) this.runPose(U, ur, t, this.last && !out ? ['victory', 1] : ['umpire', out ? call : f], 0.35, Math.PI); else this.stopPose(U, ur, t, 'victory', 1); }
+    else { U.unpin(); U.root.position.set(b.mirror ? 0.42 : -0.42, 0, 2.5); U.root.rotation.y = Math.PI; U.pose('umpire', out && t > tc + 0.3 ? call : f, 'victory', 1, this.last && !out ? ss(tc + 0.8, tc + 1.5, t) : 0); if (ur) this.gather(U, ur.start); }
 
     this.bat(t);
     for (const m of this.movers) {
       if (m.p === b) continue; const { p, run, leg } = m;
       if (!run || t < run.start) this.waiting(m, t, this.last ? tc + 1 : 1e3); else if (t < run.end) this.runPose(p, run, t, ['field_idle', p.loop('field_idle', t + leg.from)], 0.35, this.waitingYaw(m)); else this.settle(m, t);
     }
+    this.cheering(t);
     // ball, marks
     this.ballPos(t, this.ballMesh.position); this.ballMesh.visible = !!this.pitch && t > 0.4 && t < tc + (this.deed === 'foul' ? 1.1 : this.deed === 'hurt' ? 9 : 1.5); this.sizeBall(pc);
     if (this.pitchTrail) this.reveal(this.pitchTrail, (t - this.tRelease) / (tc - this.tRelease)); if (this.pitchTrail && t > tc + 0.85) this.pitchTrail.visible = false; if (this.dot) this.dot.visible = t > tc - 0.03;
@@ -136,7 +138,7 @@ export class Quiet extends Stage {
     // takes a short stride as the ball comes, then settles back
     const k = ss(tc - 0.7, tc - 0.12, t) * (1 - ss(tc + 0.25, tc + 0.95, t)); b.pose('hit_single', 1 + 36 * k, 'bat_idle', idle, 1 - k);
     if (this.deed === 'hurt') { const h = ss(tc - 0.12, tc + 0.05, t) * (1 - ss(tc + 0.35, tc + 1, t)); b.lean(-0.42 * h * this.back, -0.07 * h); }
-    if (this.tGo < 1e8) this.easeOff(t);
+    if (this.tGo < 1e8) this.easeOff(t); else if (this.last && this.pa.result === 'SO') b.blendTo('swing_miss', Math.min(320, 205 + Math.max(0, t - tc - 1) * 30), ss(tc + 0.9, tc + 2, t)); // called out: the bat comes down
   }
   /** Sign that tips him away from the plate. */
   private back = 1;
@@ -150,7 +152,7 @@ export class Quiet extends Stage {
     { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.catcher.look(t < tc + 0.7 ? c : V(0, 1.6, -18), 0.9); }
     this.ump.look(t < tc + 0.5 ? bp : V(0, 1.3, -6), 0.85);
     this.players.slice(2, 9).forEach((p) => p.look(t < tc ? V(0, 1, 0) : bp, 0.85));
-    for (const { p, run } of this.movers) { if (p === b && (!run || t < run.start)) continue; if (run && t > run.start && t < run.end) { const h = run.heading(t), at = p.root.position; p.look(V(at.x + Math.sin(h) * 12, 1.35, at.z + Math.cos(h) * 12), 0.85); } else p.look(V(0, 1.2, -4), 0.85); }
+    for (const { p, run } of this.movers) { if (p === b && (!run || t < run.start)) continue; if (run && t > run.start && t < run.end) this.ahead(p, run); else p.look(V(0, 1.2, -4), 0.85); }
   }
 
   view(t: number, replay: boolean): View {

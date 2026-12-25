@@ -13,12 +13,21 @@
     for (const f of [`models/player${high ? '' : '-lite'}.glb`, `models/stadium${high ? '' : '-lite'}.glb`, 'glow.bin']) { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.crossOrigin = 'anonymous'; l.href = f; document.head.append(l); }
   })();
 </script>
+<script>
+  // A connection can hang without failing. Whatever arrives calls __beat; after 15 quiet seconds, say so and offer to start again.
+  (() => {
+    let last = performance.now(), told = null;
+    const clear = () => { if (!told) return; document.getElementById('loadText').textContent = told; document.getElementById('retry').hidden = true; told = null; };
+    window.__beat = (over) => { last = over ? Infinity : performance.now(); clear(); };
+    setInterval(() => { if (told || performance.now() - last < 15000) return; const t = document.getElementById('loadText'), b = document.getElementById('retry'); if (!t || !b) return; told = t.textContent; t.textContent = '連線似乎卡住了，仍在等待中…'; b.hidden = false; }, 1000);
+  })();
+</script>
 <title>中職 3D 逐球重播</title>
 <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="load"><div><b>中職 3D 逐球重播</b><span id="loadText">載入球場中…</span><i><em id="bar"></em></i></div></div>
+<div id="load"><div><b>中職 3D 逐球重播</b><span id="loadText">載入球場中…</span><i><em id="bar"></em></i><button id="retry" type="button" hidden onclick="location.reload()">重新載入</button></div></div>
 <section id="bug" aria-label="記分板"></section>
 <label id="pick">打席 <select id="hits" aria-label="選擇要播放的打席"></select><button id="share" type="button">複製連結</button></label>
 <section id="pitch" aria-live="polite"></section>

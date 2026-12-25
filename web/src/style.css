@@ -43,7 +43,7 @@ body::after { content:''; position:fixed; inset:auto 0 0; height:220px; backgrou
 footer,#note,#call,#pitch { z-index:2; }
 #note { position:fixed; left:20px; right:20px; bottom:max(14px,env(safe-area-inset-bottom)); font-size:12px; color:var(--dim); } #note a { color:inherit; }
 #load { position:fixed; inset:0; z-index:9; display:grid; place-items:center; background:#05070b; transition:opacity .5s; } #load.off { opacity:0; pointer-events:none; } #load.mini { background:none; place-items:end center; padding-bottom:calc(max(44px, env(safe-area-inset-bottom) + 34px) + 142px); transition:opacity .25s; } #load.mini b { display:none; } #load.mini div { justify-items:center; } #load.mini i { width:100%; } body:has(#load.mini:not(.off)) footer { visibility:hidden; }
-#load div { width:260px; display:grid; gap:8px; } #load b { font-size:20px; } #load span { color:var(--dim); font-size:14px; } #load i { height:3px; background:#222a36; } #load em { display:block; height:100%; width:0; background:var(--gold); }
+#load div { width:260px; display:grid; gap:8px; } #load b { font-size:20px; } #load span { color:var(--dim); font-size:14px; } #load button { border:1px solid rgba(255,255,255,.3); font-size:14px; } #load i { height:3px; background:#222a36; } #load em { display:block; height:100%; width:0; background:var(--gold); }
 #sound,#quality { min-width:34px; } #sound[aria-pressed=true] { color:var(--ink); font-weight:700; } #sound[aria-busy] { opacity:.5; } #sound,#quality { font-size:13px; color:var(--dim); padding:0 8px; white-space:nowrap; } #toast { position:fixed; top:36%; left:50%; translate:-50% 0; z-index:3; font-size:14px; padding:8px 16px; border-radius:4px; background:#151c29; border:1px solid rgba(255,255,255,.18); opacity:0; pointer-events:none; transition:opacity .3s; } #toast.on { opacity:1; }
 @media (max-width:720px) {
   #bug { left:12px; top:12px; } #bug .team { font-size:14px; padding:5px 10px; } #bug .teams { min-width:112px; } #bug .state { padding:4px 10px; }
@@ -52,7 +52,7 @@ footer,#note,#call,#pitch { z-index:2; }
   footer { left:12px; right:12px; bottom:50px; flex-wrap:wrap; gap:4px 10px; } #sound,#quality { order:-1; padding:0 6px; font-size:12px; } #sound { margin-left:auto; } #we { order:-3; } #mode,.step,#play,#nth { order:-2; } #seek { flex:1 1 100%; } #we .sides { font-size:11px; } #cams { width:100%; justify-content:space-between; } #cams button { padding:0 8px; font-size:13px; }
   #card .when { font-size:32px; } #card .score { font-size:16px; gap:12px; } #card .score b { font-size:36px; } #nth { min-width:36px; }
   #pick { left:12px; top:100px; padding:4px 8px; }
-  #note { left:12px; right:12px; font-size:10.5px; bottom:10px; } #replayTag { top:150px; }
+  #note { left:12px; right:12px; font-size:10.5px; bottom:10px; } #replayTag { top:150px; } #toast { top:190px; width:max-content; max-width:calc(100vw - 24px); }
 }
 @media (max-height:480px) and (min-width:560px) { /* a phone on its side */
   #bug { top:10px; left:12px; } #bug .team { font-size:13px; padding:3px 9px; } #bug .team b { font-size:16px; } #bug .teams { min-width:112px; } #bug .state { padding:2px 10px; }

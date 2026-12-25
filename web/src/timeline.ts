@@ -18,11 +18,13 @@ export class Timeline {
     this.svg.setAttribute('aria-hidden', 'true'); this.tip.className = 'tip'; root.append(this.svg, this.tip);
     root.tabIndex = 0; root.setAttribute('role', 'slider'); root.setAttribute('aria-label', '勝率曲線，選擇打席'); root.setAttribute('aria-valuemin', '1'); root.setAttribute('aria-valuemax', String(game.pas.length));
     new ResizeObserver(() => this.draw()).observe(root);
-    root.addEventListener('pointermove', (e) => this.show(this.near(e))); root.addEventListener('pointerleave', () => this.show(-1)); root.addEventListener('pointercancel', () => this.show(-1));
-    root.addEventListener('pointerdown', (e) => { e.preventDefault(); root.focus({ focusVisible: false } as FocusOptions); done = false; if (e.pointerType === 'touch') { root.setPointerCapture(e.pointerId); this.show(this.near(e)); } });
+    // one finger at a time; sliding well off the curve calls it off
+    let finger = -1; const off = (e: PointerEvent) => { const r = root.getBoundingClientRect(); return e.clientY < r.top - 36 || e.clientY > r.bottom + 36 || e.clientX < r.left - 24 || e.clientX > r.right + 24; }, other = (e: PointerEvent) => e.pointerType === 'touch' && e.pointerId !== finger;
+    root.addEventListener('pointermove', (e) => { if (!other(e)) this.show(e.pointerType === 'touch' && off(e) ? -1 : this.near(e)); }); root.addEventListener('pointerleave', (e) => { if (!other(e)) this.show(-1); }); root.addEventListener('pointercancel', (e) => { if (other(e)) return; finger = -1; this.show(-1); });
+    root.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { if (finger >= 0) return; finger = e.pointerId; } e.preventDefault(); root.focus({ focusVisible: false } as FocusOptions); done = false; if (e.pointerType === 'touch') { root.setPointerCapture(e.pointerId); this.show(this.near(e)); } });
     // a finger slides along with the read-out showing and lets go on the one it wants
     let done = false; const choose = (i: number) => { this.show(-1); o.pick(game.pas[i]); };
-    root.addEventListener('pointerup', (e) => { if (e.pointerType === 'touch') { done = true; choose(this.near(e)); } }); root.addEventListener('click', (e) => { if (done) done = false; else choose(this.near(e)); });
+    root.addEventListener('pointerup', (e) => { if (e.pointerType !== 'touch') return; done = true; if (other(e)) return; finger = -1; if (off(e)) this.show(-1); else choose(this.near(e)); }); root.addEventListener('click', (e) => { if (done) done = false; else choose(this.near(e)); });
     root.addEventListener('blur', () => { clearTimeout(this.commit); this.show(-1); });
     root.addEventListener('keydown', (e) => {
       const n = game.pas.length, from = this.probe >= 0 ? this.probe : this.aim >= 0 ? this.aim : Math.floor(this.at), half = (d: 1 | -1) => { const p = game.pas[from]; let i = from; while (i + d >= 0 && i + d < n && game.pas[i].inn === p.inn && game.pas[i].half === p.half) i += d; if (d < 0) while (i > 0 && game.pas[i - 1].inn === game.pas[i].inn && game.pas[i - 1].half === game.pas[i].half) i--; return i; };

@@ -129,13 +129,17 @@ def convert(game, stats):
         balls = strikes = 0
         evs = []
         start = list(on)
+        arrives = not p["isPH"] and p["batterName"] not in played[half]   # new to the game: one of the substitutions is his own
         for i, e in enumerate(events):
             rs = e.get("runners") or []
             want = len(bases_of(p["bases"]))
             battery = (e["pitcherName"], e["catcherName"])
             if e["type"] == "SUB" and on and battery == seen and not e.get("fielderNames"):
                 same_nine = not p["fielderNames"] or p["fielderNames"] == nine.get(half, p["fielderNames"])
-                if same_nine and not (p["isPH"] and not any(x["type"] == "PITCH" for x in events[:i])):
+                if same_nine and arrives:
+                    arrives = False
+                    stats["batter-came-on"] += 1
+                elif same_nine and not (p["isPH"] and not any(x["type"] == "PITCH" for x in events[:i])):
                     pairs = [(x, h) for x in on for h in [heir(half, x)] if h]
                     if len(pairs) == 1:   # only one man on base has somebody waiting to take his place
                         pairs[0][0].rename(pairs[0][1], (idx, i))

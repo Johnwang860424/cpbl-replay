@@ -1,6 +1,6 @@
 // Run the play planner over every plate appearance the site can show and check it against the data.  node pipeline/check-plans.mjs <converted dir>
 import { readFileSync, readdirSync } from 'node:fs';
-const P = await import('../web/src/plan.ts'), D = await import('../web/src/diamond.ts'); const dir = process.argv[2];
+const P = await import('../web/src/plan.ts'), D = await import('../web/src/diamond.ts'), R = await import('../web/src/run.ts'); const dir = process.argv[2];
 const bad = {}, n = {}; const fail = (k, s) => { (bad[k] ??= []).push(s); }; let steps = 0, mid = 0, maxV = 0, late = 0, total = 0, sumReach = 0;
 for (const f of readdirSync(dir)) {
   const g = JSON.parse(readFileSync(`${dir}/${f}`, 'utf8'));
@@ -22,6 +22,7 @@ for (const f of readdirSync(dir)) {
     if (![b.hang, b.rest, b.reach, b.land.x, b.pick.z].every(Number.isFinite)) fail('not finite', id);
     if (!b.homer && Math.hypot(b.pick.x, b.pick.z) > P.wallAt(b.pick.x, b.pick.z)) fail('beyond wall', id);
     if (b.homer && Math.hypot(b.land.x, b.land.z) < P.wallAt(b.land.x, b.land.z)) fail('homer inside', id);
+    if (b.caught) { const at = P.campSpot(b.land, b.fielder), from = b.land.clone().set(x, 0, z), run = R.campRun(from, at, b.fielder === 1 ? 0.95 : 0.35, b.reach); if (run && run.end > b.reach) fail('not under the ball in time', `${id} ${p.loc} ${p.traj} ${(run.end - b.reach).toFixed(2)} s`); }
     if (b.cut && b.reach > 4) fail('slow to a grounder', `${id} ${p.loc} ${p.hard} ${b.reach.toFixed(1)}`); if (b.caught && b.hang > 6.6) fail('hangs too long', `${id} ${p.loc} ${b.hang.toFixed(1)}`);
     if (P.isHit(p) && !b.homer && d / Math.max(0.1, b.hang - 0.35) < 5.5 && !b.grounder && Math.hypot(b.land.x - x, b.land.z - z) / Math.max(0.1, b.hang - 0.35) < 5.5) late++;
   }

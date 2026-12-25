@@ -27,10 +27,10 @@ export function lookFor(name: string, salt = 0): Look {
 export const playerLook = (name: string) => lookFor(name, (salts as Record<string, number>)[name]);
 
 const tone = (h: string) => { const n = parseInt(h.slice(1), 16); return ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 765; };
-/** How different two looks read at a glance: skin and facial hair first, then height, brows and build. */
+/** How different two looks read at a glance: skin and facial hair first, then brows, height and build. Height counts for little: it does not show in a close-up, or when they stand apart. */
 export function lookDistance(a: Look, b: Look) {
   const s = (k: string) => a.shape[k] - b.shape[k];
-  return Math.hypot(6 * (tone(a.skin) - tone(b.skin)), 1.5 * (a.stache - b.stache), 1.5 * (a.goatee - b.goatee), 1.7 * (a.beard - b.beard), 0.45 * (a.brow - b.brow), 8 * (a.height - b.height), 0.3 * s('Bulk'), 0.15 * s('JawWide'), 0.12 * s('CheekFull'));
+  return Math.hypot(6 * (tone(a.skin) - tone(b.skin)), 1.5 * (a.stache - b.stache), 1.5 * (a.goatee - b.goatee), 1.7 * (a.beard - b.beard), 0.45 * (a.brow - b.brow), 4 * (a.height - b.height), 0.3 * s('Bulk'), 0.15 * s('JawWide'), 0.12 * s('CheekFull'));
 }
 /** Pick `n` names that look least like each other and like `with_`. */
 export function pickDistinct(names: string[], n: number, with_: string[]) {
@@ -49,6 +49,8 @@ export function skinMaterial(src: THREE.MeshStandardMaterial, mask: THREE.Textur
   const U = { mask: { value: mask }, tone: { value: new THREE.Color(look.skin) }, hair: { value: new THREE.Color(look.hair) }, face: { value: new THREE.Vector3(look.beard, look.stache, look.goatee) }, head: { value: new THREE.Vector3(look.brow, look.scalp, look.sideburn) } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);
+    // the lamps that cast no shadow shine through the head and leave a pale streak on the far side of the nose: skin takes little of their gloss
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n reflectedLight.directSpecular *= 0.3;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
       uniform sampler2D mask; uniform vec3 tone, hair, face, head;
       float grain(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(12.99, 78.23)), dot(i + vec2(1, 0), vec2(12.99, 78.23)), dot(i + vec2(0, 1), vec2(12.99, 78.23)), dot(i + 1.0, vec2(12.99, 78.23)))) * 43758.5); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }`)

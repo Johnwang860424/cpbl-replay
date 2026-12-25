@@ -51,8 +51,10 @@ export function legsOf(pa: PA): Leg[] {
   if (pa.result !== 'SO' || pa.onEnd.includes(pa.batter)) legs.push({ name: pa.batter, from: 0, to: ev.moves.some((m) => m.n === pa.batter && m.run) ? 4 : gone ? (pa.result in HITS || /E$/.test(pa.result) ? Math.min(4, took + 1) : 1) : dest(pa.batter, took), out: gone });
   // doubled off on a caught ball: nothing says where, so he is not sent anywhere
   if (isCaught(pa)) { legs.forEach((l) => { if (l.from && l.out) l.to = l.from; }); return legs; }
-  // the data does not say where a runner was retired: assume the base he was forced to try for
-  for (let i = 0; i < legs.length - 1; i++) if (legs[i].out && !/^(CS|PO)/.test(legs[i].how ?? '')) legs[i].to = Math.min(4, Math.max(legs[i].from + took, legs[i + 1].to + 1), i ? Math.max(legs[i - 1].to, legs[i].from + 1) : 4);
+  // the data does not say where a runner was retired: assume the base he was forced to try for, or one more for each
+  // advance he made safely first
+  const tries = (l: Leg) => movesOf(ev, l.name).filter((m) => m.t === 'ADVANCE').length;
+  for (let i = 0; i < legs.length - 1; i++) if (legs[i].out && !/^(CS|PO)/.test(legs[i].how ?? '')) legs[i].to = Math.min(4, Math.max(legs[i].from + took, legs[i].from + tries(legs[i]), legs[i + 1].to + 1), i ? Math.max(legs[i - 1].to, legs[i].from + 1) : 4);
   // a handful of records list pinch runners out of order; nobody may pass the runner ahead
   const safe = legs.filter((l) => !l.out), to = safe.map((l) => l.to).sort((a, b) => b - a); safe.forEach((l, i) => { l.to = Math.max(l.from, to[i]); });
   return legs;
@@ -78,6 +80,11 @@ export function wallAt(x: number, z: number) { // walk the outline; plenty accur
   for (let i = -100; i <= 100; i++) { const p = edge((i / 100) * 1.6), d = Math.abs(Math.atan2(p.x, -p.z) - want); if (d < best) { best = d; r = Math.hypot(p.x, p.z); } }
   return r;
 }
+/** Where a man stands to take a fly ball coming down at `land`: just behind it, facing the plate. */
+export function campSpot(land: THREE.Vector3, who: number) {
+  if (who === 1) return land.clone().add(flat(0, 0.65));
+  const home = Math.hypot(land.x, land.z) > 4 ? land : flat(0, 5); return land.clone().addScaledVector(home.clone().normalize(), 0.65);
+}
 const REACT = 0.35;
 function jitter(seed: number) { const s = Math.sin(seed * 127.1) * 43758.5453; return s - Math.floor(s) - 0.5; }
 
@@ -94,7 +101,7 @@ export function planBall(pa: PA): BallPlan {
   if (isCaught(pa)) {
     const deep = r > 50, who = nearest(dir.clone().multiplyScalar(r), deep, r > 8), [, sx, sz] = SPOTS[who], land = dir.clone().multiplyScalar(r), to = flat(sx - land.x, sz - land.z), gap = to.length();
     land.addScaledVector(to.normalize(), Math.min(gap * (pa.traj === 'L' && !deep ? 0.85 : 0.6), deep ? 4 : pa.traj === 'L' ? 4.5 : 2.2)); // somewhere in the zone he can get to
-    const d = Math.hypot(land.x - sx, land.z - sz), natural = pa.traj === 'L' ? Math.max(0.5, r / 34) : pa.traj === 'P' ? 3.8 : 2.6 + r / 42, hang = Math.max(natural, who === 1 ? 2.6 : 0, REACT + 0.35 + (d < 2.2 ? 0.45 : d < 4.5 ? Math.sqrt((d + 1.7) / 3) : 1.43 + (d - 4.5) / 8.4)); // time to run there and set himself
+    const at = campSpot(land, who), d = Math.hypot(at.x - sx, at.z - sz), natural = pa.traj === 'L' ? Math.max(0.5, r / 34) : pa.traj === 'P' ? 3.8 : 2.6 + r / 42, hang = Math.max(natural, who === 1 ? 2.6 : 0, (who === 1 ? 0.95 : REACT) + 0.35 + (d < 2.2 ? 0.45 : d < 4.5 ? Math.sqrt((d + 1.7) / 3) : 1.43 + (d - 4.5) / 8.4)); // time to run there and set himself
     return { grounder: false, homer, land, hang, pick: land.clone(), rest: hang, wall: null, fielder: who, reach: hang, caught: true, cut: false, zone: dir.clone().multiplyScalar(r) };
   }
   if (!isHit(pa) && (pa.traj === 'G' || pa.traj == null || !/^(E|SF_E|FO)$/.test(pa.result))) { // an infielder steps into its path
