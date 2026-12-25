@@ -53,7 +53,15 @@ export class Sound {
   private fired = new Set<string>(); private was = -1; private scene: unknown = null; private ready: Promise<void> | null = null;
 
   /** Must follow a click or a key: browsers keep pages silent until then. */
-  async toggle() { this.on = !this.on; if (this.on) { this.ctx ??= new AudioContext({ latencyHint: 'interactive' }); void this.ctx.resume(); await (this.ready ??= this.build()); } else if (this.ctx) this.fade(this.crowd?.all.gain, 0, 0.12); return this.on; }
+  async toggle() {
+    if (!this.on && !this.ctx) { this.ctx = new AudioContext({ latencyHint: 'interactive' }); document.addEventListener('visibilitychange', () => this.rest()); }
+    this.on = !this.on; this.rest(); if (this.on) await (this.ready ??= this.build()); return this.on;
+  }
+  /** Nobody listening, or nobody looking: fade out and let the audio device go. */
+  private rest() {
+    const quiet = !this.on || document.hidden; if (!quiet) { void this.ctx!.resume(); return; }
+    this.fade(this.crowd?.all.gain, 0, 0.12); setTimeout(() => { if (!this.on || document.hidden) void this.ctx!.suspend(); }, 250);
+  }
 
   private async build() {
     const ctx = this.ctx!, sr = ctx.sampleRate, hiss = new AudioBuffer({ length: sr * 2, sampleRate: sr }), d = hiss.getChannelData(0), rnd = dice(41); for (let i = 0; i < d.length; i++) d[i] = rnd() * 2 - 1;
@@ -65,7 +73,8 @@ export class Sound {
     await Promise.all((Object.keys(BUILD) as Noise[]).map(async (n) => { this.clips.set(n, peak(await render(BUILD[n][0], BUILD[n][1]))); }));
     // a big room: two seconds of thinning echoes
     const wet = new AudioBuffer({ length: sr * 2.2, sampleRate: sr, numberOfChannels: 2 }); for (let c = 0; c < 2; c++) { const x = wet.getChannelData(c); let low = 0; for (let i = 0; i < x.length; i++) { const t = i / sr; low += (rnd() * 2 - 1 - low) * (0.5 * Math.exp(-t * 1.4) + 0.06); x[i] = t < 0.028 ? 0 : low * Math.exp(-t * 2.9); } }
-    const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -9; limit.ratio.value = 8; limit.attack.value = 0.002; limit.release.value = 0.16; limit.connect(ctx.destination);
+    const limit = ctx.createDynamicsCompressor(); limit.threshold.value = -9; limit.ratio.value = 8; limit.attack.value = 0.002; limit.release.value = 0.16;
+    const half = ctx.createGain(), round = ctx.createWaveShaper(); half.gain.value = 0.5; round.curve = Float32Array.from({ length: 2049 }, (_, i) => 0.97 * Math.tanh((i / 1024 - 1) * 2)); limit.connect(half).connect(round).connect(ctx.destination); // rounds off whatever the limiter lets through
     const room = ctx.createConvolver(); room.buffer = wet; this.dry = ctx.createGain(); this.dry.gain.value = 0.85; this.dry.connect(limit); this.hall = ctx.createGain(); this.hall.gain.value = 0.55; this.hall.connect(room).connect(limit);
     const all = ctx.createGain(), tone = ctx.createBiquadFilter(), part = () => { const g = ctx.createGain(); g.gain.value = 0; g.connect(tone); return g; }; all.gain.value = 0; tone.type = 'lowpass'; tone.frequency.value = 9000; tone.connect(all).connect(limit);
     const c = (this.crowd = { all, tone, murmur: part(), roar: part(), claps: part(), loops: [] as AudioBufferSourceNode[] });
@@ -77,17 +86,18 @@ export class Sound {
   }
 
   /** Every frame. `t` is the scene's clock, `cues` what can be heard in it. */
-  frame(scene: unknown, t: number, cues: Cue[], h: Heard) {
+  frame(scene: unknown, t: number, cues: Cue[], h: Heard, due: (t: number) => { wait: number; rate: number } | undefined) {
     if (!this.on || !this.crowd || !this.ctx) return; const c = this.crowd, slow = h.replay || h.rate < 0.9;
     if (scene !== this.scene || t < this.was - 1e-3 || h.replay !== this.fired.has('replay')) { this.fired.clear(); if (h.replay) this.fired.add('replay'); this.scene = scene; }
     const jumped = t - this.was > 0.25 && this.was >= 0; this.was = t;
-    const late = this.ctx.outputLatency || this.ctx.baseLatency || 0, speed = slow ? Math.max(0.42, h.rate ** 0.42) : 1; // slow motion sounds lower and longer
+    const late = this.ctx.outputLatency || this.ctx.baseLatency || 0;
     if (h.playing && !h.card) cues.forEach((q, i) => {
-      const k = `${i}`, wait = (q.t - t) / h.rate - (PEAK[q.kind] ?? 0) / speed - late; if (this.fired.has(k)) return; if (q.t < t - 0.03 || (jumped && q.t < t)) { this.fired.add(k); return; }
+      const k = `${i}`; if (this.fired.has(k)) return; const d = due(q.t), speed = d && d.rate < 0.9 ? Math.max(0.42, d.rate ** 0.42) : 1, wait = d ? d.wait - (PEAK[q.kind] ?? 0) / speed - late : 1e9; // slow motion sounds lower and longer
+      if (q.t < t - 0.03 || (jumped && q.t < t)) { this.fired.add(k); return; }
       if (wait < 0.05) { this.fired.add(k); this.play(q.kind, q.gain * (slow ? 0.8 : 1), Math.max(0, wait), speed); }
     });
     // the crowd: always a murmur; the roar grows with what the play was worth
-    const live = h.playing ? (h.card ? 0.55 : slow ? 0.5 : 1) : 0, loud = h.cheer ** 1.25 * (h.homeFans ? 1 : 0.72);
+    const live = h.playing ? (h.card ? 0.55 : slow ? 0.5 : 1) : 0, loud = h.cheer ** 1.25 * (h.homeFans ? 1 : 0.88);
     this.fade(c.all.gain, live, h.playing ? 0.35 : 0.12); this.fade(c.murmur.gain, 0.5 * (1 - 0.5 * h.cheer), 0.5); this.fade(c.roar.gain, h.card ? 0 : loud * 1.5, h.cheer > 0.1 ? 0.35 : 1.4); this.fade(c.claps.gain, h.card ? 0 : loud * 1.1, h.cheer > 0.1 ? 0.6 : 1.8);
     this.fade(c.tone.frequency, slow ? 520 : 9000, 0.25); for (const s of c.loops) this.fade(s.playbackRate, slow ? 0.62 : 1, 0.25);
   }

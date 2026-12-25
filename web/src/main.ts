@@ -170,7 +170,7 @@ async function main() {
   };
   $('share').onclick = async () => { const u = new URL(location.href); u.searchParams.delete('t'); let ok = true; try { await navigator.clipboard.writeText(u.href); } catch { ok = false; } $('share').textContent = ok ? '已複製' : '請複製網址列'; setTimeout(() => ($('share').textContent = '複製連結'), 1800); };
   // --- sound: off until asked for
-  const sound = new Sound(), hear = async () => { const b = $('sound'); b.setAttribute('aria-busy', 'true'); const on = await sound.toggle(); b.removeAttribute('aria-busy'); b.textContent = on ? '有聲' : '靜音'; b.setAttribute('aria-pressed', String(on)); b.title = on ? '關閉聲音（M）' : '開啟聲音（M）'; };
+  const sound = new Sound(), hear = async () => { const b = $('sound'); b.setAttribute('aria-busy', 'true'); const on = await sound.toggle().catch(() => { say('這個瀏覽器無法播放聲音'); return false; }); b.removeAttribute('aria-busy'); b.textContent = on ? '有聲' : '靜音'; b.setAttribute('aria-pressed', String(on)); b.title = on ? '關閉聲音（M）' : '開啟聲音（M）'; };
   $('sound').onclick = (e) => { void hear(); if (e.detail) $('sound').blur(); };
   // --- quality: chosen by hand, or brought down when the machine cannot keep up
   const switchTo = (high: boolean, why?: string) => {
@@ -191,7 +191,7 @@ async function main() {
   playBtn.onclick = toggle; seek.oninput = () => { if (card) return; T = Number(seek.value) * until(); setPlaying(false); cue(); };
   addEventListener('keydown', (e) => {
     const on = e.target as HTMLElement; if (e.code === 'Space' && on.tagName !== 'BUTTON') { e.preventDefault(); toggle(); }
-    if (e.code === 'KeyM' && !e.ctrlKey && !e.metaKey && on.tagName !== 'SELECT') void hear(); if (on.id === 'curve') return;
+    if (e.code === 'KeyM' && !e.repeat && !e.ctrlKey && !e.metaKey && on.tagName !== 'SELECT') void hear(); if (on.id === 'curve') return;
     if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && !/INPUT|SELECT/.test(on.tagName)) step(e.code === 'ArrowRight' ? 1 : -1);
   });
   setPlaying(playing);
@@ -240,7 +240,7 @@ async function main() {
     play.setTags(shot.startsWith('base') || shot === 'home' ? 'run' : shot); if (replay || shot === 'side' || shot === 'plate') play.hideTags();
     const last = play === ab.last, n = replay ? 0 : play.scores.filter((x) => t > x).length, big = 0.3 + Math.min(0.7, Math.abs(pa.wpa) * 2.4);
     const cheer = replay ? 0 : Math.min(1, big * play.noise(t)), homeFans = (pa.wpa >= 0) === (pa.half === 1); stadium.update(replay || !last ? T : t, cheer, homeFans);
-    if (!hidden) sound.frame(play, t, play.cues, { playing, card: !!card, replay, rate, cheer: card || replay ? 0 : play.noise(t) * (0.2 + 0.8 * Math.min(1, Math.abs(pa.wpa) / 0.4)), homeFans });
+    if (!hidden) sound.frame(play, t, play.cues, { playing, card: !!card, replay, rate, cheer: card || replay ? 0 : Math.min(1, play.noise(t) / (play instanceof Quiet ? 0.8 : play.scores.length ? 1 : 0.6)) * (0.2 + 0.8 * Math.min(1, Math.abs(pa.wpa) / 0.4)), homeFans }, (x) => ab.due(T, play, replay, x));
     const f = orbit.target; const near = shot === 'side'; const s = near ? 4.5 : shot === 'tv' ? 13 : 26;
     const c = key.shadow.camera; if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 160; c.updateProjectionMatrix(); }
     const fx = shot === 'tv' ? 0 : f.x, fz = shot === 'tv' ? -9 : f.z; key.target.position.set(fx, 0, fz); key.position.set(fx + 22, 62, fz + 26);
