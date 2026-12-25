@@ -3,15 +3,21 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { lookFor, playerLook, skinMaterial } from './looks';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 
-export type Kit = 'bat' | 'run' | 'field' | 'pitch' | 'catch' | 'ump' | 'fan';
+export type Kit = 'bat' | 'run' | 'field' | 'infield' | 'pitch' | 'catch' | 'ump' | 'fan';
 export interface Team { name: string; jersey: string; trim: string; ink: string; pants: string; cap: string }
 const FPS = 60;
 const COMMON = ['Body', 'Eyelashes', 'Shoes', 'Socks', 'Pants', 'Jersey', 'Undershirt'];
 const KITS: Record<Kit, string[]> = {
-  bat: ['Helmet', 'BatMesh'], run: ['Helmet'], field: ['Cap', 'Glove'], pitch: ['Cap', 'Glove'],
+  bat: ['Helmet', 'BatMesh'], run: ['Helmet'], field: ['Cap', 'Glove'], infield: ['Cap', 'InfieldGlove'], pitch: ['Cap', 'Glove'],
   ump: ['CatcherMask'], fan: ['Hair'],
   catch: ['CatcherMask', 'ChestGuard', 'ShinGuards', 'Mitt'],
 };
+
+const GLOVED = new Set<Kit>(['field', 'infield', 'pitch', 'catch']);
+/** Brown, dark brown, black, raw hide. */
+const LEATHERS = ['#8a4f26', '#55301c', '#26221f', '#b9854a'];
+/** How light leather is in a glove's own picture (LEATHER in gloves.py), so that it comes out in the colour asked for and the laces lighter. */
+const IN_PICTURE = new THREE.Color('#b8b8b8').r;
 
 function jerseyTexture(t: Team, name: string, num: string, mirror: boolean, fine: boolean) {
   const W = 2048, H = 717, k = fine ? 1 : 0.5, cv = document.createElement('canvas'); cv.width = W * k; cv.height = Math.round(H * k);
@@ -77,7 +83,7 @@ export class Player {
       cap: std(team.cap, 0.8), brim: std(team.trim, 0.75), helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
       leather: std(['#7a3b1b', '#8f4a22', '#3a2418', '#a3622e'][seed % 4], 0.6), wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
     };
-    this.wood = mats.wood;
+    this.wood = mats.wood; const hide = new THREE.Color(LEATHERS[seed % 4]);
     const look = name ? playerLook(name) : lookFor(`extra ${seed}`);
     const show = new Set([...COMMON, ...KITS[kit]]), shape = { ...look.shape, Guarded: kit === 'catch' ? 1 : 0 }; // the shirt lies flat under a chest guard
     this.model.traverse((o) => {
@@ -87,13 +93,15 @@ export class Player {
       mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
       if (src.name === 'skin') mesh.material = skinMaterial(src, gltf.userData.mask, look, hq);
       else if (mats[src.name]) mesh.material = mats[src.name];
+      else if (/glove$/.test(src.name)) mesh.material = new THREE.MeshStandardMaterial({ color: hq ? hide.clone().multiplyScalar(1 / IN_PICTURE) : hide, map: hq ? src.map : null, normalMap: hq ? src.normalMap : null, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.BackSide, forceSinglePass: true });
       else mesh.material = new THREE.MeshStandardMaterial({ map: src.map, normalMap: hq ? src.normalMap : null, roughness: src.name === 'Ch38_body' ? 0.55 : src.roughness, side: THREE.DoubleSide, shadowSide: THREE.BackSide, transparent: src.transparent, alphaTest: src.alphaTest, depthWrite: src.depthWrite, forceSinglePass: true });
       if (mesh.morphTargetDictionary) for (const [k, v] of Object.entries(shape)) { const i = mesh.morphTargetDictionary[k]; if (i !== undefined) mesh.morphTargetInfluences![i] = v; }
       // Multi-material meshes load as a named group with unnamed children.
       let top: THREE.Object3D = mesh; while (top.parent && !(top.parent as THREE.Bone).isBone && !COMMON.concat(...Object.values(KITS), 'Hair').includes(top.name)) top = top.parent;
       this.meshes.set(top.name, top); top.visible = show.has(top.name);
     });
-    if (kit === 'field' || kit === 'pitch' || kit === 'catch') for (const f of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) this.bones.get(`LeftHand${f}1`)?.scale.setScalar(0.01);
+    this.glove = KITS[kit].find((n) => /Glove|Mitt/.test(n)) ?? '';
+    if (GLOVED.has(kit)) for (const f of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) this.bones.get(`LeftHand${f}1`)?.scale.setScalar(0.01);
     this.mixer = new THREE.AnimationMixer(this.model);
     for (const c of gltf.animations) {
       const clip = c.clone();
@@ -141,6 +149,7 @@ export class Player {
     for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); for (let k = 0; k < mp.length; k++) if (inf[k]) { v.x += mp[k].getX(i) * inf[k]; v.y += mp[k].getY(i) * inf[k]; v.z += mp[k].getZ(i) * inf[k]; } v.toArray(out, i * 3); }
     const c = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) if (k !== 'position') c.setAttribute(k, a); c.setAttribute('position', new THREE.BufferAttribute(out, 3)); c.setIndex(g.index); m.geometry = c; m.morphTargetInfluences = undefined; m.morphTargetDictionary = undefined; this.own.push(c);
   }
+  private glove: string;
   private fused: boolean; private worn = new Set<string>(); private own: THREE.BufferGeometry[] = [];
 
   /** What his bat is made of, for the one he drops. */
@@ -169,6 +178,11 @@ export class Player {
   pinHips(amount = 1) { this.model.position.set(0, 0, 0); this.root.updateWorldMatrix(true, true); const h = this.bones.get('Hips')!; const p = this.model.worldToLocal(h.getWorldPosition(new THREE.Vector3())); this.model.position.x = -p.x * this.model.scale.x * amount; this.model.position.z = -p.z * this.model.scale.z * amount; }
   unpin() { this.model.position.set(0, 0, 0); }
   bone(n: string) { return this.bones.get(n)!; }
+  /** Where a ball sits in his glove: a point the model carries for each glove, or past the knuckles where it has none. */
+  pocket(out = new THREE.Vector3()) {
+    const at = this.model.getObjectByName(this.glove + 'Pocket'); if (!at) return this.bonePos('LeftHand', out).lerp(this.bonePos('LeftHandMiddle1'), 1.5);
+    this.root.updateWorldMatrix(true, true); return at.getWorldPosition(out);
+  }
   bonePos(n: string, out = new THREE.Vector3()) { this.root.updateWorldMatrix(true, true); return this.bones.get(n)!.getWorldPosition(out); }
 
   // Posing helpers work in root space, where a mirrored left-hander is an ordinary right-hander.

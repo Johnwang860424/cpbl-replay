@@ -21,7 +21,7 @@ async function lighten(src, out, want, drop, tidy) {
     const m = n.getMesh(); if (!m) continue; const k = want[n.getName()] ?? want['*'], t = tris(m), ratio = Math.min(1, k <= 1 ? k : k / t); a += t;
     if (ratio < 1) for (const p of m.listPrimitives()) if (want.shaded?.includes(n.getName())) simplifyShaded(p, ratio, 0.05); else F.simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio, error: want.error ?? 0.02, lockBorder: false }); b += tris(m); console.log('  ', n.getName(), t, '->', tris(m));
   }
-  await tidy?.(doc); await doc.transform(F.prune({ keepAttributes: true }), F.dedup({ propertyTypes: ['Accessor', 'Mesh', 'Texture'] }), /* materials that look alike still mean different cloth */ F.reorder({ encoder: MeshoptEncoder }), F.quantize(), F.meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  await tidy?.(doc); await doc.transform(F.prune({ keepAttributes: true, keepLeaves: true /* the pockets of the gloves */ }), F.dedup({ propertyTypes: ['Accessor', 'Mesh', 'Texture'] }), /* materials that look alike still mean different cloth */ F.reorder({ encoder: MeshoptEncoder }), F.quantize(), F.meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
   await io.write(out, doc); console.log(out, a, '->', b, 'triangles');
 }
 /** Cut a mesh that runs all the way round the field into wedges, so the ones behind the camera are not drawn. */
@@ -42,7 +42,7 @@ function sift(p, keep) {
   p.getIndices().setArray(new I.constructor(out)); F.compactPrimitive(p); console.log('   pieces kept', out.length / 3, 'of', I.length / 3);
 }
 await lighten('../assets/build/c.glb', 'public/models/player-lite.glb',
-  { shaded: ['Body'], Body: 4800, Hair: 1500, Jersey: 1900, Pants: 2600, Shoes: 900, Undershirt: 900, Glove: 900, Mitt: 1000, CatcherMask: 2200, ChestGuard: 900, ShinGuards: 1100, Helmet: 1000, Cap: 800, Socks: 400, BatMesh: 1, '*': 1 }, ['Eyelashes'],
+  { shaded: ['Body'], Body: 4800, Hair: 1500, Jersey: 1900, Pants: 2600, Shoes: 900, Undershirt: 900, Glove: 900, InfieldGlove: 1400, Mitt: 1000, CatcherMask: 2200, ChestGuard: 900, ShinGuards: 1100, Helmet: 1000, Cap: 800, Socks: 400, BatMesh: 1, '*': 1 }, ['Eyelashes'],
   async (doc) => { // no normal maps, and half-size pictures
     for (const m of doc.getRoot().listMaterials()) { m.setNormalTexture(null); m.setMetallicRoughnessTexture(null); m.setOcclusionTexture(null); m.getExtension('KHR_materials_specular')?.dispose(); }
     for (const t of doc.getRoot().listTextures()) { const img = t.getImage(), s = sharp(img), { width } = await s.metadata(); if (width > 512) t.setImage(new Uint8Array(await s.resize(512).webp({ quality: 84 }).toBuffer())).setMimeType('image/webp'); }

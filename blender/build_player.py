@@ -423,11 +423,14 @@ shape(body, "CheekFull", head_only(lambda c, n: n * 0.0055 * (ball(c, (0.056, -0
 shape(body, "LipsFull", head_only(lambda c, n: Vector((0, -0.0026, (c.z - MZ) * 0.35)) * ball(c, (0, -0.128, MZ), (0.026, 0.02, 0.011))))
 
 
+wrist_x = bone_world("LeftHand").x
+
+
 def bulk(c, n):
     """Belly, chest and thigh; sleeves a little. Negative influence gives a lean build."""
     torso = smooth(0.95, 1.08, c.z) * smooth(1.47, 1.32, c.z) * smooth(0.26, 0.16, abs(c.x))
     legs_ = smooth(0.42, 0.62, c.z) * smooth(1.06, 0.98, c.z)
-    arm_ = smooth(0.18, 0.26, abs(c.x)) * smooth(1.2, 1.3, c.z)
+    arm_ = smooth(0.18, 0.26, abs(c.x)) * smooth(1.2, 1.3, c.z) * smooth(0.02, 0.12, wrist_x - abs(c.x))      # a cuff stays inside its glove
     belly = ball(c, (0, -0.12, 1.12), (0.15, 0.12, 0.13))
     return n * (0.014 * torso + 0.012 * legs_ + 0.007 * arm_) + Vector((0, -0.024 * belly, 0))
 

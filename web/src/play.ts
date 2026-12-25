@@ -35,7 +35,7 @@ export class Play extends Stage {
     const B = this.ball, catcher = B.fielder === 1; this.tLand = this.tContact + B.hang; this.tReach = this.tContact + B.reach;
     if (B.caught) { // stand him behind the ball, facing the plate, and send the ball to where his glove will be
       const F = this.fielder, home = Math.hypot(B.land.x, B.land.z) > 4 ? B.land : V(0, 0, 5), yaw = Math.atan2(-home.x, -home.z), at = campSpot(B.land, B.fielder), from = F.root.position.clone().setY(0); this.catchYaw = catcher ? Math.PI : yaw;
-      F.unpin(); F.root.position.copy(at); F.root.rotation.y = this.catchYaw; F.pose('catch_high', 24); F.pinHips(); this.palm(F, this.catchAt); F.unpin(); F.root.position.copy(from);
+      F.unpin(); F.root.position.copy(at); F.root.rotation.y = this.catchYaw; F.pose('catch_high', 24); F.pinHips(); F.pocket(this.catchAt); F.unpin(); F.root.position.copy(from);
       const start = this.tContact + (catcher ? 0.95 : 0.35); this.stand.copy(at);
       this.glide = campRun(from, at, start, this.tReach);
     }
@@ -112,10 +112,8 @@ export class Play extends Stage {
     if (t < this.tRelease) return this.pitcher.bonePos('RightHandMiddle3', o);
     if (t < this.tContact) return this.pitch.pos(t, o);
     if (t < this.tReach || this.ball.homer) return this.hitPos(t, o);
-    return this.ball.caught ? this.palm(this.fielder, o) : this.fielder.bonePos('LeftHand', o);
+    return this.ball.caught ? this.fielder.pocket(o) : this.fielder.bonePos('LeftHand', o);
   }
-  /** The pocket of a fielder's glove. */
-  private palm(p: Player, o: THREE.Vector3) { p.root.updateWorldMatrix(true, true); return p.bonePos('LeftHand', o).lerp(p.bonePos('LeftHandMiddle1', this.mitt), 1.5); }
 
   update(t: number, camera: THREE.Camera) {
     this.now = t; this.enter();
