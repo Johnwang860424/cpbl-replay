@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { after, before, describe, test } from 'node:test';
-import { LOCK, RUN, clone, finish, otherThree, typeError } from './throwaway.mjs';
+import { LIMIT, LOCK, RUN, clone, finish, otherThree, typeError } from './throwaway.mjs';
 
 const PORT = 4810, title = (t) => (s) => s.replace(/<title>[^<]*/, `<title>${t}`);
 const hold = async () => { const s = createServer(); s.listen(PORT, '127.0.0.1'); await once(s, 'listening'); return () => new Promise((r) => s.close(r)); };
@@ -19,7 +19,7 @@ after(finish);
 /** Starts it, waits until it serves, looks, and stops it. */
 const serving = (c, args, look) => alone(async () => {
   const p = c.start('compare.mjs', args), over = once(p, 'exit'); let said = ''; for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (d) => { said += d; });
-  try { while (!/ready/.test(said)) { if (p.exitCode !== null) throw new Error(said); await new Promise((r) => setTimeout(r, 30)); } await look(); } finally { p.kill(); await over; }
+  try { for (const t0 = Date.now(); !/ready/.test(said); ) { if (p.exitCode !== null || Date.now() - t0 > LIMIT) throw new Error(`It does not serve: ${said}`); await new Promise((r) => setTimeout(r, 30)); } await look(); } finally { p.kill(); await over; }
 });
 
 describe('npm run compare', { concurrency: 4 }, () => {

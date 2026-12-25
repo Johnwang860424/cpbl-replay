@@ -11,8 +11,9 @@ writeFileSync(join(top, 'gitconfig'), '[user]\n\tname = test\n\temail = test@exa
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIT_|NODE_|npm_)/i.test(k))); // nothing from a hook, a test runner or npm around us
 export const env = { ...clean, GIT_CONFIG_GLOBAL: join(top, 'gitconfig'), GIT_CEILING_DIRECTORIES: top, NODE_DISABLE_COMPILE_CACHE: '1' }; // npm's cache would look like something left behind
 
-/** Runs a program to its end; a failure is an answer like any other. */
-export const run = (file, args, { input, ...o }) => new Promise((done) => { const p = execFile(file, args, { env, ...o }, (e, out, err) => done({ code: e ? e.code ?? 1 : 0, said: out + err })); p.stdin.on('error', () => {}).end(input); });
+/** Runs a program to its end, or for as long as anything here may take; a failure is an answer like any other. */
+export const LIMIT = 20000;
+export const run = (file, args, { input, ...o }) => new Promise((done) => { const p = execFile(file, args, { env, timeout: LIMIT, killSignal: 'SIGKILL', ...o }, (e, out, err) => done({ code: e?.killed ? 'stopped: took too long' : e ? e.code ?? 1 : 0, said: out + err })); p.stdin.on('error', () => {}).end(input); });
 const git = async (cwd, ...args) => { const r = await run('git', args, { cwd }); if (r.code) throw new Error(`git ${args.join(' ')}: ${r.said}`); return r.said.trim(); };
 /** Every file with its size and time, enough to notice that one was touched, except in folders that change by themselves. */
 const list = (dir, except) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && !except.test(f.parentPath.slice(dir.length))).map((f) => { const p = join(f.parentPath, f.name), s = statSync(p); return `${p} ${s.size} ${s.mtimeMs}`; }).sort().join('\n');
@@ -23,7 +24,7 @@ export const RUN = 'web/src/run.ts', LOCK = 'web/package-lock.json', typeError =
 export const otherThree = (s) => { const j = JSON.parse(s); j.packages['node_modules/three'].version = '0.0.1'; return JSON.stringify(j, null, 2); };
 
 const base = (async () => {
-  const from = join(top, 'base'); await git(top, 'clone', '-q', ROOT, from); await git(from, 'switch', '-q', '-C', 'main');
+  const from = join(top, 'base'); await git(top, 'clone', '-q', '--no-hardlinks', ROOT, from); await git(from, 'switch', '-q', '-C', 'main');
   for (const f of ['.githooks', 'web/package.json', 'web/package-lock.json', 'web/models.json', ...readdirSync(join(ROOT, 'web')).filter((n) => n.endsWith('.mjs')).map((n) => `web/${n}`)]) cpSync(join(ROOT, f), join(from, f), { recursive: true });
   await git(from, 'add', '-A'); await git(from, 'commit', '-q', '--allow-empty', '-m', 'as in the working folder'); return from;
 })();
