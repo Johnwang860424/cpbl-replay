@@ -90,8 +90,8 @@ def i_web(web, u, v):
     Each piece is the distance inside it and how far along its seams a point is, in cm."""
     p, q = web.find(u, v); wide = np.hypot(*[(web.c[1][i] - web.c[0][i]) * (1 - q) + (web.c[2][i] - web.c[3][i]) * q for i in (0, 1)]); L = web.length
     across, sag = np.minimum(p, 1 - p) * wide, 0.05 * np.sin(np.clip(p, 0, 1) * math.pi)
-    top = np.minimum(across, np.minimum(q - 0.70 - sag, 1.0 + 0.3 * sag - q) * L); low = np.minimum(across, np.minimum(q, 0.30 + sag - q) * L)
-    post = np.minimum(1.05 - np.abs(p - 0.5) * wide, np.minimum(q - 0.1, 0.9 - q) * L)
+    top = np.minimum(across, np.minimum(q - 0.67 - sag, 1.0 + 0.3 * sag - q) * L); low = np.minimum(across, np.minimum(q, 0.36 + sag - q) * L)
+    post = np.minimum(1.45 - np.abs(p - 0.5) * wide, np.minimum(q - 0.1, 0.9 - q) * L)
     return [(top, p * wide), (low, p * wide), (post, q * L)]
 
 
@@ -122,16 +122,17 @@ class Pattern:
         edge = np.maximum(np.log(np.sum(np.exp(np.clip(parts, -20, 9) / 0.22), 0)) * 0.22, web)  # a slit too narrow to see through is closed
         edge = np.where(parts[-1] > 0.4, np.maximum(parts[-1], web), edge)
         pad = lambda e, r, k: np.clip(1 - np.clip(1 - e / r, 0, 1) ** k, 0, 1) ** (1 / k)
+        hand = 3.2 - 1.75 * ramp(5.0, 13.5, v)                                               # room for the hand, thinning toward the fingers
         front, back = [], []
         for (e, t), s in zip(near, self.stalls):
-            r = np.interp(t, np.linspace(0, 1, len(s.line)), s.line[:, 2]); f = pad(e, r, 2.3); front.append(1.3 * f); back.append(1.65 * f)
+            r = np.interp(t, np.linspace(0, 1, len(s.line)), s.line[:, 2]); front.append((1.45 + (hand - 1.45) * ramp(12.0, 5.5, np.abs(u))) * pad(e, r, 3.8)); back.append(2.0 * pad(e, r, 2.7))   # one sheet of leather inside, round stalls outside
         f, low = pad(palm, 1.7 - 0.9 * ramp(3.0, 0.5, v), 2.0), pad(palm, 3.4, 2.0)                # full at the heel, where the wrist goes in
-        heel = 0.55 * bump(palm - 1.5, 1.1) * ramp(9, 4, v)                                   # the rolled edge a ball is held by
+        heel = 1.0 * bump(palm - 1.2, 1.0) * ramp(10, 5, v)                                   # the rolled edge a ball is held by
         crease = 0.25 * bump((u + 0.6) - 0.10 * v, 0.9) * ramp(5.5, 1, v)                      # where the heel folds shut
-        front.append((f + (low - f) * ramp(1.0, 4.5, v)) * (3.2 - 1.95 * ramp(5.5, 13.5, v) + heel - crease)); back.append(f * (2.85 - 1.5 * ramp(8.5, 14.5, v)))
+        front.append((f + (low - f) * ramp(1.0, 4.5, v)) * (hand + heel - crease)); back.append(f * (2.85 - 1.5 * ramp(8.5, 14.5, v)))
         f = pad(web, 0.34, 2.0); front.append(0.36 * f - 0.05); back.append(0.36 * f + 0.05)
-        soft = lambda h: np.log(np.sum(np.exp(np.array(h) / 0.10), 0)) * 0.10 - 0.10 * math.log(len(h)) * bump(np.max(h, 0), 0.3)
-        F, B = np.maximum(soft(front), 0), np.maximum(soft(back), 0)
+        soft = lambda h, k: np.log(np.sum(np.exp(np.array(h) / k), 0)) * k - k * math.log(len(h)) * bump(np.max(h, 0), 0.3)   # the highest of them, blended over k cm
+        F, B = np.maximum(soft(front, 0.5), 0), np.maximum(soft(back, 0.10), 0)               # inside, palm and fingers are one smooth bowl
         hole = self.opening(u, v); strap = self.strap(u, v)
         B = B - 1.25 * ramp(0.0, 0.55, hole) + 0.22 * ramp(0, 0.22, strap)
         F, B = np.maximum(F, 0.14), np.maximum(B, 0.14); shut = ramp(-0.05, 0.25, edge)                                                       # both faces meet at the outline
@@ -152,7 +153,7 @@ class Cup:
 
     def __call__(self, u, v, w):
         a, b = np.interp(u, self.x, self.a), np.interp(v, self.y, self.b)
-        rise, thick = np.interp(v, self.y, self.cz), w * np.cos(b); lean = a * 0.45
+        rise, thick = np.interp(v, self.y, self.cz), w * np.cos(b); lean = a * 0.3
         return np.stack([np.interp(u, self.x, self.cx) - np.sin(a) * thick - np.sin(lean) * rise, np.interp(v, self.y, self.cy) - w * np.sin(b),
                          np.interp(u, self.x, self.cw) + np.cos(a) * thick + np.cos(lean) * rise], -1)
 
@@ -292,7 +293,7 @@ def draw(pattern, back, seed):
         light *= 1 - 0.20 * bump(np.hypot((u - pattern.pocket[0]) / 4.6, (v - pattern.pocket[1]) / 6.0), 1.0)   # darkened by use
         for fu, fv, slope in pattern.folds:
             relief -= 0.05 * bump(v - fv - slope * (u - fu) - 0.15 * np.sin(u * 1.3), 0.13) * bump(u - fu, 3.2) * ramp(0.4, 1.4, L["palm"])
-    bound = bump(L["palm"] - 0.05, 0.2) * ramp(5.5, 3.0, v) * ramp(-0.6, -0.1, L["palm"]) * ramp(0.5, 0.0, fingers); light = light * (1 - bound) + 0.42 * bound   # the bound edge at the wrist
+    bound = bump(L["palm"] - 0.05, 0.2) * ramp(5.5, 3.0, v) * ramp(-0.6, -0.1, L["palm"]) * ramp(0.5, 0.0, fingers); light = light * (1 - bound) + 0.56 * bound   # the bound edge at the wrist
     for hole in pattern.heel_holes():
         x = hole + HEEL_BACK if back else hole; light *= 1 - 0.75 * bump(np.hypot(u - x[0], v - x[1]), 0.26)
     light = np.maximum(light * (1 - 0.25 * bump(L["edge"], 0.22)), 0.05); light = light * (1 - thread) + (STRING * 0.92) * thread; relief += 0.035 * thread
@@ -339,12 +340,12 @@ def build_glove(name, pattern):
 
 def infield():
     """Short and shallow, with an I-web."""
-    fingers = [Stall((-2.3, 8.0, 1.95), (-2.9, 16.5, 1.95), (-3.35, 23.9, 1.65)), Stall((0.9, 8.0, 1.9), (0.65, 16.5, 1.90), (0.55, 24.6, 1.60)),
-               Stall((3.7, 7.6, 1.9), (4.05, 15.5, 1.88), (4.3, 23.2, 1.58)), Stall((5.5, 3.6, 2.2), (6.9, 9.5, 2.05), (7.65, 15.0, 1.95), (8.1, 20.6, 1.68))]
-    thumb = Stall((-5.0, 3.6, 2.1), (-9.4, 7.6, 2.15), (-13.0, 12.2, 2.05), (-14.7, 17.0, 1.8))
-    palm = [(-5.0, -0.6), (4.6, -1.1), (7.5, 1.9), (8.0, 8.0), (4.8, 12.0), (-3.2, 12.6), (-7.6, 10.2), (-8.4, 5.0)]
-    web = Web((-9.6, 11.0), (-5.15, 11.7), (-5.3, 24.2), (-12.75, 18.7))
+    fingers = [Stall((-2.0, 8.0, 2.0), (-2.5, 16.5, 2.0), (-2.85, 23.9, 1.75)), Stall((0.9, 8.0, 1.95), (0.7, 16.5, 1.95), (0.55, 24.6, 1.72)),
+               Stall((3.6, 7.6, 1.95), (3.85, 15.5, 1.95), (3.95, 23.3, 1.70)), Stall((5.6, 3.6, 2.3), (6.7, 9.5, 2.2), (7.15, 15.0, 2.1), (7.35, 20.8, 1.85))]
+    thumb = Stall((-5.0, 3.6, 2.3), (-9.4, 7.6, 2.3), (-13.0, 12.2, 2.2), (-14.5, 16.8, 2.15))
+    palm = [(-4.0, -0.9), (4.0, -1.2), (6.9, 0.5), (8.2, 4.6), (8.0, 8.4), (4.8, 12.0), (-3.2, 12.6), (-7.6, 10.2), (-8.5, 5.4), (-6.7, 1.2)]
+    web = Web((-9.3, 11.0), (-4.75, 11.9), (-4.95, 24.3), (-12.45, 18.8))
     opening = lambda u, v: 1 - np.hypot(np.maximum(np.abs(u - 0.4) - 2.6, 0), (v - 6.3 - 0.05 * u) / 1.75)
     strap = lambda u, v: np.minimum(np.minimum(v - 0.7, 4.1 + 0.05 * u - v), 5.6 - np.abs(u - 0.2))
-    return Pattern([*fingers, thumb], palm, web, i_web, opening, strap, Cup(thumb=92, little=42, curl=56), pocket=(-3.6, 13.0),
+    return Pattern([*fingers, thumb], palm, web, i_web, opening, strap, Cup(thumb=106, little=72, curl=80), pocket=(-3.6, 13.0),
                    folds=((-1.4, 8.2, 0.18), (1.8, 6.4, -0.22), (2.6, 9.6, -0.12), (-2.2, 4.9, 0.25)), inches=11.5, triangles=4800, seed=3)
