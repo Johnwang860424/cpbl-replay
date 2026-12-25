@@ -37,7 +37,7 @@ The commands are in `README.md`.
 
 Pushing `main` deploys to the public site. There is no CI, so every check happens before the push.
 
-A pre-push hook builds the commit being pushed whenever a push to `main` changes `web/`, and stops the push if the build fails or the local models differ from `models.json`. When it stops you, fix the cause and push again; only the user may skip it with `--no-verify`. `npm install` in `web/` switches the hook on: check that `git config core.hooksPath` prints `.githooks`.
+A pre-push hook builds the commit being pushed whenever a push to `main` changes `web/`, and stops the push if the build fails, the installed packages differ from the lock file, or the local models differ from `models.json`. It lives in the checked-out branch, so push from `main`. It cannot see a missing file that the page only fetches when it runs (`web/public/`): check `git status` for those. When it stops you, fix the cause and push again; only the user may skip it with `--no-verify`. `npm install` in `web/` switches the hook on: check that `git config core.hooksPath` prints `.githooks`.
 
 If models were rebuilt, the order matters, or the build fails:
 
