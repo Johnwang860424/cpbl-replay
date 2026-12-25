@@ -29,7 +29,7 @@ function crowdAtlas(renderer: THREE.WebGLRenderer, gltf: GLTF, px: number, fans:
   const cam = new THREE.OrthographicCamera(-CW / 2, CW / 2, CH, 0, 0.1, 10); cam.position.set(0, 0, 5);
   const poses: [string, number][] = [['sit_clap', 20], ['sit_clap', 58], ['victory', 60], ['victory', 150]];
   // Small and far away: plain materials will do, and one program serves nearly all of them.
-  const plain = new Map<THREE.Material, THREE.MeshLambertMaterial>(), simple = (m: THREE.MeshStandardMaterial) => { let o = plain.get(m); if (!o) { o = new THREE.MeshLambertMaterial({ color: m.color, map: m.map ?? white, side: THREE.DoubleSide }); plain.set(m, o); } return o; };
+  const plain = new Map<THREE.Material, THREE.MeshLambertMaterial>(), simple = (m: THREE.MeshStandardMaterial) => { let o = plain.get(m); if (!o) { o = new THREE.MeshLambertMaterial({ color: m.userData.tone ?? m.color, map: m.map ?? white, side: THREE.DoubleSide, emissive: '#1b1b1b' }); plain.set(m, o); } return o; };
   const people = fans.map(([jersey, trim], c) => {
     const team: Team = { name: '  ', jersey, trim, ink: trim, pants: ['#23283a', '#3b4250', '#6b6457', '#191c22'][c % 4], cap: trim };
     const p = new Player(gltf, team, '', '', '', 'fan', false, c * 5 + 2); p.tag.visible = false; p.root.rotation.y = ((c * 7) % 5 - 2) * 0.09; p.root.visible = false; s.add(p.root);

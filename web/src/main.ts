@@ -52,6 +52,7 @@ const LINES: Record<string, string> = { 中信兄弟: '#c89200', 味全龍: '#e0
 type Cam = 'auto' | 'tv' | 'catcher' | 'side' | 'free';
 const CAMS: [Cam, string][] = [['auto', '導播'], ['tv', '中外野'], ['catcher', '捕手後方'], ['side', '打擊區'], ['free', '自由']];
 
+class NoGame extends Error {}
 async function main() {
   // --- progress: files by the byte, then the programs the graphics card has to compile
   const bar = (k: number) => { $('bar').style.width = `${Math.round(k * 100)}%`; }, sizes: Record<string, [number, number]> = { player: [0, 4.23e6], stadium: [0, 3.54e6] };
@@ -59,7 +60,7 @@ async function main() {
   const breathe = () => new Promise((f) => setTimeout(f)); // let the page paint
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const [game, gltf, dome, mask, glow] = await Promise.all([
-    fetch(`games/${(q.get('game') ?? 'CPBL-2026-TaiwanSeries-G4').replace(/[^\w-]/g, '')}.json`).then((r) => r.json() as Promise<Game>),
+    fetch(`games/${(q.get('game') ?? 'CPBL-2026-TaiwanSeries-G4').replace(/[^\w-]/g, '')}.json`).then((r) => { if (!r.ok || !/json/.test(r.headers.get('content-type') ?? '')) throw new NoGame(); return r.json() as Promise<Game>; }),
     loader.loadAsync('models/player.glb', got('player')),
     loadStadium(loader, got('stadium')),
     new THREE.TextureLoader().loadAsync('models/facemask.webp'),
@@ -246,4 +247,4 @@ async function main() {
   mark('ready'); $('load').classList.add('off');
   setPlaying(autoplay);
 }
-main().catch((e) => { console.error(e); $('loadText').textContent = '載入失敗，請重新整理頁面。'; });
+main().catch((e) => { console.error(e); $('load').classList.remove('mini'); $('loadText').textContent = e instanceof NoGame ? '找不到這場比賽，請檢查網址。' : '載入失敗，請重新整理頁面。'; });

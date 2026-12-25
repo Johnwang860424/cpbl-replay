@@ -45,7 +45,7 @@ export function pickDistinct(names: string[], n: number, with_: string[]) {
 
 /** Skin material: tone, brows and facial hair are mixed in the shader, so every player shares the same textures. */
 export function skinMaterial(src: THREE.MeshStandardMaterial, mask: THREE.Texture, look: Look, normal: boolean) {
-  const m = new THREE.MeshStandardMaterial({ map: src.map, normalMap: normal ? src.normalMap : null, roughness: 0.6 }); m.name = 'skin';
+  const m = new THREE.MeshStandardMaterial({ map: src.map, normalMap: normal ? src.normalMap : null, roughness: 0.6 }); m.name = 'skin'; m.userData.tone = look.skin;
   const U = { mask: { value: mask }, tone: { value: new THREE.Color(look.skin) }, hair: { value: new THREE.Color(look.hair) }, face: { value: new THREE.Vector3(look.beard, look.stache, look.goatee) }, head: { value: new THREE.Vector3(look.brow, look.scalp, look.sideburn) } };
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, U);

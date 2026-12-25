@@ -67,13 +67,13 @@ export class Player {
     this.model = clone(gltf.scene); this.root.add(this.model); if (mirror) this.root.scale.x = -1;
     // Every distinct set of features is another program to compile, and each takes the driver a while: keep the sets few.
     const std = (color: string, rough: number, normal?: THREE.Texture | null) =>
-      new THREE.MeshStandardMaterial({ color, roughness: rough, normalMap: hq ? normal ?? null : null, map: normal ? BLANK : null, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
+      new THREE.MeshStandardMaterial({ color, roughness: rough, normalMap: hq ? normal ?? null : null, map: normal ? BLANK : null }); // one-sided: the inside of a hem must not catch the light
     let normal: THREE.Texture | null = null;
     this.model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.name === 'Ch38_body') normal = m.normalMap; });
     const mats: Record<string, THREE.Material> = {
       jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num, mirror) }),
       pants: std(team.pants, 0.88), pantsLeg: std(team.pants, 0.88), undershirt: std(team.trim, 0.85, normal), socks: std(team.trim, 0.9),
-      cap: std(team.cap, 0.8), brim: std(team.trim, 0.75), helmet: std(team.cap, 0.22), guard: std(team.trim, 0.42),
+      cap: std(team.cap, 0.8), brim: std(team.trim, 0.75), helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
       leather: std(['#7a3b1b', '#8f4a22', '#3a2418', '#a3622e'][seed % 4], 0.6), wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
     };
     this.wood = mats.wood;

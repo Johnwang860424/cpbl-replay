@@ -6,7 +6,9 @@ import * as THREE from 'three';
  */
 const SIZE = 256, FIRST = 2, LAST = 5;
 export async function loadGlow() {
-  const bytes = new Uint8Array(await (await fetch('glow.bin')).arrayBuffer()), levels: Uint16Array<ArrayBuffer>[][] = []; let at = 0;
+  const r = await fetch('glow.bin'), bytes = new Uint8Array(await r.arrayBuffer()); let size = 0; for (let l = FIRST; l <= LAST; l++) size += 24 * (SIZE >> l) ** 2;
+  if (!r.ok || bytes.length !== size) throw new Error('glow.bin is missing or cut short');
+  const levels: Uint16Array<ArrayBuffer>[][] = []; let at = 0;
   const half = THREE.DataUtils.toHalfFloat, one = half(1);
   for (let l = FIRST; l <= LAST; l++) {
     const n = SIZE >> l; levels[l] = Array.from({ length: 6 }, () => {

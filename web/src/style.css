@@ -62,5 +62,6 @@ footer,#note,#call,#pitch { z-index:2; }
   #note { left:12px; right:12px; bottom:7px; font-size:10px; display:flex; white-space:nowrap; } #note span:first-child { overflow:hidden; text-overflow:ellipsis; min-width:0; } #note .src { flex:none; } #replayTag { top:10px; }
   #card { place-items:start center; } #card .in { gap:7px; padding:16px 20px 0; } #card .when { font-size:26px; } #card .score { font-size:16px; } #card .score b { font-size:28px; } #card .sit,#card .vs { font-size:14px; } #card .sit svg { width:44px; height:32px; }
   body::after { height:170px; }
+  #load.mini { padding-bottom:64px; }
 }
 @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
