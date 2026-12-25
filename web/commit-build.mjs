@@ -14,11 +14,15 @@ const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
 export const firstFew = (list) => `${list.slice(0, 5).join(', ')}${list.length > 5 ? ', …' : ''}`;
 const print = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
+const running = new Set(); let ending = false;
+/** Ends the process, but not before the last build is over: one that goes on would write into a folder that is already gone. */
+const end = async () => { ending = true; await Promise.allSettled(running); process.exit(1); };
+
 /** Lays out a commit in a temporary folder and returns its web/ folder. The folder goes with tidy(), or at the latest with this process. */
 export function checkout(commit) {
-  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => process.exit(1)); // so that 'exit' tidies up, however often Ctrl-C is pressed
+  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, end); // so that 'exit' tidies up, however often Ctrl-C is pressed
   const top = realpathSync(mkdtempSync(join(tmpdir(), 'cpbl-replay-'))), web = join(top, 'repo/web'), link = join(web, 'node_modules'), git = (...args) => execFileSync('git', args, { cwd: ROOT, env: { ...process.env, GIT_INDEX_FILE: join(top, 'index') } });
-  const tidy = () => { // the link goes first, so that nothing behind it is touched; an interrupted build may hold on to the folder for a moment
+  const tidy = () => { // the link goes first, so that nothing behind it is touched; whatever has just let go of the folder may need a moment
     for (let i = 0; ; i++) try { if (existsSync(link)) unlinkSync(link); return rmSync(top, { recursive: true, force: true }); } catch (e) { if (i === 100) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); }
   };
   process.on('exit', tidy);
@@ -44,8 +48,11 @@ export function otherModels(web) {
 }
 
 /** Type check and build, as on the server, into dist/ or another folder. Fails with everything the build had to say. */
-export const build = (web, out) => new Promise((done, fail) => {
-  const p = spawn(`npm run --silent build${out ? ` -- --emptyOutDir --outDir "${out}"` : ''}`, { cwd: web, shell: true, env: { ...process.env, NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }); let said = '';
-  for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (d) => { said += d; });
-  p.on('error', fail).on('close', (code) => (code ? fail(new Error(`The build failed:\n\n${said.trim()}`)) : done()));
-});
+export function build(web, out) {
+  const b = new Promise((done, fail) => {
+    const p = spawn(`npm run --silent build${out ? ` -- --emptyOutDir --outDir "${out}"` : ''}`, { cwd: web, shell: true, env: { ...process.env, NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }); let said = '';
+    for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (d) => { said += d; });
+    p.on('error', fail).on('close', (code) => (code ? fail(new Error(`The build failed:\n\n${said.trim()}`)) : done()));
+  });
+  running.add(b); return b.finally(() => { running.delete(b); return ending ? new Promise(() => {}) : undefined; }); // once the end has come, nobody goes on from here
+}
