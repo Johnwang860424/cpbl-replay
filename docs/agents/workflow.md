@@ -27,11 +27,12 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 | Changed | Run |
 | --- | --- |
 | Anything in `web/` | `npm run build` in `web/` (includes the type check), and watch the affected plays in the browser |
+| Anything in `web/src/` | `npm run compare` in `web/`, then `tools/compare.js` in the browser. Explain every kind of difference in the ticket: one that nobody can explain blocks the merge |
 | `pipeline/convert.py` | Convert all games again; it validates every one and lists the plate appearances it cannot reconcile |
 | Ball, fielding or running logic (`web/src/plan.ts`, `run.ts`, `diamond.ts`), or `convert.py` | `pipeline/check-plans.mjs` over the whole season |
 | `blender/` | Rebuild the affected models and look at them in the browser |
 
-The commands are in `README.md`.
+The commands are in `README.md`. `tools/` has more scripts to paste into the page, for motion, blocked views, the scoreboard and drawing cost: the top of each says what it checks.
 
 ## Going live
 
