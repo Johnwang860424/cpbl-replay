@@ -18,7 +18,7 @@ async function lighten(src, out, want, drop, tidy) {
   for (const n of root.listNodes()) if (drop.includes(n.getName())) { n.getMesh()?.dispose(); n.dispose(); }
   await doc.transform(F.weld());
   for (const n of root.listNodes()) {
-    const m = n.getMesh(); if (!m) continue; const k = want[n.getName()] ?? want['*'], t = tris(m), ratio = Math.min(1, k <= 1 ? k : k / t); a += t;
+    const m = n.getMesh(); if (!m) continue; if (want.whole?.includes(n.getName())) for (const p of m.listPrimitives()) sift(p, (t) => t > 500, 1e5); const k = want[n.getName()] ?? want['*'], t = tris(m), ratio = Math.min(1, k <= 1 ? k : k / t); a += t;
     if (ratio < 1) for (const p of m.listPrimitives()) if (want.shaded?.includes(n.getName())) simplifyShaded(p, ratio, 0.05); else F.simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio, error: want.error ?? 0.02, lockBorder: false }); b += tris(m); console.log('  ', n.getName(), t, '->', tris(m));
   }
   await tidy?.(doc); await doc.transform(F.prune({ keepAttributes: true, keepLeaves: true /* the pockets of the gloves */ }), F.dedup({ propertyTypes: ['Accessor', 'Mesh', 'Texture'] }), /* materials that look alike still mean different cloth */ F.reorder({ encoder: MeshoptEncoder }), F.quantize(), F.meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
@@ -32,17 +32,17 @@ function wedges(doc, node, parts) {
   bin.forEach((b, k) => { if (!b.length) return; const q = p.clone().setIndices(doc.createAccessor().setType('SCALAR').setBuffer(doc.getRoot().listBuffers()[0]).setArray(new Uint32Array(b))); for (const s of q.listSemantics()) q.setAttribute(s, q.getAttribute(s).clone()); F.compactPrimitive(q); home.addChild(doc.createNode(`${name}_${k}`).setMatrix(node.getMatrix()).setMesh(doc.createMesh(`${name}_${k}`).addPrimitive(q))); });
   node.dispose();
 }
-/** Keep only the connected pieces whose triangle count passes. */
-function sift(p, keep) {
+/** Keep only the connected pieces whose triangle count passes. Points closer than 1 / `fine` count as one. */
+function sift(p, keep, fine = 500) {
   const I = p.getIndices().getArray(), P = p.getAttribute('POSITION').getArray(), n = P.length / 3, par = Int32Array.from({ length: n }, (_, i) => i), find = (x) => { while (par[x] !== x) x = par[x] = par[par[x]]; return x; }, at = new Map();
-  for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((c) => Math.round(P[i * 3 + c] * 500)).join(), j = at.get(k); if (j === undefined) at.set(k, i); else par[find(i)] = find(j); }
+  for (let i = 0; i < n; i++) { const k = [0, 1, 2].map((c) => Math.round(P[i * 3 + c] * fine)).join(), j = at.get(k); if (j === undefined) at.set(k, i); else par[find(i)] = find(j); }
   for (let i = 0; i < I.length; i += 3) { par[find(I[i])] = find(I[i + 1]); par[find(I[i + 1])] = find(I[i + 2]); }
   const count = new Map(); for (let i = 0; i < I.length; i += 3) { const r = find(I[i]); count.set(r, (count.get(r) ?? 0) + 1); }
   const out = []; for (let i = 0; i < I.length; i += 3) if (keep(count.get(find(I[i])))) out.push(I[i], I[i + 1], I[i + 2]);
   p.getIndices().setArray(new I.constructor(out)); F.compactPrimitive(p); console.log('   pieces kept', out.length / 3, 'of', I.length / 3);
 }
 await lighten('../assets/build/c.glb', 'public/models/player-lite.glb',
-  { shaded: ['Body'], Body: 4800, Hair: 1500, Jersey: 1900, Pants: 2600, Shoes: 900, Undershirt: 900, Glove: 900, InfieldGlove: 1400, Mitt: 1000, CatcherMask: 2200, ChestGuard: 900, ShinGuards: 1100, Helmet: 1000, Cap: 800, Socks: 400, BatMesh: 1, '*': 1 }, ['Eyelashes'],
+  { shaded: ['Body'], whole: ['InfieldGlove'] /* without its laces: thinned out, they turn to splinters */, Body: 4800, Hair: 1500, Jersey: 1900, Pants: 2600, Shoes: 900, Undershirt: 900, Glove: 900, InfieldGlove: 1400, Mitt: 1000, CatcherMask: 2200, ChestGuard: 900, ShinGuards: 1100, Helmet: 1000, Cap: 800, Socks: 400, BatMesh: 1, '*': 1 }, ['Eyelashes'],
   async (doc) => { // no normal maps, and half-size pictures
     for (const m of doc.getRoot().listMaterials()) { m.setNormalTexture(null); m.setMetallicRoughnessTexture(null); m.setOcclusionTexture(null); m.getExtension('KHR_materials_specular')?.dispose(); }
     for (const t of doc.getRoot().listTextures()) { const img = t.getImage(), s = sharp(img), { width } = await s.metadata(); if (width > 512) t.setImage(new Uint8Array(await s.resize(512).webp({ quality: 84 }).toBuffer())).setMimeType('image/webp'); }

@@ -211,8 +211,8 @@ def lace(mesh, cup, points, half=LACE, sides=5, steps=5):
     spot = lambda k, s: (0.012 + 0.03 * s / sides, 0.965 + 0.025 * k / steps)                # the plain corner of the picture kept for laces
     for k in range(steps):
         for s in range(sides):
-            z = (s + 1) % sides; faces.append((k * sides + s, k * sides + z, (k + 1) * sides + z, (k + 1) * sides + s)); uvs.append([spot(k, s), spot(k, s + 1), spot(k + 1, s + 1), spot(k + 1, s)])
-    faces += [tuple(range(sides))[::-1], tuple(steps * sides + s for s in range(sides))]; uvs += [[spot(0, 0)] * sides] * 2
+            z = (s + 1) % sides; faces.append((k * sides + s, (k + 1) * sides + s, (k + 1) * sides + z, k * sides + z)); uvs.append([spot(k, s), spot(k + 1, s), spot(k + 1, s + 1), spot(k, s + 1)])
+    faces += [tuple(range(sides)), tuple(steps * sides + s for s in range(sides))[::-1]]; uvs += [[spot(0, 0)] * sides] * 2
     mesh.add(verts, faces, uvs)
 
 
