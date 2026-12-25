@@ -49,6 +49,9 @@ function nameTag(name: string, sub: string) {
   s.scale.set(0.12, 0.03, 1); return s;
 }
 
+/** A plain white picture on the lettering's coordinates, so cloth without letters shares the jersey's program. */
+const BLANK = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.channel = 1; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; })();
+
 export class Player {
   root = new THREE.Group();
   tag: THREE.Sprite; tagged = true;
@@ -62,14 +65,15 @@ export class Player {
 
   constructor(gltf: GLTF, public team: Team, public name: string, num: string, role: string, kit: Kit, hq: boolean, seed: number, public mirror = false) {
     this.model = clone(gltf.scene); this.root.add(this.model); if (mirror) this.root.scale.x = -1;
-    const std = (color: string, rough: number, normal?: THREE.Texture | null, metal = 0) =>
-      new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, normalMap: hq ? normal ?? null : null });
+    // Every distinct set of features is another program to compile, and each takes the driver a while: keep the sets few.
+    const std = (color: string, rough: number, normal?: THREE.Texture | null) =>
+      new THREE.MeshStandardMaterial({ color, roughness: rough, normalMap: hq ? normal ?? null : null, map: normal ? BLANK : null, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
     let normal: THREE.Texture | null = null;
     this.model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m?.name === 'Ch38_body') normal = m.normalMap; });
     const mats: Record<string, THREE.Material> = {
       jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num, mirror) }),
       pants: std(team.pants, 0.88), pantsLeg: std(team.pants, 0.88), undershirt: std(team.trim, 0.85, normal), socks: std(team.trim, 0.9),
-      cap: std(team.cap, 0.8), brim: std(team.trim, 0.75), helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
+      cap: std(team.cap, 0.8), brim: std(team.trim, 0.75), helmet: std(team.cap, 0.22), guard: std(team.trim, 0.42),
       leather: std(['#7a3b1b', '#8f4a22', '#3a2418', '#a3622e'][seed % 4], 0.6), wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
     };
     this.wood = mats.wood;
@@ -82,7 +86,7 @@ export class Player {
       mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
       if (src.name === 'skin') mesh.material = skinMaterial(src, gltf.userData.mask, look, hq);
       else if (mats[src.name]) mesh.material = mats[src.name];
-      else if (src.name === 'Ch38_body') { const c = src.clone(); c.metalness = 0; c.roughness = 0.55; c.roughnessMap = null; if (!hq) c.normalMap = null; mesh.material = c; }
+      else mesh.material = new THREE.MeshStandardMaterial({ map: src.map, normalMap: hq ? src.normalMap : null, roughness: src.name === 'Ch38_body' ? 0.55 : src.roughness, side: THREE.DoubleSide, shadowSide: THREE.BackSide, transparent: src.transparent, alphaTest: src.alphaTest, depthWrite: src.depthWrite, forceSinglePass: true });
       if (mesh.morphTargetDictionary) for (const [k, v] of Object.entries(look.shape)) { const i = mesh.morphTargetDictionary[k]; if (i !== undefined) mesh.morphTargetInfluences![i] = v; }
       // Multi-material meshes load as a named group with unnamed children.
       let top: THREE.Object3D = mesh; while (top.parent && !(top.parent as THREE.Bone).isBone && !COMMON.concat(...Object.values(KITS), 'Hair').includes(top.name)) top = top.parent;
@@ -172,7 +176,7 @@ export class Player {
     this.begin(); const z = this.dirLocal(normal), f = this.dirLocal(fingers), y = f.addScaledVector(z, -f.dot(z)).normalize(), x = y.clone().cross(z);
     this.orient(this.bones.get(side + 'Hand')!, new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)), w);
   }
-  dispose() { this.model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && (m.name === '' || m.name === 'skin')) { if (m.map && m.name !== 'skin') m.map.dispose(); m.dispose(); } }); }
+  dispose() { this.model.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && (m.name === '' || m.name === 'skin')) { if (m.map instanceof THREE.CanvasTexture) m.map.dispose(); /* the rest are shared */ m.dispose(); } }); }
 
   /** Tip torso + bat about the hips toward or away from the plate, and dip or stretch, keeping the grip. */
   lean(angle: number, dip = 0) {

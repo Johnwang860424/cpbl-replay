@@ -6,8 +6,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { buildField } from './field';
+import { loadGlow } from './glow';
+import { buildField, paintField } from './field';
 import { buildStadium, loadStadium } from './stadium';
 import { BASES } from './diamond.ts';
 import { AtBat } from './atbat';
@@ -18,6 +18,7 @@ import { Quiet } from './quiet';
 import { PITCH, Squad, ss, type Stage } from './stage';
 import type { Team } from './player';
 
+const mark = (n: string) => performance.mark(`load:${n}`); mark('script');
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const q = new URLSearchParams(location.search);
 const hq = q.has('q') ? q.get('q') !== 'low' : !matchMedia('(pointer: coarse)').matches;
@@ -29,10 +30,10 @@ const TEAMS: Record<string, Team> = {
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: !hq, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, hq ? 2 : 1.5));
+renderer.debug.checkShaderErrors = import.meta.env.DEV; // asking makes the page wait for each program in turn
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#0a0e16'); scene.fog = new THREE.Fog('#141b29', 130, 330);
-scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.3;
 scene.add(new THREE.HemisphereLight('#dfe9ff', '#39452c', 0.38));
 const key = new THREE.DirectionalLight('#fff4e2', 2.9); key.castShadow = true; key.shadow.mapSize.setScalar(hq ? 4096 : 1024); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.012; key.shadow.radius = 2.5;
 scene.add(key, key.target);
@@ -52,20 +53,28 @@ type Cam = 'auto' | 'tv' | 'catcher' | 'side' | 'free';
 const CAMS: [Cam, string][] = [['auto', '導播'], ['tv', '中外野'], ['catcher', '捕手後方'], ['side', '打擊區'], ['free', '自由']];
 
 async function main() {
+  // --- progress: files by the byte, then the programs the graphics card has to compile
+  const bar = (k: number) => { $('bar').style.width = `${Math.round(k * 100)}%`; }, sizes: Record<string, [number, number]> = { player: [0, 4.23e6], stadium: [0, 3.54e6] };
+  const got = (k: string) => (e: ProgressEvent) => { sizes[k] = [e.loaded, e.lengthComputable ? e.total : Math.max(sizes[k][1], e.loaded)]; const v = Object.values(sizes); bar(0.6 * v.reduce((a, x) => a + x[0], 0) / v.reduce((a, x) => a + x[1], 0)); };
+  const breathe = () => new Promise((f) => setTimeout(f)); // let the page paint
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const [game, gltf, dome, mask] = await Promise.all([
+  const [game, gltf, dome, mask, glow] = await Promise.all([
     fetch(`games/${(q.get('game') ?? 'CPBL-2026-TaiwanSeries-G4').replace(/[^\w-]/g, '')}.json`).then((r) => r.json() as Promise<Game>),
-    loader.loadAsync('models/player.glb', (e) => { if (e.total) $('bar').style.width = `${(e.loaded / e.total) * 100}%`; }),
-    loadStadium(loader),
+    loader.loadAsync('models/player.glb', got('player')),
+    loadStadium(loader, got('stadium')),
     new THREE.TextureLoader().loadAsync('models/facemask.webp'),
+    loadGlow(),
     document.fonts.ready,
   ]);
-  mask.flipY = false; mask.anisotropy = 4; gltf.userData.mask = mask;
+  $('loadText').textContent = '搭建球場中…'; bar(0.62); await breathe();
+  mark('files'); mask.flipY = false; mask.anisotropy = 4; gltf.userData.mask = mask;
   const team = (n: string) => TEAMS[n] ?? { name: n.slice(0, 2), jersey: '#3f6fb0', trim: '#14213f', ink: '#ffffff', pants: '#d3d0c6', cap: '#14213f' };
+  // reflections come from the dome itself, seen from the plate (tools/envmap.js)
+  scene.environment = glow; scene.environmentIntensity = 0.85; mark('environment');
+  /** Ask for every program the scene needs without waiting for any: the driver compiles them side by side. */
+  const compile = () => { renderer.setRenderTarget(hq ? composer.readBuffer : null); renderer.compile(scene, camera); renderer.setRenderTarget(null); };
   const stadium = buildStadium(renderer, gltf, dome, { away: game.away, home: game.home, kits: { home: team(game.home), away: team(game.away) } }, hq);
-  scene.add(buildField(hq, dome.field), stadium.group);
-  // reflections come from the dome itself, seen from the plate
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(scene, 0, 0.5, 400, { position: new THREE.Vector3(0, 1.4, -2) }).texture; scene.environmentIntensity = 0.85;
+  stadium.crowd.compile(); mark('stadium'); await breathe(); scene.add(buildField(hq, dome.field), stadium.group); mark('field');
   const cast = new THREE.Group(); scene.add(cast); const squad = new Squad(gltf, cast, hq), shown = game.pas.filter(playable), title = /TaiwanSeries-G(\d+)/.exec(game.id);
   document.title = `${title ? `${game.date.slice(0, 4)} 台灣大賽第 ${title[1]} 戰` : `${game.season} ${game.away} VS ${game.home}`} 3D 重播`;
   let pa!: PA, ab!: AtBat, scene_!: Stage, LIVE = 0, TOTAL = 0;
@@ -167,7 +176,7 @@ async function main() {
   const spill = (told: boolean) => { for (const p of new Set([pa, here()])) { const o = pick.querySelector(`option[value="${p.i}"]`), s = entry(p, told && p === pa && !card); if (o && o.textContent !== s) o.textContent = s; } for (const o of pick.querySelectorAll('option')) { const i = Number(o.value); if (i !== pa.i && i !== here().i && hushed.delete(i)) o.textContent = entry(game.pas[i], true); } hushed.add(pa.i); hushed.add(here().i); };
   const hushed = new Set<number>();
   pick.onchange = () => { go(shown.find((p) => p.i === Number(pick.value))!); pick.blur(); };
-  load(shown.find((p) => String(p.i) === q.get('pa')) ?? list()[0] ?? shown[0]); cue();
+  load(shown.find((p) => String(p.i) === q.get('pa')) ?? list()[0] ?? shown[0]); mark('cast'); cue();
   const portrait = () => Math.max(1, 1.25 / camera.aspect);
   function direct(play: Stage, t: number, replay: boolean, dt: number) {
     play.ballPos(t, bp); let fov = 30, name = '', follow = 0;
@@ -217,20 +226,24 @@ async function main() {
     const k = JSON.stringify(now); if (k !== bugKey) { bugKey = k; drawBug(now); }
     if (hq) composer.render(); else renderer.render(scene, camera);
   }
-  // Visit every shot once behind the loading screen so nothing compiles or uploads mid-play.
-  { const T0 = T, was = playing; playing = false; $('loadText').textContent = '準備畫面中…'; await new Promise((r) => setTimeout(r, 30));
-    const culled: THREE.Object3D[] = []; scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-    const w = ab.last.tContact; for (const x of [0.2, ...[w - 0.1, w + 0.6, w + 1.4].map((q) => ab.when(q)), LIVE * 0.45, LIVE * 0.6, LIVE * 0.75, LIVE - 0.3, LIVE + 1, LIVE + 4]) { T = x; frame(0); }
-    culled.forEach((o) => { o.frustumCulled = true; });
-    renderer.getContext().finish(); // wait for the uploads
-    T = T0; playing = was; }
-  // The GPU does one long tidy-up a couple of seconds after the first frames; sit it out behind the loading screen.
-  const autoplay = playing; setPlaying(false);
+  // --- the first card doubles as the rest of the loading screen
+  const autoplay = playing, shownAt = performance.now(); playing = false;
+  if (autoplay) { drawCard(pa); $('card').classList.add('on'); $('load').classList.add('mini'); }
+  // --- wait for the programs, then draw each kind of shot once so nothing is left to upload mid-play
+  $('loadText').textContent = '準備畫面中…'; compile(); renderer.getContext().flush(); mark('asked'); await breathe(); paintField(); mark('painted'); bar(0.75); await breathe();
+  for (const t0 = performance.now(); performance.now() - t0 < 20000; ) { const all = renderer.info.programs ?? [], ok = all.filter((p) => (p as unknown as { isReady(): boolean }).isReady()).length; bar(0.75 + 0.05 * (ok / Math.max(1, all.length))); if (ok === all.length) break; await new Promise((f) => setTimeout(f, 15)); }
+  mark('compiled'); stadium.crowd.draw(); mark('crowd');
+  { const T0 = T, culled: THREE.Object3D[] = []; scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
+    const w = ab.last.tContact; for (const x of [0.2, ...[w - 0.1, w + 0.6].map((q) => ab.when(q)), LIVE - 0.3, Math.min(TOTAL, LIVE + 1)]) { T = x; frame(0); bar(parseFloat($('bar').style.width) / 100 + 0.03); await breathe(); }
+    culled.forEach((o) => { o.frustumCulled = true; }); T = T0; frame(0); }
+  mark('visited'); bar(0.97);
+  { const gl = renderer.getContext() as WebGL2RenderingContext, fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!; gl.flush(); // drawn is not done: the card may still be taking in textures
+    for (const t0 = performance.now(); performance.now() - t0 < 8000 && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED; ) await new Promise((f) => setTimeout(f, 15)); gl.deleteSync(fence); }
+  mark('settled'); bar(1);
   let last = performance.now();
   renderer.setAnimationLoop((now) => { const dt = Math.min(0.05, (now - last) / 1000); last = now; frame(dt); });
-  await new Promise<void>((done) => { const t0 = performance.now(); let p = t0; const f = () => { const n = performance.now(); if (n - t0 > 2600 || (n - p > 200 && n - t0 > 700)) done(); else { p = n; requestAnimationFrame(f); } }; requestAnimationFrame(f); });
-  if (autoplay) { go(pa); await new Promise((r) => setTimeout(r, 350)); } // opens on the card, already solid
-  $('load').classList.add('off');
+  if (autoplay) card = { to: pa, len: Math.max(0, (shownAt + 1500 - performance.now()) / 1000), t: 0, loaded: true, warm: [] }; // give it time to be read
+  mark('ready'); $('load').classList.add('off');
   setPlaying(autoplay);
 }
 main().catch((e) => { console.error(e); $('loadText').textContent = '載入失敗，請重新整理頁面。'; });

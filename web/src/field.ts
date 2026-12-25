@@ -18,9 +18,15 @@ function noise(ctx: CanvasRenderingContext2D, size: number, amount: number) {
   ctx.putImageData(img, 0, 0);
 }
 
+/** Drawing waiting to be done. It takes half a second, which fits in while the graphics card compiles. */
+const easel: (() => void)[] = [];
+export function paintField() { for (const f of easel.splice(0)) f(); }
+
 function fieldTexture(size: number, x0 = -75, z0 = -130, span = 150) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size;
-  const g = cv.getContext('2d')!;
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
+  easel.push(() => {
+  const g = cv.getContext('2d', { willReadFrequently: true })!;
   const k = size / span;
   const X = (x: number) => (x - x0) * k, Z = (z: number) => (z - z0) * k;
   g.fillStyle = '#1f4d1c'; g.fillRect(0, 0, size, size);
@@ -55,7 +61,8 @@ function fieldTexture(size: number, x0 = -75, z0 = -130, span = 150) {
     g.beginPath(); g.moveTo(X(s * 1.1), Z(-1.1)); g.lineTo(X(s * 70), Z(-70)); g.stroke();
     g.strokeRect(X(s * 0.98) - 0.61 * k, Z(-1.13), 1.22 * k, 1.83 * k);
   }
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
+  t.needsUpdate = true;
+  });
   return t;
 }
 
@@ -73,14 +80,19 @@ function detailed(mat: THREE.MeshStandardMaterial, detail: THREE.Texture, light:
   return mat;
 }
 function detailTexture() {
-  const n = 1024, cv = document.createElement('canvas'); cv.width = cv.height = n; const g = cv.getContext('2d')!;
+  const n = 1024, cv = document.createElement('canvas'); cv.width = cv.height = n;
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16;
+  easel.push(() => {
+  const g = cv.getContext('2d', { willReadFrequently: true })!;
   let s = 5; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   g.fillStyle = 'rgb(105,128,0)'; g.fillRect(0, 0, n, n); g.globalCompositeOperation = 'lighter';
   const wrap = (f: (x: number, y: number) => void, x: number, y: number) => { for (const dx of [0, -n, n]) for (const dy of [0, -n, n]) if (x + dx > -30 && x + dx < n + 30 && y + dy > -30 && y + dy < n + 30) f(x + dx, y + dy); };
   g.lineWidth = 1.6;
   for (let i = 0; i < 26000; i++) { const a = r() * 6.28, l = 5 + r() * 11, up = r() > 0.5; g.globalCompositeOperation = up ? 'lighter' : 'multiply'; g.strokeStyle = up ? `rgb(${18 + r() * 34},0,0)` : 'rgb(205,255,255)'; wrap((x, y) => { g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke(); }, r() * n, r() * n); }
   for (let i = 0; i < 15000; i++) { const up = r() > 0.5, q = 0.6 + r() ** 3 * 3.4; g.globalCompositeOperation = up ? 'lighter' : 'multiply'; g.fillStyle = up ? `rgb(0,${14 + r() * 34},0)` : 'rgb(255,215,255)'; wrap((x, y) => { g.beginPath(); g.arc(x, y, q, 0, 7); g.fill(); }, r() * n, r() * n); }
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16; return t;
+  t.needsUpdate = true;
+  });
+  return t;
 }
 
 export function buildField(hq: boolean, light: THREE.Texture) {

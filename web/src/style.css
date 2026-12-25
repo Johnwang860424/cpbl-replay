@@ -42,7 +42,7 @@ body:has(#card.on) :is(#call,#pitch,#pick,#replayTag) { opacity:0; }
 body::after { content:''; position:fixed; inset:auto 0 0; height:220px; background:linear-gradient(transparent,rgba(5,7,11,.85)); pointer-events:none; }
 footer,#note,#call,#pitch { z-index:2; }
 #note { position:fixed; left:20px; right:20px; bottom:max(14px,env(safe-area-inset-bottom)); font-size:12px; color:var(--dim); } #note a { color:inherit; }
-#load { position:fixed; inset:0; z-index:9; display:grid; place-items:center; background:#05070b; transition:opacity .5s; } #load.off { opacity:0; pointer-events:none; }
+#load { position:fixed; inset:0; z-index:9; display:grid; place-items:center; background:#05070b; transition:opacity .5s; } #load.off { opacity:0; pointer-events:none; } #load.mini { background:none; place-items:end center; padding-bottom:calc(max(44px, env(safe-area-inset-bottom) + 34px) + 142px); transition:opacity .25s; } #load.mini b { display:none; } #load.mini div { justify-items:center; } #load.mini i { width:100%; } body:has(#load.mini:not(.off)) footer { visibility:hidden; }
 #load div { width:260px; display:grid; gap:8px; } #load b { font-size:20px; } #load span { color:var(--dim); font-size:14px; } #load i { height:3px; background:#222a36; } #load em { display:block; height:100%; width:0; background:var(--gold); }
 @media (max-width:720px) {
   #bug { left:12px; top:12px; } #bug .team { font-size:14px; padding:5px 10px; } #bug .teams { min-width:112px; } #bug .state { padding:4px 10px; }
