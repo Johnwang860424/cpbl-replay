@@ -23,7 +23,7 @@ if (process.argv[2] === 'pack') {
     if (have && !process.env.CI) { console.warn(`models: ${name} differs from models.json; using the local one. Run "npm run models:pack" before publishing.`); continue; }
     if (!base) stop(`${name} is missing and MODELS_URL is not set. Set it to the public address of the bucket that holds the models.`);
     const url = `${base}/${remote(name, hash)}`; let r, b;
-    for (let i = 0; i < 3; i++) { try { r = await fetch(url); b = r.ok ? Buffer.from(await r.arrayBuffer()) : null; if (b || r.status === 404) break; } catch (e) { r = { status: e.cause?.code ?? e.message }; } await new Promise((f) => setTimeout(f, 1000 * (i + 1))); }
+    for (let i = 0; i < 3; i++) { try { r = await fetch(url, { signal: AbortSignal.timeout(60000) }); b = r.ok ? Buffer.from(await r.arrayBuffer()) : null; if (b || r.status === 404) break; } catch (e) { r = { status: e.cause?.code ?? e.message }; } await new Promise((f) => setTimeout(f, 1000 * (i + 1))); }
     if (!b) stop(`could not download ${remote(name, hash)} (${r.status}). Is it in the bucket, and is the bucket public?`);
     if (print(b) !== hash) stop(`${remote(name, hash)} is not the file models.json describes.`);
     await writeFile(new URL(name, DIR), b); console.log(`models: ${name} ${Math.ceil(b.length / 1024)} KB`);
