@@ -120,10 +120,10 @@ async () => {
     if (out > 0.05) note(`face comes through the ${mask}`, `${where} ${p.name} ${(out * 10).toFixed(1)} mm`); if (Math.max(...hidden) > 0.2) note(`${mask} hides the eyes`, `${where} ${p.name} ${hidden.map((h) => Math.round(h * 100)).join(' and ')} %`);
   };
   /** What goes through his cap, helmet or mask as he stands now, if anything: which part of his arms or shoulders, or his bat (or, with `BACK`, of the shirt on his back), and how deep in centimetres. */
-  const ARMS = [/Shoulder|Arm|Hand|Bat/, /Head|Neck/, 0.3], BACK = [/Spine|Neck/, /Head/, 0.6], ARM = [/Arm|Hand/, /Head|Neck/, 0.5] /* without the shoulders, where the soft straps of his chest guard lie */, hatted = new Map(), throughHat = (p, hat, those = ARMS) => {
-    const key = p.root.uuid + hat + those[2], [mine, not, share] = those; if (!hatted.has(key)) {
+  const ARMS = { set: 'arms', mine: /Shoulder|Arm|Hand|Bat/, not: /Head|Neck/, share: 0.3 }, FOREARMS = { set: 'forearms', mine: /Arm|Hand/, not: /Head|Neck/, share: 0.5 } /* without the shoulders, where the soft straps of a chest guard lie */, BACK = { set: 'back', mesh: 'Jersey', mine: /Spine|Neck/, not: /Head/, share: 0.6 }, hatted = new Map(), throughHat = (p, hat, those = ARMS) => {
+    const { set, mesh, mine, not, share } = those, key = p.root.uuid + hat + set; if (!hatted.has(key)) {
       const all = lowered(shell(p, hat)), flat = all.flat(), low = Math.min(...flat.map((q) => q.y)), mid = new V(0, low + 0.45 * (Math.max(...flat.map((q) => q.y)) - low), 1), limbs = [];
-      (those === BACK ? p.meshes.get('Jersey') : p.root).traverse((m) => {
+      (mesh ? p.meshes.get(mesh) : p.root).traverse((m) => {
         if (!m.isSkinnedMesh) return; const { skinIndex: J, skinWeight: W } = m.geometry.attributes, of = m.skeleton.bones.map(name_), I = m.geometry.index, main = (k) => { let most = 0, name = '', arm = 0; for (let j = 0; j < 4; j++) { const w = W.getComponent(k, j), n = of[J.getComponent(k, j)]; if (w > 0.05 && not.test(n)) return ''; if (mine.test(n)) { arm += w; if (w > most) { most = w; name = n; } } } return arm > share ? name : ''; };
         // `made` is where each point is before the skeleton moves it: worked out anew at every look, that would take most of the time
         const unit = 1 / new V().setFromMatrixScale(m.skeleton.boneInverses[0].clone().invert()).x, names_ = Array.from({ length: J.count }, (_, k) => main(k)), mp = m.geometry.morphAttributes.position, inf = m.morphTargetInfluences ?? [], made = names_.map((n, k) => { if (!n) return null; const q = new V().fromBufferAttribute(m.geometry.attributes.position, k); if (mp) inf.forEach((x, j) => { if (x) q.addScaledVector(new V().fromBufferAttribute(mp[j], k), x); }); return q.applyMatrix4(m.bindMatrix); }), tris = new Map(); for (let f = 0; f < I.count; f += 3) { const t = [I.getX(f), I.getX(f + 1), I.getX(f + 2)]; if (!t.every((k) => names_[k])) continue; const n = names_[t[0]]; if (!tris.has(n)) tris.set(n, []); tris.get(n).push(t); }
@@ -238,7 +238,7 @@ async () => {
         }
         if (s.pitch) { // the catcher: his arm and his back clear of the mask, his mitt of the ground
           const worst = {}, tell = (what, deep, t) => { if (deep > (worst[what]?.[0] ?? 0)) worst[what] = [deep, t]; };
-          for (const t of [-0.3, -0.22, -0.17, -0.12, -0.06, 0, 0.08, 0.17, 0.25, 0.35, 0.45, 0.6, 0.9, ...(s === one.last ? [1.3, 1.8, 2.4] : [])]) { if (s.tContact + t > s.tEnd) break; s.update(s.tContact + t, camera); const c = s.catcher; tell('arm or mitt through the CatcherMask', throughHat(c, 'CatcherMask', ARM)?.deep, t); tell('back in the rim of the CatcherMask', throughHat(c, 'CatcherMask', BACK)?.deep, t); const low = -100 * lowest(c); if (low > 0.3) tell('mitt in the ground', low, t); }
+          for (const t of [-0.3, -0.22, -0.17, -0.12, -0.06, 0, 0.08, 0.17, 0.25, 0.35, 0.45, 0.6, 0.9, ...(s === one.last ? [1.3, 1.8, 2.4] : [])]) { if (s.tContact + t > s.tEnd) break; s.update(s.tContact + t, camera); const c = s.catcher; tell('arm or mitt through the CatcherMask', throughHat(c, 'CatcherMask', FOREARMS)?.deep, t); tell('back in the rim of the CatcherMask', throughHat(c, 'CatcherMask', BACK)?.deep, t); const low = -100 * lowest(c); if (low > 0.3) tell('mitt in the ground', low, t); }
           for (const [what, [deep, t]] of Object.entries(worst)) note(what, `${at}.${one.scenes.indexOf(s)} ${s.catcher.name} ${deep.toFixed(1)} cm at ${t.toFixed(2)}`);
         }
         if (s.walkoff) { // the party at the plate, arms in the air: everybody from the moment he pulls up
