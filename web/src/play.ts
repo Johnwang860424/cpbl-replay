@@ -258,12 +258,12 @@ export class Play extends Stage {
     const tc = this.tContact, b = this.batter, bp = this.ballPos(this.ball.homer ? t : Math.min(t, this.tReach + 0.3), V()), done = this.walkoff && t > this.scores[this.scores.length - 1], see = done ? V(1, 1.4, 1) : bp;
     if (this.fielder !== this.pitcher) this.pitcher.look(t < tc ? V(0, 1.1, 0) : bp, t < this.tRelease ? 0.9 : ss(this.tRelease + 0.25, this.tRelease + 0.6, t) * 0.9);
     if (t < this.tCut) { // he keeps his head down a moment, then finds the ball
-      const lean = this.leaning(t, Math.min(tc + 0.6, this.tCut)); b.look(t < tc ? bp : this.contact, 0.92 * (1 - ss(tc + 0.02, tc + 0.16, t)), lean);
-      b.look(bp, 0.92 * ss(tc + 0.05, tc + 0.25, t) * (this.ball.homer ? 1 : 1 - ss(tc + 0.35, tc + 0.7, t)), lean);
+      const end = this.tCut, lean = this.leaning(t, Math.min(tc + 0.6, end)); b.look(t < tc ? bp : this.contact, 0.92 * (1 - ss(tc + 0.02, tc + 0.16, t)), lean);
+      b.look(bp, 0.92 * ss(tc + 0.05, tc + 0.25, t) * (1 - ss(this.ball.homer ? end - 0.25 : Math.min(tc + 0.35, end - 0.17), end, t)), lean); // and has let go of it by the time he runs
     }
     this.catcher.look(bp, 0.9); this.ump.look(t < tc + 0.8 || !done ? bp : V(0, 0.6, 0), 0.85);
     this.players.slice(2, 9).forEach((p) => { if (p !== this.fielder || this.ball.caught || t < this.chaseStart || t > this.tReach + 0.7) p.look(p === this.fielder && (!this.ball.caught || t > this.tReach + 0.5) ? V(0, 1.5, 0) : see, 0.9); });
-    for (const { p, run } of this.movers) { if (p === b && t < this.tCut) continue; if (!run || t < run.start || t > run.end) p.look(see, 0.85); else this.ahead(p, run); }
+    for (const { p, run } of this.movers) { if (p === b && t < this.tCut) continue; if (!run || t < run.start || t > run.end) p.look(see, 0.85); else this.ahead(p, run, p === b ? ss(this.tCut, this.tCut + 0.25, t) : 1); }
     for (const { p, run } of this.mates) if (t > run.start && t < run.end) this.ahead(p, run);
     if (this.catchRun && t > this.catchRun.start && t < this.catchRun.end) this.ahead(this.catcher, this.catchRun);
   }

@@ -205,7 +205,7 @@ export abstract class Stage {
     }
   }
   /** Eyes on the way he is running. */
-  protected ahead(p: Player, run: Run) { const h = run.heading(Math.min(this.now, run.end)), at = p.root.position; p.look(V(at.x + Math.sin(h) * 12, 1.35, at.z + Math.cos(h) * 12), 0.85); }
+  protected ahead(p: Player, run: Run, w = 1) { const h = run.heading(Math.min(this.now, run.end)), at = p.root.position; p.look(V(at.x + Math.sin(h) * 12, 1.35, at.z + Math.cos(h) * 12), 0.85 * w); }
   /** Bring the hips over the feet just before a run, so it starts without a hitch. */
   protected gather(p: Player, start: number) { const k = ss(start - 0.5, start, this.now); if (k > 0) p.pinHips(k); }
   /** Bases taken at time t, as a mask: each runner holds the last one he has touched. */
