@@ -109,7 +109,7 @@ async () => {
   const checkMask = (p, mask, where) => {
     const all = lowered(shell(p, mask)), out = covers(p, all), front = all.filter((t) => t.some((q) => q.z > 5)); masks.set(p, { ways: sorted(all, new V(0, 0, 2)), low: Math.min(...all.flat().map((q) => q.y)) }); hats++;
     const hidden = [3.4, -3.4].map((x) => [-0.6, 0, 0.6].flatMap((a) => [-0.6, 0, 0.6].map((b) => meets(new V(x + a, EYES + b, 8), new V(0, 0, 1), front).length > 0)).filter(Boolean).length / 9); // seen straight on
-    if (out > 0.05) note(`face comes through the ${mask}`, `${where} ${p.name} ${(out * 10).toFixed(1)} mm`); if (Math.max(...hidden) > 0.34) note(`${mask} hides the eyes`, `${where} ${p.name} ${hidden.map((h) => Math.round(h * 100)).join(' and ')} %`);
+    if (out > 0.05) note(`face comes through the ${mask}`, `${where} ${p.name} ${(out * 10).toFixed(1)} mm`); if (Math.max(...hidden) > 0.2) note(`${mask} hides the eyes`, `${where} ${p.name} ${hidden.map((h) => Math.round(h * 100)).join(' and ')} %`);
   };
   /** How far the catcher's neck comes through his mask and his chest guard gets under it as he stands now, in centimetres. */
   const inMask = (p) => {

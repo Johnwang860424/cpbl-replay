@@ -149,7 +149,7 @@ def vents(shell, slots, soft):
         for step in [half * e for e in ends[:5]] + [long * k / 5 for k in range(1, 5)] + [long + half * e for e in ends[4:]]:
             past = max(-step, step - long, 0); wide = math.sqrt(max(0, half * half - past * past)); rows.append([shell.at(turned(v), v.z) for v in (p + along * step + up * wide * side for side in (-1, 0, 1))])
         for side in (1, -1):
-            flat = [Vector((side * v.x, v.y, v.z)) * (1 + 0.07 / v.length) for row in rows for v in row]; faces = [(3 * r + c, 3 * r + 3 + c, 3 * r + 4 + c, 3 * r + 1 + c) for r in range(len(rows) - 1) for c in (0, 1)]
+            flat = [Vector((side * v.x, v.y, v.z)) * (1 + 0.11 / v.length) for row in rows for v in row]; faces = [(3 * r + c, 3 * r + 3 + c, 3 * r + 4 + c, 3 * r + 1 + c) for r in range(len(rows) - 1) for c in (0, 1)]
             soft.add(flat, [f if side > 0 else f[::-1] for f in faces], [[PLAIN] * 4] * len(faces))
 
 
@@ -162,4 +162,5 @@ def bent(mesh, points, high, deep=None, closed=False, sides=6, steps=5, blunt=Fa
     H = np.cross(out, T); H /= np.maximum(np.linalg.norm(H, axis=1), 1e-6)[:, None]; D = np.cross(T, H); size = np.sqrt(np.maximum(0.02, 1 - np.abs(np.linspace(-1, 1, m)) ** 10)) if blunt else np.ones(m); q = 2 * math.pi * np.arange(sides) / sides
     verts = [Vector(C[k] + size[k] * (H[k] * math.cos(x) * high + D[k] * math.sin(x) * deep)) for k in range(m) for x in q]
     faces = [(k * sides + s, k * sides + (s + 1) % sides, (k + 1) % m * sides + (s + 1) % sides, (k + 1) % m * sides + s) for k in range(m if closed else m - 1) for s in range(sides)]
-    mesh.add(verts, faces, [[PLAIN] * 4] * len(faces))
+    faces += [] if closed else [tuple(range(sides))[::-1], tuple(range((m - 1) * sides, m * sides))]      # shut at either end
+    mesh.add(verts, faces, [[PLAIN] * len(f) for f in faces])
