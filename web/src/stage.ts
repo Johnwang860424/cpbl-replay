@@ -167,7 +167,8 @@ export abstract class Stage {
   abstract get outAt(): number;
   abstract noise(t: number): number;
 
-  protected pitching(t: number) { const P = this.pitcher; P.pose('pitch_b', Math.min(237, 1 + Math.max(0, t - 0.5) * 60), 'field_idle', P.loop('field_idle', t), ss(3.6, 4.3, t)); }
+  protected pitchFrame(t: number) { return Math.min(237, 1 + Math.max(0, t - 0.5) * 60); }
+  protected pitching(t: number) { const P = this.pitcher; P.pose('pitch_b', this.pitchFrame(t), 'field_idle', P.loop('field_idle', t), ss(3.6, 4.3, t)); }
   /** Catcher in his crouch (every one throws right-handed, and this counts on it): mitt up as a target, then onto the pitch. `rise` is when he stands. */
   protected crouch(t: number, rise: number, still: boolean) {
     const C = this.catcher, tc = this.tContact, at = this.mittAt, track = ss(this.tRelease + 0.1, tc - 0.03, t), hold = ss(0.7, 1.3, t) * (1 - ss(this.grab, this.grab + 0.35, t)), back = Math.min(this.grab + 1.1, rise - 0.05);
@@ -231,18 +232,19 @@ export abstract class Stage {
    */
   protected rest(p: Player, at: number, t: number, yaw0: number, yaw1: number, pose: (t: number) => void) {
     const d = wrap(yaw1 - yaw0), n = Math.abs(d) > 1.7 ? 4 : 2, all = n === 4 ? 1 : 0.6, until = at + 1.05, half = at + all / 2;
-    this.onFeet(p, t, at, until, Array.from({ length: n }, (_, j) => ({ up: at + (j * all) / n, down: at + ((j + 1) * all) / n, land: j < n - 2 ? half : until })), (q) => { pose(q); p.root.rotation.y = yaw0 + d * ss(at, at + all, q); });
+    this.onFeet(p, t, at, until, () => Array.from({ length: n }, (_, j) => ({ up: at + (j * all) / n, down: at + ((j + 1) * all) / n, land: j < n - 2 ? half : until })), (q) => { pose(q); p.root.rotation.y = yaw0 + d * ss(at, at + all, q); });
   }
-  /** Go a step or two on his feet, `far` metres and `turn` radians from `at` to `there`, and keep them where they are until `until`. `pose` as in `rest`, but with his heading, and easing (`ss`) from one place to the other. */
-  protected shift(p: Player, t: number, at: number, there: number, until: number, far: number, turn: number, pose: (t: number) => void) {
-    // strides of the same length: the first and the last foot goes only half as far as the others, in half the time
-    const n = Math.max(2, Math.ceil(Math.max(far / 0.55, Math.abs(turn) / 0.9)) + 1), when = (k: number) => at + (there - at) * k, mark = (j: number) => (n === 2 ? j / 2 : THREE.MathUtils.clamp((j - 0.5) / (n - 1), 0, 1)), inverse = (k: number) => 0.5 - Math.sin(Math.asin(1 - 2 * k) / 3);
-    this.onFeet(p, t, at, until, Array.from({ length: n }, (_, j) => ({ up: when(mark(j)), down: when(mark(j + 1)), land: j < n - 2 ? when(inverse((j + 1) / (n - 1))) : until })), pose);
+  /** Go a step or two on his feet from `at` to `there`, and keep them where they are until `until`. `pose` as in `rest`, but with his heading, and easing (`ss`) from one place to the other. */
+  protected shift(p: Player, t: number, at: number, there: number, until: number, pose: (t: number) => void) {
+    this.onFeet(p, t, at, until, (far, turn) => { // strides of the same length: the first and the last foot goes only half as far as the others, and in less time, but the first has his turn to make as well
+      const n = Math.max(2, Math.ceil(Math.max(far / 0.55, Math.abs(turn) / 0.9)) + 1), when = (k: number) => at + (there - at) * k, mark = (j: number) => (n === 2 ? j / 2 : j === n ? 1 : j ? (j - 0.1) / (n - 0.5) : 0), inverse = (k: number) => 0.5 - Math.sin(Math.asin(1 - 2 * k) / 3);
+      return Array.from({ length: n }, (_, j) => ({ up: when(mark(j)), down: when(mark(j + 1)), land: j < n - 2 ? when(inverse((j + 1) / (n - 1))) : until }));
+    }, pose);
   }
   /**
-   * Move a man on his feet: from `at` on they take turns, one planted while the other goes. `pose` puts him as he is at a given moment, feet sliding.
+   * Move a man on his feet: from `at` on they take turns, one planted while the other goes. `plan` lays out the steps for so many metres and radians. `pose` puts him as he is at a given moment, feet sliding.
    */
-  private onFeet(p: Player, t: number, at: number, until: number, steps: Step[], pose: (t: number) => void) {
+  private onFeet(p: Player, t: number, at: number, until: number, plan: (far: number, turn: number) => Step[], pose: (t: number) => void) {
     if (t >= until) return pose(t);
     const SIDES = ['Left', 'Right'] as const; let s = this.steps.get(p);
     if (!s || s.at !== at) {
@@ -251,7 +253,7 @@ export abstract class Stage {
       // the foot on the side he goes to leads; if he only turns, the one in the air comes down first
       const first = go.length() > 0.2 ? (end.feet[0].clone().sub(end.feet[1]).dot(go) > 0 ? 0 : 1) : from.feet[0].y > from.feet[1].y ? 0 : 1;
       const feet: Foothold[][] = from.feet.map((q) => [{ up: at, down: at, at: q, yaw: from.yaw, round: V(), pass: 0.5 }]);
-      steps.forEach(({ up, down, land }, j) => {
+      plan(go.length(), wrap(end.yaw - from.yaw)).forEach(({ up, down, land }, j) => {
         const i = (first + j) % 2, b = land < until ? stand(land) : end, spot = end.feet[i].clone().sub(end.c).applyAxisAngle(V(0, 1, 0), wrap(b.yaw - end.yaw)).add(b.c);
         // round the planted foot, not through it
         const a = feet[i].at(-1)!.at, other = feet[1 - i].at(-1)!.at, way = new THREE.Line3(a.clone().setY(0), spot.clone().setY(0)), pass = way.closestPointToPointParameter(other.clone().setY(0), true), near = way.at(pass, V()).sub(other).setY(0), gap = near.length();
