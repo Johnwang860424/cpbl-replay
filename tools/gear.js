@@ -3,8 +3,8 @@
 // between them; where a ball somebody has caught or picked up does not sit in his glove; where a pitch or a ground ball goes through
 // leather on its way in; where the glove is not on the ground when it takes a ground ball, or sinks into it before or after; and where the
 // fielder folds up over the ball. Of everybody in a cap or a batting helmet: whose head comes through it, whose eyes it covers, and whose does
-// not read as his team's character from the front, the right way round (the umpire's cap must read as nothing). Of batters: whose shoulder, sleeve,
-// hand or bat goes through his helmet, how deep and how long after the pitch comes in. Of batters and runners: whose helmet does not guard the ear that faces
+// not read as his team's character from the front, the right way round (the umpire's cap must read as nothing). Of batters, and of everybody who celebrates a walk-off: whose shoulder, sleeve,
+// hand or bat goes through his cap or helmet, how deep and how long after the pitch comes in. Of batters and runners: whose helmet does not guard the ear that faces
 // the pitcher when he bats, or hides the other, or changes ears during a game. Of the catcher and the umpire: whose face comes through his mask,
 // whose eyes do not show through it, and where the catcher's neck or chest guard gets into his; where his clothes come through his guards, where these stand off him, and where
 // they are pulled out of shape. An empty `wrong` means all is well.
@@ -235,6 +235,10 @@ async () => {
         if (s.pitch) { // his swing, and at the end what he does with his bat
           let worst = null; for (const t of [-0.08, -0.05, -0.03, -0.015, 0, 0.02, 0.04, 0.07, 0.1, 0.14, 0.2, 0.26, 0.32, 0.36, 0.42, 0.5, ...(s === one.last ? Array.from({ length: 16 }, (_, k) => 0.7 + k * 0.2) : [])]) { if (s.tContact + t > s.tEnd) break; s.update(s.tContact + t, camera); const x = throughHat(s.batter, 'Helmet'); if (x && x.deep > (worst?.deep ?? 0)) worst = { ...x, t }; }
           if (worst) note(`${worst.what === 'Bat' ? 'bat' : 'arm or shoulder'} through the batter's helmet`, `${at}.${one.scenes.indexOf(s)} ${s.batter.name} ${worst.what} ${worst.deep.toFixed(1)} cm at ${worst.t.toFixed(2)}`);
+        }
+        if (s.walkoff) for (const [p, part, hat] of [...s.movers.map((m) => [m.p, '跑者', 'Helmet']), ...s.mates.map((m) => [m.p, '隊友', 'Cap'])]) { // the party at the plate, arms in the air
+          let worst = null, from = 0, to = 0; for (let t = s.tContact + 0.6; t < s.tEnd; t += 0.1) { s.update(t, camera); if (!p.root.visible || !names(p).includes(hat)) continue; const x = throughHat(p, hat); if (!x) continue; from ||= t; to = t; if (x.deep > (worst?.deep ?? 0)) worst = { ...x, t }; }
+          if (worst) note(`arm through his ${hat.toLowerCase()} as they celebrate`, `${at} ${part} ${p.name} ${worst.what} ${worst.deep.toFixed(1)} cm at ${(worst.t - s.tContact).toFixed(1)}, between ${(from - s.tContact).toFixed(1)} and ${(to - s.tContact).toFixed(1)}`);
         }
         // whoever ends up with the ball, and when he has it
         const pitched = s.pitch && s.deed && !['foul', 'hurt'].includes(s.deed), B = s.ball, from = pitched ? s.tContact + s.pitch.beyond(1.45) + 0.08 : B && !B.homer ? s.tReach + 0.02 : null; if (from === null) continue;

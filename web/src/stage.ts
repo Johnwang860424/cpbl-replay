@@ -290,8 +290,12 @@ export abstract class Stage {
 
   /** The end of a run: celebrate a walk-off, otherwise stand on the bag. */
   protected settle(m: Mover, t: number) {
-    const run = m.run!, party = this.walkoff && !m.leg.out; this.stopPose(m.p, run, t, 'victory', party ? Math.min(225, 1 + (t - run.end) * 60) : 1);
+    const run = m.run!; this.stopPose(m.p, run, t, 'victory', this.cheers(m) ? Math.min(225, 1 + (t - run.end) * 60) : 1);
   }
+  /** Whether a run of his ends in a celebration. */
+  private cheers(m: Mover) { return this.walkoff && !m.leg.out; }
+  /** How far a runner's eyes are still on the play, 0-1: once he cheers his head goes with his arms, or they would go through the brim of his helmet. */
+  protected watching(m: Mover, t: number) { return m.run && this.cheers(m) ? 1 - ss(m.run.end, m.run.end + 0.4, t) : 1; }
 
   /** Stand everybody at the height of the ground under him. To be done before the ball is put in anyone's glove. */
   protected footing() { const run = new Set(this.movers.map((m) => m.p)); for (const p of this.players) p.root.position.y = run.has(p) || p === this.pitcher ? moundHeight(p.root.position.x, p.root.position.z) : 0; }

@@ -147,7 +147,7 @@ export class Quiet extends Stage {
     { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.catcher.look(t < tc + 0.7 ? c : V(0, 1.6, -18), 0.9); }
     this.ump.look(t < tc + 0.5 ? bp : V(0, 1.3, -6), 0.85);
     this.players.slice(2, 9).forEach((p) => p.look(t < tc ? V(0, 1, 0) : bp, 0.85));
-    for (const { p, run } of this.movers) { if (p === b && (!run || t < run.start)) continue; if (run && t > run.start && t < run.end) this.ahead(p, run); else p.look(V(0, 1.2, -4), 0.85); }
+    for (const m of this.movers) { const { p, run } = m; if (p === b && (!run || t < run.start)) continue; if (run && t > run.start && t < run.end) this.ahead(p, run); else p.look(V(0, 1.2, -4), 0.85 * this.watching(m, t)); }
   }
 
   view(t: number, replay: boolean): View {
