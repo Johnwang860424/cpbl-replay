@@ -121,9 +121,20 @@ def chest_guard(jersey, dark):
         n = n if n.dot(d) > 0 else -n; return (hit - front) * 100 + n * lift, n
     yoke, straps = Mesh(), Mesh(); down = Vector((0, 0, 1)); behind = lambda deg, z, lift: on_shirt(Vector((0, 0, z)), place(deg, 0, 1), lift)
     for s in (1, -1):
-        over = [on_shirt(Vector((s * x, y, 1.40)), down, 0.7) for x, y in ((0.106, -0.050), (0.112, -0.020), (0.110, 0.015), (0.100, 0.050))]; first = [chest.at(s * deg, z) for deg, z in ((36, -7.5), (38, -4.0))]
-        laid(yoke, [(q + Vector((q.x, q.y, 0)).normalized() * up, Vector((q.x, q.y, 3)).normalized()) for q, up in zip(first, (0.0, 0.35))] + over + [behind(s * 143, 1.455, 0.7)], 2.7, 0.5, steps=4, blunt=True)
-        laid(straps, [behind(s * d, z, 0.35) for d, z in ((150, 1.46), (158, 1.43), (168, 1.38), (176, 1.335))], 1.7, 0.22, steps=4)
+        # the strap over the shoulder: places on the way, which way the body faces there, and how far off the shirt it lies. In front it goes in behind the pads
+        way = [(place(38, 0, 0.110) + Vector((0, 0, 1.392)), place(38, 0, 1), 0.6), (place(39, 0, 0.105) + Vector((0, 0, 1.425)), place(40, 0.35, 1), 0.7), (Vector((0.112, -0.050, 1.460)), Vector((0.25, -0.55, 0.8)), 1.0), (Vector((0.118, -0.018, 1.485)), Vector((0.2, -0.1, 1)), 0.8),
+               (Vector((0.115, 0.018, 1.495)), Vector((0.15, 0.15, 1)), 0.7), (Vector((0.103, 0.055, 1.485)), Vector((0.1, 0.6, 0.8)), 1.0), (Vector((0.085, 0.085, 1.455)), Vector((0.1, 1, 0.45)), 1.0), (Vector((0.070, 0.105, 1.415)), Vector((0.1, 1, 0.2)), 0.9)]
+        spots = [[Vector((s * v.x, v.y, v.z)) for v in q[:2]] + [q[2]] for q in way]; rows, cols, outer = 24, 8, []
+        for i in range(rows + 1):
+            t = i / rows * (len(spots) - 1); k = min(int(t), len(spots) - 2); f = t - k; (a, da, la), (b, db, lb) = spots[k], spots[k + 1]; mid = a.lerp(b, f); d = da.normalized().lerp(db.normalized(), f).normalized(); on = spots[min(k + 1, len(spots) - 1)][0] - spots[max(k, 0)][0]; aside = on.cross(d).normalized(); line = []
+            for c in range(cols + 1):
+                u = c / cols * 2 - 1; got = on_shirt(mid + aside * u * 0.029, d, 0); line.append(((got[0] - (mid + aside * u * 0.029 - front) * 100).dot(d) if got else -9, u))
+            most = max(h for h, _ in line); outer.append([((mid + aside * u * 0.029 - front) * 100, d, max(h, most - 1.6) + la + (lb - la) * f, u) for h, u in line])
+        lift = np.array([[q[2] for q in line] for line in outer])
+        for _ in range(3):                                     # it lies smooth over the folds, and never lower than they do
+            soft = np.pad(lift, 1, "edge"); lift = np.maximum(lift, (soft[:-2, 1:-1] + soft[2:, 1:-1] + soft[1:-1, :-2] + soft[1:-1, 2:]) / 4)
+        closed_plate(yoke, [p + d * (lift[i, c] - deep - 0.35 * abs(u) ** 4) for deep in (0, 1.1) for i, line in enumerate(outer) for c, (p, d, _, u) in enumerate(line)], rows, cols)
+        laid(straps, [behind(s * d, z, 0.35) for d, z in ((143, 1.450), (149, 1.425), (158, 1.40), (168, 1.37), (176, 1.335))], 1.7, 0.22, steps=4)
         laid(straps, [behind(s * d, z, 0.35) for d, z in ((177, 1.32), (163, 1.27), (146, 1.225), (128, 1.19), (110, 1.17), (92, 1.165), (76, 1.165))], 1.7, 0.22, steps=4)
         laid(straps, [behind(s * d, z, 0.62) for d, z in ((104, 1.169), (98, 1.166))], 2.1, 0.28, steps=1)      # a buckle
     stud(straps, *behind(180, 1.328, 0.6), 2.6, 0.35)      # where they cross
@@ -214,10 +225,10 @@ def shin_guards(cloth, leg_axis, dark):
                 d = place(deg, 0, 1); o = knee + Vector((0, 0, z / 100)) + axis(z) * 0.01; far = max([t.ray_cast(o, d, 0.11)[3] or 0 for t in skins] + [0.03]); band.append(axis(z) + Vector((0, 0, z)) + d * (far * 100 + 0.35))
             bent(straps, band, 1.3, 0.2, steps=2, sides=4); hook = band[1] if s > 0 else band[-2]; bent(straps, [hook + Vector((0, 0.9 * e, 0)) + (hook - axis(z) - Vector((0, 0, z))).normalized() * 0.35 for e in (-1, 1)], 1.7, 0.3, steps=1)
         parts.append(weigh(made("shin", knee, [(plate, PLATE), (straps, dark)]), {side + "Leg": 1}))
-        for name, across, ahead, low, high, crest, pin in (("KneeHigh", 8.7, 10.3, -37, 46, 0.0, 5.0), ("KneeLow", 9.3, 11.3, -35, 19, 0.5, 0.0)):
+        for name, across, ahead, low, high, crest, pin in (("KneeHigh", 8.7, 10.3, -37, 46, 0.0, 2.6), ("KneeLow", 9.3, 11.3, -35, 19, 0.5, 0.0)):
             m, pins = Mesh(), Mesh(); lame(m, across, ahead, low, high, crest)
             for u in (-1, 1):
-                stud(pins, Vector((u * across * 0.985, -ahead * 0.40, pin)), Vector((u, -0.45, 0)), 0.55, 0.3)
+                stud(pins, Vector((u * across * 0.965, -ahead * 0.40, pin)), Vector((u, -0.45, 0)), 0.55, 0.3)
             parts.append(weigh(made("lame", knee, [(m, PLATE), (pins, dark)]), {side + name: 1}))
         foot, toe = bone_world(side + "Foot"), bone_world(side + "ToeBase"); ahead = (toe - foot).xy.normalized().to_3d(); aside = Vector((-ahead.y, ahead.x, 0)); layers = []; m = Mesh()
         for deep in (0, 0.5):                                  # over the instep, tucked in under the end of the long plate

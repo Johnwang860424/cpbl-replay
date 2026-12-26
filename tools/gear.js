@@ -138,10 +138,12 @@ async () => {
   };
   /** Finds what lies near a point: all within `CELL` metres, and some up to twice as far. */
   const CELL = 0.03, nearby = (list) => { const g = new Map(), id = (at, x = 0, y = 0, z = 0) => `${Math.floor(at.x / CELL) + x},${Math.floor(at.y / CELL) + y},${Math.floor(at.z / CELL) + z}`; for (const q of list) { const k = id(q.at); if (!g.has(k)) g.set(k, []); g.get(k).push(q); } return (at) => { const out = []; for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) out.push(...(g.get(id(at, x, y, z)) ?? [])); return out; }; };
-  /** How the catcher's guards sit as he stands now: the clothes that come out through them (centimetres), how much a part is longer or shorter than it was made, and how much of a guard has no clothes near it (shares). Straps give, so they do not count. */
+  const BONES = { ShinGuards: ['Left', 'Right'].flatMap((L) => ['Leg', 'KneeLow', 'KneeHigh', 'Foot'].map((b) => L + b)), ChestGuard: ['LeftShoulderCap', 'RightShoulderCap', 'Spine1', 'Spine2'] };
+  /** How the catcher's guards sit as he stands now: the clothes that come out through them (centimetres), how much a part is longer or shorter than it was made, and how much of a guard has no clothes near it (shares). Straps give, so they do not count.
+   * Then which parts are missing, how much of the knee's bend lies between its two lames, and how much of the straps over the shoulders lies under the shirt. */
   const guards = (p, guard, clothes) => {
     p.root.updateMatrixWorld(true); const at = (n) => p.bones.get(n).getWorldPosition(new V()), joints = new Map(), middle = (q) => { const L = q.bone.startsWith('Left') ? 'Left' : 'Right', ends = /Leg$/.test(q.bone) ? [L + 'Leg', L + 'Foot'] : /Knee/.test(q.bone) ? [L + 'Leg', L + 'Leg'] : /Foot$/.test(q.bone) ? [L + 'Foot', L + 'ToeBase'] : /Cap$/.test(q.bone) ? [L + 'Arm', L + 'Arm'] : { Hips: ['Hips', 'Spine'], Spine: ['Spine', 'Spine1'], Spine1: ['Spine1', 'Spine2'] }[q.bone] ?? ['Spine2', 'Neck'], id = ends[0]; if (!joints.has(id)) joints.set(id, ends.map(at)); const [a, b] = joints.get(id), d = b.clone().sub(a), l = d.lengthSq(); return a.clone().addScaledVector(d, l ? Math.max(0, Math.min(1, q.at.clone().sub(a).dot(d) / l)) : 0); };
-    let through = 0, points = 0, bare = 0, all = 0; const drawn = []; const plates = [], cloth = nearby(clothes.flatMap((c) => parts(p, c).flatMap(posed)).filter((q) => guard !== 'ChestGuard' || q.arm < 0.15)); // a sleeve may well lie on the chest guard
+    let through = 0, points = 0, bare = 0, all = 0; const drawn = [], plates = [], worn_ = clothes.flatMap((c) => parts(p, c).flatMap((m) => { const now = posed(m), I = m.geometry.index; now.forEach((q) => { q.tris = []; }); for (let f = 0; f < I.count; f += 3) { const t = [now[I.getX(f)], now[I.getX(f + 1)], now[I.getX(f + 2)]]; for (const q of t) q.tris.push(t); } return now; })), torso = guard === 'ChestGuard' ? worn_.filter((q) => q.arm < 0.15) : worn_, cloth = nearby(torso); // a sleeve may well lie on the chest guard
     for (const m of parts(p, guard)) {
       if (m.material.color.getHexString() === STRAPS) continue; const now = posed(m), I = m.geometry.index, P = m.geometry.attributes.position, made = (k) => new V().fromBufferAttribute(P, k); now.forEach((q) => { q.tris = []; });
       for (let f = 0; f < I.count; f += 3) { const t = [now[I.getX(f)], now[I.getX(f + 1)], now[I.getX(f + 2)]]; for (const q of t) q.tris.push(t); }
@@ -149,13 +151,17 @@ async () => {
       plates.push(...now.filter((q) => q.n.dot(q.at.clone().sub(middle(q)).normalize()) > 0.35));
     }
     for (const q of plates) if (/Leg$|Spine/.test(q.bone)) { all++; if (!cloth(q.at).length) bare++; }
+    const missing = BONES[guard].filter((b) => plates.filter((q) => q.bone === b).length < 12), lame = (n) => plates.filter((q) => q.bone === n).reduce((a, q) => a.add(q.at), new V()).divideScalar(plates.filter((q) => q.bone === n).length || 1), turns = [];
+    if (guard === 'ShinGuards' && !missing.length) for (const L of ['Left', 'Right']) { const knee = at(L + 'Leg'), bend = knee.clone().sub(at(L + 'UpLeg')).angleTo(at(L + 'Foot').sub(knee)); if (bend > 1.2) turns.push(lame(L + 'KneeHigh').sub(knee).angleTo(lame(L + 'KneeLow').sub(knee)) / bend); }
+    const facing = new V(0, 0, 1).transformDirection(p.root.matrixWorld), shoulders = guard === 'ChestGuard' ? plates.filter((q) => !/Cap$/.test(q.bone) && q.n.dot(facing) < 0.2 && q.at.y > at('Spine2').y + 0.05) : [], every = nearby(worn_);
+    let under = 0; for (const q of shoulders) if (every(q.at).some((c) => c.at.distanceToSquared(q.at) < CELL * CELL && c.at.clone().sub(q.at).dot(q.n) > 0.002 && meets(q.at, q.n.clone().multiplyScalar(0.03), c.tris.map((t) => t.map((x) => x.at))).some((x) => x > 0.05 && x < 1))) under++;
     const hard = nearby(plates);
-    for (const c of clothes) for (const m of parts(p, c)) for (const q of posed(m)) {
-      if (guard === 'ChestGuard' && q.arm > 0.15) continue; q.at.addScaledVector(q.n, window.__fat ?? 0); let best = null, near = CELL * CELL; for (const h of hard(q.at)) { const d = h.at.distanceToSquared(q.at); if (d < near) { near = d; best = h; } } if (!best) continue; const deep = q.at.clone().sub(best.at).dot(best.n); if (deep < 0.004) continue;
+    for (const q of torso) {
+      q.at.addScaledVector(q.n, window.__fat ?? 0); let best = null, near = CELL * CELL; for (const h of hard(q.at)) { const d = h.at.distanceToSquared(q.at); if (d < near) { near = d; best = h; } } if (!best) continue; const deep = q.at.clone().sub(best.at).dot(best.n); if (deep < 0.004) continue;
       const in_ = middle(best).sub(q.at).setLength(0.04), hit = meets(q.at, in_, best.tris.map((t) => t.map((x) => x.at))); if (hit.some((x) => x < 1)) { points++; if (deep > through) { through = deep; } } // the guard lies between it and the middle of his body
     }
     drawn.sort((a, b) => a - b); const usual = drawn[drawn.length >> 1], stretch = Math.max(drawn[Math.floor(drawn.length * 0.98)] / usual - 1, 1 - drawn[Math.floor(drawn.length * 0.02)] / usual); // all but the odd few, against the most of them: a mesh is packed in a measure of its own
-    return { through: through * 100, points, stretch, bare: bare / Math.max(1, all) };
+    return { through: through * 100, points, stretch, bare: bare / Math.max(1, all), missing, turn: Math.min(1, ...turns), under: under / Math.max(1, shoulders.length) };
   };
   const checkHat = (p, hat, where) => {
     const all = shell(p, hat), out = covers(p, all), kind = hat.toLowerCase(),
@@ -183,10 +189,11 @@ async () => {
           const facing = bats(p.name, i) === 'L' ? 'right' : 'left'; if (ear !== facing) note(`${part}: helmet guards ${ear} ear, should guard his ${facing}`, `${at} ${p.name}`); if ((ears.get(p.name + facing) ?? ear) !== ear) note('helmet changes ears', `${at} ${p.name}`); ears.set(p.name + facing, ear);
         }
         for (const p of s.players.slice(0, 9)) { const m = leather(p); if (!m || !p.name) continue; const hide = p.name === window.__dye && pas % 2 ? 'dyed' : m.material.color.getHexString(); if ((hides.get(p.name) ?? hide) !== hide) note('glove changes colour', `${at} ${p.name}`); hides.set(p.name, hide); const side = `${id.slice(-2)} ${game.pas[i].half ? game.away : game.home}`; if (!sides.has(side)) sides.set(side, new Set()); sides.get(side).add(hide); }
-        if (s === one.scenes[0] || s === one.last) for (const t of [0.4, s.tContact, s.tContact + 0.7, s.tEnd - 0.1]) { s.update(t, camera); const { neck, guard } = inMask(s.catcher); if (neck > 0.3) note('neck through the CatcherMask', `${at} ${s.catcher.name} ${neck.toFixed(1)} cm`); if (guard > 2 /* its straps are soft: a chin may press on them */) note('chest guard in the CatcherMask', `${at} ${s.catcher.name} ${guard.toFixed(1)} cm`); }
+        if (s === one.scenes[0] || s === one.last) for (const t of [0.4, s.tContact, s.tContact + 0.7, s.tEnd - 0.1]) { s.update(t, camera); const { neck, guard } = inMask(s.catcher); if (neck > 0.3) note('neck through the CatcherMask', `${at} ${s.catcher.name} ${neck.toFixed(1)} cm`); if (guard > 2.5 /* its straps are soft: a chin may press on them, or the rim behind when he looks up */) note('chest guard in the CatcherMask', `${at} ${s.catcher.name} ${guard.toFixed(1)} cm`); }
         if (s === one.last) { const t = [0.4, s.tContact, s.tContact + 0.25, s.tContact + 0.5, s.tContact + 1.2, s.tEnd - 0.1][turn++ % 6]; // another moment every time: over a game all of them come up
           s.update(Math.min(t, s.tEnd), camera); for (const [guard, clothes, gives] of GUARDS) { if (!names(s.catcher).includes(guard)) continue; const f = guards(s.catcher, guard, clothes), tell = (what) => note(`${guard}: ${what}`, `${at} ${s.catcher.name}`);
-            if (f.points > 25 && f.through > 1.5) tell(`clothes come through, up to ${f.through.toFixed(1)} cm`); if (f.stretch > gives) tell(`pulled or squeezed by ${Math.round(f.stretch * 100)} %`); if (f.bare > 0.4) tell('stands off his clothes'); }
+            if (f.points > 25 && f.through > 1.5) tell(`clothes come through, up to ${f.through.toFixed(1)} cm`); if (f.stretch > gives) tell(`pulled or squeezed by ${Math.round(f.stretch * 100)} %`); if (f.bare > 0.4) tell('stands off his clothes');
+            if (f.missing.length) tell(`nothing on ${f.missing.join(', ')}`); if (f.turn < 0.28) tell('lames do not turn with the knee'); if (f.under > 0.05) tell(`${Math.round(f.under * 100)} % of its straps under the shirt`); }
         }
         // whoever ends up with the ball, and when he has it
         const pitched = s.pitch && s.deed && !['foul', 'hurt'].includes(s.deed), B = s.ball, from = pitched ? s.tContact + s.pitch.beyond(1.45) + 0.08 : B && !B.homer ? s.tReach + 0.02 : null; if (from === null) continue;
