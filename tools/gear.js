@@ -1,5 +1,5 @@
 // Paste into the page (dev server) to list everybody whose gear does not fit his part, over two games: who wears something he should not
-// or goes without something he needs, at any pitch; whose glove changes colour; whose team-mates' gloves have fewer than three colours
+// or goes without something he needs, at any pitch; whose glove is on the hand he throws with; whose glove changes colour; whose team-mates' gloves have fewer than three colours
 // between them; where a ball somebody has caught or picked up does not sit in his glove; where a pitch or a ground ball goes through
 // leather on its way in; where the glove is not on the ground when it takes a ground ball, or sinks into it before or after; and where the
 // fielder folds up over the ball. Of everybody in a cap or a batting helmet: whose head comes through it, whose eyes it covers, and whose does
@@ -13,7 +13,7 @@
 // wearing the other; window.__dye = "a player's name", and his glove is read as another colour every other time; window.__shift = 0.05, and
 // every held ball is read as that many metres higher; window.__flip = "a player's name", and the front of his cap or helmet is read in a mirror;
 // window.__swell = 0.01, and every head is read as that many metres bigger all round; window.__turn = "a player's name", and his
-// helmet is read as guarding the other ear; window.__bow = 0.1, and every mask is read as that many metres lower;
+// helmet is read as guarding the other ear and his glove as on the other hand; window.__bow = 0.1, and every mask is read as that many metres lower;
 // window.__fat = 0.03, and the catcher's clothes are read as that many metres thicker.
 // It goes by the names of the meshes and by measuring, so whether they look right is for you to see.
 async () => {
@@ -174,10 +174,12 @@ async () => {
   };
   const looked = (await import('/src/hands.json')).default; // men who only run
   const GUARDS = [['ShinGuards', ['Pants', 'Socks', 'Shoes'], 0.1], ['ChestGuard', ['Jersey'], 0.6]], STRAPS = '15171b'; let turn = 0; // the last of each is how much of its length may give: a chest guard is stuffed, and folds when he bends low. Straps go by their colour, `dark` in player.ts
+  /** Which hand his glove is on, as he stands in the world: the one on the side of that shoulder. */
+  const gloved = (p) => { p.root.updateMatrixWorld(true); const on = leather(p).skeleton.bones[leather(p).geometry.attributes.skinIndex.getX(0)], at = (b) => b.getWorldPosition(new V()), ahead = new V(0, 0, 1).transformDirection(p.root.matrixWorld).setY(0), left = new V(0, 1, 0).cross(ahead); let arm = on; while (!/Arm$/.test(arm.name) || /ForeArm$/.test(arm.name)) arm = arm.parent; return at(arm).sub(at(p.bones.get('Neck'))).dot(left) > 0 === (p.name !== window.__turn) ? 'left' : 'right'; };
   let people = 0, pitches = 0, pas = 0, held = 0, hats = 0;
   for (const [id, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
     const game = await fetch(`games/${id}.json`).then((r) => r.json()), hides = new Map(), sides = new Map(), ears = new Map();
-    const bats = (name, i) => { const own = game.pas.filter((q) => q.batter === name); return (own.filter((q) => q.i <= i).at(-1) ?? own[0])?.bh ?? looked[name]?.bats ?? 'R'; };
+    const throws = (name, i, k) => (k ? looked[name]?.throws ?? 'R' : game.pas[i].ph), bats = (name, i) => { const own = game.pas.filter((q) => q.batter === name); return (own.filter((q) => q.i <= i).at(-1) ?? own[0])?.bh ?? looked[name]?.bats ?? 'R'; };
     for (const i of only ?? game.pas.map((p) => p.i)) {
       const [batting, fielding] = game.pas[i].half ? [game.home, game.away] : [game.away, game.home], one = new AtBat(squad, game, game.pas[i], { ...teams, bat: club(batting), field: club(fielding) }, hq), at = `${id.replace('CPBL-2026-', '')} #${i}`; pas++;
       for (const s of one.scenes) {
@@ -191,6 +193,7 @@ async () => {
           if (!names(p).includes('Helmet')) continue; if (!worn.has(p)) worn.set(p, guarded(p)); let ear = worn.get(p); if (p.name === window.__turn) ear = ear === 'left' ? 'right' : 'left';
           const facing = bats(p.name, i) === 'L' ? 'right' : 'left'; if (ear !== facing) note(`${part}: helmet guards ${ear} ear, should guard his ${facing}`, `${at} ${p.name}`); if ((ears.get(p.name + facing) ?? ear) !== ear) note('helmet changes ears', `${at} ${p.name}`); ears.set(p.name + facing, ear);
         }
+        s.players.slice(0, 9).forEach((p, k) => { if (!leather(p) || !p.name) return; const on = gloved(p), should = throws(p.name, i, k) === 'L' ? 'right' : 'left'; if (on !== should) note(`${FIELD[k][0]}: glove on his ${on} hand, should be on his ${should}`, `${at} ${p.name}`); });
         for (const p of s.players.slice(0, 9)) { const m = leather(p); if (!m || !p.name) continue; const hide = p.name === window.__dye && pas % 2 ? 'dyed' : m.material.color.getHexString(); if ((hides.get(p.name) ?? hide) !== hide) note('glove changes colour', `${at} ${p.name}`); hides.set(p.name, hide); const side = `${id.slice(-2)} ${game.pas[i].half ? game.away : game.home}`; if (!sides.has(side)) sides.set(side, new Set()); sides.get(side).add(hide); }
         if (s === one.scenes[0] || s === one.last) for (const t of [0.4, s.tContact, s.tContact + 0.7, s.tEnd - 0.1]) { s.update(t, camera); const { neck, guard } = inMask(s.catcher); if (neck > 0.3) note('neck through the CatcherMask', `${at} ${s.catcher.name} ${neck.toFixed(1)} cm`); if (guard > 2.5 /* its straps are soft: a chin may press on them, or the rim behind when he looks up */) note('chest guard in the CatcherMask', `${at} ${s.catcher.name} ${guard.toFixed(1)} cm`); }
         if (s === one.last) { const t = [0.4, s.tContact, s.tContact + 0.25, s.tContact + 0.5, s.tContact + 1.2, s.tEnd - 0.1][turn++ % 6]; // another moment every time: over a game all of them come up

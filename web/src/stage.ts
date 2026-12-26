@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { BASES, MOUND_H, SPOTS } from './diamond.ts';
 import { moundHeight } from './field';
-import { batsLeft } from './hands';
+import { batsLeft, throwsLeft } from './hands';
 import { FONT } from './lettering';
 import type { Ev, Game, Leg, PA } from './plan.ts';
 import { Player, type Kit, type Team } from './player';
@@ -97,7 +97,7 @@ export abstract class Stage {
     squad.on = null; squad.hideAll(); this.southpaw = (pitchEv.ph ?? pa.ph) === 'L';
     this.bn = pa.half ? game.numbers.home : game.numbers.away; const fn = pa.half ? game.numbers.away : game.numbers.home, names = pitchEv.field ?? pa.field ?? [];
     SPOTS.forEach(([role, x, z], i) => {
-      const n = (i === 0 ? pitchEv.pitcher || pa.pitcher : names[i]) ?? '', p = this.add(squad.get(teams.field, n, role, KIT_AT[i], fn[n] ?? '', i === 0 && this.southpaw));
+      const n = (i === 0 ? pitchEv.pitcher || pa.pitcher : names[i]) ?? '', p = this.add(squad.get(teams.field, n, role, KIT_AT[i], fn[n] ?? '', i ? throwsLeft(n) : this.southpaw));
       p.root.position.set(x, i ? 0 : MOUND_H, z); p.root.rotation.y = i === 1 ? Math.PI : i === 0 ? 0 : Math.atan2(-x, -z);
     });
     [this.pitcher, this.catcher] = this.players;
