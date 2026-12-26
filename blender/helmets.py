@@ -13,7 +13,7 @@ from pictures import ramp
 from rig import Mesh, join, material, mesh_object, skin_rigid, world_bvh
 
 ABOVE_EYES = 4.7                  # height of the front edge
-TALL, LOWEST = 9.8, -13.0        # the shell above its front edge, and below it before it is cut
+TALL, LOWEST = 10.2, -13.0        # the shell above its front edge, and below it before it is cut
 ROOM = 1.6                        # between the scalp and the outside
 THICK, PADDING = 0.42, 0.75       # of the shell, and of the padding at its fullest
 BRIM, CORNER = 5.6, 57            # how far the brim stands out in front; where it meets the shell
@@ -51,10 +51,10 @@ class Shell:
         """The outside, z cm above the height of the front edge."""
         a = math.radians(deg); side = abs((deg + 180) % 360 - 180); back = (1 - math.cos(a)) / 2; r = self.ring(a)
         if z > 0:
-            n = 2.85 - 0.5 * back; r *= max(0, 1 - (z / TALL) ** n) ** (1 / n)
+            n = 2.55 - 0.5 * back; r *= max(0, 1 - (z / TALL) ** n) ** (1 / n)
         else:                                                  # out over the ear, in toward jaw and nape
-            flap = ramp(48, 75, deg % 360) * ramp(135, 105, deg % 360); r += 0.5 * flap * math.exp(-((z + 6.4) / 3.2) ** 2) - (0.4 * flap + 2.1 * back) * ramp(-5, -13, z)
-        step = 1.2 + 3.4 * ramp(45, 140, side); r += 0.22 * ramp(step + 0.7, step - 0.7, z) * ramp(38, 62, side)      # the lower part is moulded a little wider
+            flap = ramp(48, 75, deg % 360) * ramp(135, 105, deg % 360); r += 0.5 * flap * math.exp(-((z + 6.4) / 3.2) ** 2) - 0.4 * flap * ramp(-5, -13, z) - 2.6 * back * ramp(-2, -14, z)
+        step = 1.2 + 3.4 * ramp(45, 140, side); r += 0.26 * ramp(step + 0.5, step - 0.5, z) * ramp(38, 62, side)      # the lower part is moulded a little wider
         return Vector((r * math.sin(a), -r * math.cos(a), z))
 
     def lower(self, deg):
@@ -79,7 +79,8 @@ class Shell:
 def sheet(shell):
     """The points of the shell, how far each is from the outlines, and its triangles, cut along them."""
     heights = [LOWEST + (TALL - LOWEST) * math.sin(math.pi / 2 * j / UP) for j in range(UP)]; spots = [(360 * k / AROUND, z) for z in heights for k in range(AROUND)]
-    points = [shell.at(*s) for s in spots] + [Vector((0, 0, TALL))]; far = [shell.inside(*s) for s in spots] + [9.0]; at = lambda j, k: j * AROUND + k % AROUND; faces = []
+    points = [shell.at(*s) for s in spots] + [Vector((0, 0, TALL))]; far = [shell.inside(*s) for s in spots] + [9.0]; far = [0 if abs(q) < 0.06 else q for q in far];      # a point next to an outline is on it, or the cut would leave splinters
+    at = lambda j, k: j * AROUND + k % AROUND; faces = []
     for j in range(UP - 1):
         for k in range(AROUND):
             a, b, c, d = at(j, k), at(j, k + 1), at(j + 1, k + 1), at(j + 1, k); faces += [(a, b, c), (a, c, d)] if (j + k) % 2 else [(a, b, d), (b, c, d)]
@@ -101,11 +102,11 @@ def sheet(shell):
     for f in faces:
         left = []
         for i, j in zip(f, f[1:] + f[:1]):
-            if far[i] > 0:
+            if far[i] >= 0:
                 left.append(keep(i))
-            if (far[i] > 0) != (far[j] > 0):
+            if far[i] * far[j] < 0:
                 left.append(keep(i, j))
-        out += [(left[0], left[k], left[k + 1]) for k in range(1, len(left) - 1)]
+        out += [(left[0], left[k], left[k + 1]) for k in range(1, len(left) - 1)] if max(far[i] for i in f) > 0 else []
     return verts, gaps, out
 
 
