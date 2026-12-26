@@ -11,6 +11,7 @@ from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gear
+import guards
 from rig import (PFX, SRC, W, activate, arm, bind_world, bone_world, copy_weights, duplicate, edit_world, material, mesh_object, part,
                  scene, set_material, skin_rigid, smooth, world_bvh)
 
@@ -281,8 +282,9 @@ weight_fingers("Left"); weight_fingers("Right")
 
 # ------------------------------------------------------------------ gear
 eye_z = gear.headgear(body, part["Eyelashes"])
-chest, under_guard = gear.chest_guard(jersey)
-gear.shin_guards((socks, pants), leg_axis, knee_z)
+guards.add_joints()
+chest, under_guard = guards.chest_guard(jersey, gear.M_DARK)
+shins = guards.shin_guards((socks, pants), leg_axis, gear.M_DARK)
 gear.gloves()
 
 # ------------------------------------------------------------------ faces and builds
@@ -438,7 +440,7 @@ def bulk(c, n):
 
 from mathutils.kdtree import KDTree
 front_ = [(jersey.matrix_world @ v.co, (jersey.matrix_world.to_3x3() @ v.normal).normalized()) for v in jersey.data.vertices]
-front_ = [(c, n) for c, n in front_ if n.y < 0.35]
+front_ = [(c, n) for c, n in front_ if n.x * c.x + n.y * c.y > 0]
 kd_front = KDTree(len(front_))
 for i, (c, _) in enumerate(front_):
     kd_front.insert(c, i)
@@ -456,7 +458,10 @@ for o in (jersey, under):
 shape(pants, "Bulk", lambda c, n: bulk(c, n) * max(smooth(0.01, 0.05, abs(c.x)), smooth(0.84, 0.92, c.z)))
 # the guard is carried by the cloth below it, so it grows with the jersey instead of along its own normals
 shape(chest, "Bulk", lambda c, n: smoothed_bulk(c))
-shape(jersey, "Guarded", lambda c, n: -n * 0.03 * under_guard(c) if n.y < 0.35 else Vector())
+shape(shins, "Bulk", lambda c, n: (c - leg_axis(c)).xy.to_3d().normalized() * 0.006 * smooth(0.42, 0.50, c.z))
+# toward the body, not along its normals: where the shirt is buttoned it lies double, and the inner side faces the other way
+shape(jersey, "Guarded", lambda c, n: c.xy.to_3d().normalized() * -0.042 * under_guard(c))
+gives = guards.pressed(knee_z); shape(pants, "Guarded", lambda c, n: -n * float(gives(c)))
 
 # ------------------------------------------------------------------ bat: its own bone so clips can animate it
 activate(arm)

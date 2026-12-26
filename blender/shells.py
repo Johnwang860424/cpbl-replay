@@ -10,7 +10,6 @@ from mathutils import Vector
 from pictures import ramp
 from rig import join, mesh_object, skin_rigid
 
-AROUND, UP = 80, 38          # points of the sheet before it is cut
 THICK = 0.42                 # of a shell
 PLAIN = (0.02, 0.98)         # where on a picture everything lies that shows none of it
 
@@ -66,6 +65,7 @@ def rounded(points, turn=360, steps=8):
 class Shell:
     """A hard shell round the head. Each kind says how tall it is, where its lower edge runs, all the way round as angle and height, and what shape it has."""
     tall = lowest = 0.0
+    around, up = 80, 38      # points of the sheet before it is cut
     edge = ()
 
     def __init__(self, head, front, room):
@@ -100,13 +100,13 @@ class Shell:
 
 def sheet(shell):
     """The points of the shell, how far each is from the outlines, and its triangles, cut along them."""
-    heights = [shell.lowest + (shell.tall - shell.lowest) * math.sin(math.pi / 2 * j / UP) for j in range(UP)]; spots = [(360 * k / AROUND, z) for z in heights for k in range(AROUND)]
+    around, up = shell.around, shell.up; heights = [shell.lowest + (shell.tall - shell.lowest) * math.sin(math.pi / 2 * j / up) for j in range(up)]; spots = [(360 * k / around, z) for z in heights for k in range(around)]
     points = [shell.at(*s) for s in spots] + [Vector((0, 0, shell.tall))]; far = [shell.inside(*s) for s in spots] + [9.0]; far = [0 if abs(q) < 0.06 else q for q in far];      # a point next to an outline is on it, or the cut would leave splinters
-    at = lambda j, k: j * AROUND + k % AROUND; faces = []
-    for j in range(UP - 1):
-        for k in range(AROUND):
+    at = lambda j, k: j * around + k % around; faces = []
+    for j in range(up - 1):
+        for k in range(around):
             a, b, c, d = at(j, k), at(j, k + 1), at(j + 1, k + 1), at(j + 1, k); faces += [(a, b, c), (a, c, d)] if (j + k) % 2 else [(a, b, d), (b, c, d)]
-    faces += [(at(UP - 1, k), at(UP - 1, k + 1), len(spots)) for k in range(AROUND)]
+    faces += [(at(up - 1, k), at(up - 1, k + 1), len(spots)) for k in range(around)]
     verts, gaps, out, number = [], [], [], {}
 
     def keep(i, j=None):
@@ -153,12 +153,12 @@ def vents(shell, slots, soft):
             soft.add(flat, [f if side > 0 else f[::-1] for f in faces], [[PLAIN] * 4] * len(faces))
 
 
-def bent(mesh, points, high, deep=None, closed=False, sides=6, steps=5, blunt=False):
-    """Wire, strap or roll through some points: `high` is half its height, `deep` half its thickness away from the head, if not the same. `blunt` rounds the ends off."""
+def bent(mesh, points, high, deep=None, closed=False, sides=6, steps=5, blunt=False, out=None):
+    """Wire, strap or roll through some points: `high` is half its height, `deep` half its thickness away from the head, if not the same. `blunt` rounds the ends off, `out` says which way is away from the body at each point, if not away from the head."""
     P = np.array([tuple(p) for p in points], float); n = len(P); deep = deep or high; t = np.arange(n * steps if closed else (n - 1) * steps + 1) / steps; i = t.astype(int); i = i if closed else np.minimum(i, n - 2); f = (t - i)[:, None]
     get = (lambda k: P[k % n]) if closed else (lambda k: P[np.clip(k, 0, n - 1)]); a, b, c, d = get(i - 1), get(i), get(i + 1), get(i + 2)
     C = 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f ** 2 + (3 * b - a - 3 * c + d) * f ** 3); m = len(C)
-    T = np.roll(C, -1, 0) - np.roll(C, 1, 0) if closed else np.gradient(C, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; out = C * (1, 1, 0); out /= np.maximum(np.linalg.norm(out, axis=1), 1e-6)[:, None]
+    T = np.roll(C, -1, 0) - np.roll(C, 1, 0) if closed else np.gradient(C, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; out = C * (1, 1, 0) if out is None else np.stack([np.interp(np.linspace(0, n - 1, m), np.arange(n), x) for x in np.array([tuple(v) for v in out]).T], 1); out /= np.maximum(np.linalg.norm(out, axis=1), 1e-6)[:, None]
     H = np.cross(out, T); H /= np.maximum(np.linalg.norm(H, axis=1), 1e-6)[:, None]; D = np.cross(T, H); size = np.sqrt(np.maximum(0.02, 1 - np.abs(np.linspace(-1, 1, m)) ** 10)) if blunt else np.ones(m); q = 2 * math.pi * np.arange(sides) / sides
     verts = [Vector(C[k] + size[k] * (H[k] * math.cos(x) * high + D[k] * math.sin(x) * deep)) for k in range(m) for x in q]
     faces = [(k * sides + s, k * sides + (s + 1) % sides, (k + 1) % m * sides + (s + 1) % sides, (k + 1) % m * sides + s) for k in range(m if closed else m - 1) for s in range(sides)]

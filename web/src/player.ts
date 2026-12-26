@@ -10,6 +10,8 @@ export interface Team { name: string; jersey: string; trim: string; ink: string;
 const FPS = 60;
 /** The lowest a fielder gets for a ball on the ground: hips down in metres, back forward in radians. */
 const SINK = 0.4, BEND = 0.55;
+/** Bones that take a share of another's turn, by which the catcher's guards bend without being bent (JOINTS in guards.py): two lames over the knee, a cap on the shoulder. */
+const JOINTS = ['Left', 'Right'].flatMap((side) => ([['KneeLow', 'Leg', 1 / 3], ['KneeHigh', 'Leg', 2 / 3], ['ShoulderCap', 'Arm', 0.5]] as const).map(([name, of, share]) => ({ name: side + name, of: side + of, share })));
 const COMMON = ['Body', 'Eyelashes', 'Shoes', 'Socks', 'Pants', 'Jersey', 'Undershirt'];
 const KITS: Record<Kit, string[]> = {
   bat: ['Helmet', 'BatMesh'], run: ['Helmet'], pitch: ['Cap', 'PitcherGlove'], first: ['Cap', 'FirstBaseMitt'], infield: ['Cap', 'InfieldGlove'], outfield: ['Cap', 'OutfieldGlove'],
@@ -79,7 +81,7 @@ export class Player {
     const mats: Record<string, THREE.Material> = {
       jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num, mirror, hq) }),
       pants: std(team.pants, 0.88), undershirt: std(team.trim, 0.85, normal), socks: std(team.trim, 0.9),
-      mask: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
+      mask: std(team.cap, 0.22), guard: std(team.trim, 0.75), plate: std(team.cap, 0.3), piping: std(team.jersey, 0.7),
       wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5), pad: std('#8c6a35', 0.85),
     };
     // leather, caps and helmets share one program
@@ -103,14 +105,17 @@ export class Player {
       let top: THREE.Object3D = mesh; while (top.parent && !(top.parent as THREE.Bone).isBone && !COMMON.concat(...Object.values(KITS), 'Hair').includes(top.name)) top = top.parent;
       this.meshes.set(top.name, top); top.visible = show.has(top.name);
     });
+    if (kit === 'catch') for (const { name, of, share } of JOINTS) { // worked out whenever its place in the world is, so it is right however the pose came about
+      const b = this.bones.get(name)!, lead = this.bones.get(of)!, rest = lead.quaternion.clone(); b.updateMatrix = () => { b.quaternion.slerpQuaternions(rest, lead.quaternion, share); THREE.Bone.prototype.updateMatrix.call(b); };
+    }
     this.glove = KITS[kit].find((n) => /Glove|Mitt/.test(n)) ?? '';
     this.hollow = this.model.getObjectByName(`${this.glove}Pocket`);
     if (this.glove) for (const f of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) this.bones.get(`LeftHand${f}1`)?.scale.setScalar(0.01);
     this.mixer = new THREE.AnimationMixer(this.model);
     for (const c of gltf.animations) {
       const clip = c.clone();
-      // finger scale tracks would undo the hidden glove hand
-      clip.tracks = clip.tracks.filter((t) => !t.name.endsWith('.scale'));
+      // finger scale tracks would undo the hidden glove hand, and the joints follow others
+      clip.tracks = clip.tracks.filter((t) => !t.name.endsWith('.scale') && !JOINTS.some((j) => t.name.includes(j.name)));
       const a = this.mixer.clipAction(clip); a.play(); a.weight = 0; this.actions.set(c.name, a);
     }
     const k = look.height; this.model.scale.multiplyScalar(k);

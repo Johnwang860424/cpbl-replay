@@ -5,14 +5,16 @@
 // fielder folds up over the ball. Of everybody in a cap or a batting helmet: whose head comes through it, whose eyes it covers, and whose does
 // not read as his team's character from the front, the right way round (the umpire's cap must read as nothing). Of batters and runners: whose helmet does not guard the ear that faces
 // the pitcher when he bats, or hides the other, or changes ears during a game. Of the catcher and the umpire: whose face comes through his mask,
-// whose eyes do not show through it, and where the catcher's neck or chest guard gets into his. An empty `wrong` means all is well.
+// whose eyes do not show through it, and where the catcher's neck or chest guard gets into his; where his clothes come through his guards, where these stand off him, and where
+// they are pulled out of shape. An empty `wrong` means all is well.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game). Only games between the two
 // teams on the page: it dresses everybody in their colours.
 // To see that it notices, set one of these first: window.__swap = ["InfieldGlove", "OutfieldGlove"], and whoever wears the one is read as
 // wearing the other; window.__dye = "a player's name", and his glove is read as another colour every other time; window.__shift = 0.05, and
 // every held ball is read as that many metres higher; window.__flip = "a player's name", and the front of his cap or helmet is read in a mirror;
 // window.__swell = 0.01, and every head is read as that many metres bigger all round; window.__turn = "a player's name", and his
-// helmet is read as guarding the other ear; window.__bow = 0.1, and every mask is read as that many metres lower.
+// helmet is read as guarding the other ear; window.__bow = 0.1, and every mask is read as that many metres lower;
+// window.__fat = 0.03, and the catcher's clothes are read as that many metres thicker.
 // It goes by the names of the meshes and by measuring, so whether they look right is for you to see.
 async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
@@ -107,21 +109,53 @@ async () => {
   const masks = new Map(), lowered = (all) => all.map((t) => t.map((q) => q.clone().setY(q.y - 100 * (window.__bow ?? 0))));
   /** How a mask fits the face behind it. */
   const checkMask = (p, mask, where) => {
-    const all = lowered(shell(p, mask)), out = covers(p, all), front = all.filter((t) => t.some((q) => q.z > 5)); masks.set(p, { ways: sorted(all, new V(0, 0, 2)), low: Math.min(...all.flat().map((q) => q.y)) }); hats++;
+    const all = lowered(shell(p, mask)), out = covers(p, all), front = all.filter((t) => t.some((q) => q.z > 5)); const ways = sorted(all, new V(0, 0, 2)); masks.set(p, { ways, rims: ways.map((w) => Math.min(...w.flat().map((q) => q.y))), low: Math.min(...all.flat().map((q) => q.y)) }); hats++;
     const hidden = [3.4, -3.4].map((x) => [-0.6, 0, 0.6].flatMap((a) => [-0.6, 0, 0.6].map((b) => meets(new V(x + a, EYES + b, 8), new V(0, 0, 1), front).length > 0)).filter(Boolean).length / 9); // seen straight on
     if (out > 0.05) note(`face comes through the ${mask}`, `${where} ${p.name} ${(out * 10).toFixed(1)} mm`); if (Math.max(...hidden) > 0.2) note(`${mask} hides the eyes`, `${where} ${p.name} ${hidden.map((h) => Math.round(h * 100)).join(' and ')} %`);
   };
   /** How far the catcher's neck comes through his mask and his chest guard gets under it as he stands now, in centimetres. */
   const inMask = (p) => {
-    const found = { neck: 0, guard: 0 }; if (!masks.has(p)) return found; const { ways, low } = masks.get(p); p.root.updateMatrixWorld(true); const to = bone(p).matrixWorld.clone().invert();
+    const found = { neck: 0, guard: 0 }; if (!masks.has(p)) return found; const { ways, rims, low } = masks.get(p); p.root.updateMatrixWorld(true); const to = bone(p).matrixWorld.clone().invert();
     for (const [name, kind] of [['Body', 'neck'], ['ChestGuard', 'guard']]) p.meshes.get(name)?.traverse((m) => {
       if (!m.isMesh) return; const v = new V(), P = m.geometry.attributes.position, { i } = inHead(m), J = m.geometry.attributes.skinIndex, W = m.geometry.attributes.skinWeight;
       for (let k = 0; k < P.count; k += kind === 'neck' ? 1 : 3) {
         if (kind === 'neck') { let w = 0; for (let j = 0; j < 4; j++) if (J.getComponent(k, j) === i) w += W.getComponent(k, j); if (w < 0.05 || w > 0.8) continue; }
         m.getVertexPosition(k, v); v.applyMatrix4(m.matrixWorld).applyMatrix4(to); if (v.y < low || v.y > 12) continue; const o = new V(0, v.y, 2), d = v.clone().sub(o), x = meets(o, d, ways[Math.floor(part(v, o)) % PARTS]);
-        for (const far of x) if (kind === 'neck' ? far < 1 : far > 1) found[kind] = Math.max(found[kind], Math.abs(1 - far) * d.length());
+        for (const far of x) if (kind === 'neck' ? far < 1 : far > 1) found[kind] = Math.max(found[kind], Math.min(Math.abs(1 - far) * d.length(), kind === 'neck' ? 99 : v.y - rims[Math.floor(part(v, o)) % PARTS]));      // what lies under the mask is in it as far as it rises above the rim
       }
     }); return found;
+  };
+  // ---- the catcher's guards, in the world
+  const name_ = (b) => b.name.replace(/^mixamorig\d*:?/, ''), parts = (p, name) => { const all = []; p.meshes.get(name).traverse((m) => m.isMesh && all.push(m)); return all; };
+  /** The points of a mesh as it is posed, each with the way it faces, the bone that carries most of it and how much his arms do. */
+  const posed = (m) => {
+    const { position: P, normal: N, skinIndex: J, skinWeight: W } = m.geometry.attributes, mp = m.geometry.morphAttributes.position, inf = m.morphTargetInfluences ?? [], bones = m.skeleton.bones.map(name_), to = m.skeleton.bones.map((b, i) => b.matrixWorld.clone().multiply(m.skeleton.boneInverses[i]).multiply(m.bindMatrix)), a = new V(), q = new V(), f = new V();
+    return Array.from({ length: P.count }, (_, k) => {
+      q.fromBufferAttribute(P, k); if (mp) inf.forEach((x, j) => { if (x) q.addScaledVector(a.fromBufferAttribute(mp[j], k), x); }); f.fromBufferAttribute(N, k); const at = new V(), n = new V(); let most = 0, bone = '', arm = 0;
+      for (let j = 0; j < 4; j++) { const w = W.getComponent(k, j); if (!w) continue; const i = J.getComponent(k, j); at.addScaledVector(a.copy(q).applyMatrix4(to[i]), w); n.addScaledVector(a.copy(f).transformDirection(to[i]), w); if (w > most) { most = w; bone = bones[i]; } if (/Arm$/.test(bones[i])) arm += w; }
+      return { k, at, n: n.normalize(), bone, arm };
+    });
+  };
+  /** Finds what lies near a point: `CELL` metres off or a little more. */
+  const CELL = 0.03, nearby = (list) => { const g = new Map(), id = (at, x = 0, y = 0, z = 0) => `${Math.floor(at.x / CELL) + x},${Math.floor(at.y / CELL) + y},${Math.floor(at.z / CELL) + z}`; for (const q of list) { const k = id(q.at); if (!g.has(k)) g.set(k, []); g.get(k).push(q); } return (at) => { const out = []; for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) out.push(...(g.get(id(at, x, y, z)) ?? [])); return out; }; };
+  /** How the catcher's guards sit as he stands now: the clothes that come out through them (centimetres), how much a part is longer or shorter than it was made, and how much of a guard has no clothes near it (shares). Straps give, so they do not count. */
+  const guards = (p, guard, clothes) => {
+    p.root.updateMatrixWorld(true); const at = (n) => p.bones.get(n).getWorldPosition(new V()), joints = new Map(), middle = (q) => { const L = q.bone.startsWith('Left') ? 'Left' : 'Right', ends = /Leg$/.test(q.bone) ? [L + 'Leg', L + 'Foot'] : /Knee/.test(q.bone) ? [L + 'Leg', L + 'Leg'] : /Foot$/.test(q.bone) ? [L + 'Foot', L + 'ToeBase'] : /Cap$/.test(q.bone) ? [L + 'Arm', L + 'Arm'] : { Hips: ['Hips', 'Spine'], Spine: ['Spine', 'Spine1'], Spine1: ['Spine1', 'Spine2'] }[q.bone] ?? ['Spine2', 'Neck'], id = ends[0]; if (!joints.has(id)) joints.set(id, ends.map(at)); const [a, b] = joints.get(id), d = b.clone().sub(a), l = d.lengthSq(); return a.clone().addScaledVector(d, l ? Math.max(0, Math.min(1, q.at.clone().sub(a).dot(d) / l)) : 0); };
+    let through = 0, points = 0, bare = 0, all = 0; const drawn = []; const plates = [], cloth = nearby(clothes.flatMap((c) => parts(p, c).flatMap(posed)).filter((q) => guard !== 'ChestGuard' || q.arm < 0.15)); // a sleeve may well lie on the chest guard
+    for (const m of parts(p, guard)) {
+      if (m.material.color.getHexString() === '15171b') continue; const now = posed(m), I = m.geometry.index, P = m.geometry.attributes.position, made = (k) => new V().fromBufferAttribute(P, k); now.forEach((q) => { q.tris = []; });
+      for (let f = 0; f < I.count; f += 3) { const t = [now[I.getX(f)], now[I.getX(f + 1)], now[I.getX(f + 2)]]; for (const q of t) q.tris.push(t); }
+      for (let f = 0; f < I.count; f += 9) { const a = I.getX(f), b = I.getX(f + 1), was = made(a).distanceTo(made(b)), long = now[a].at.distanceTo(now[b].at); if (long > 0.007) drawn.push(long / was); }
+      plates.push(...now.filter((q) => q.n.dot(q.at.clone().sub(middle(q)).normalize()) > 0.35));
+    }
+    for (const q of plates) if (/Leg$|Spine/.test(q.bone)) { all++; if (!cloth(q.at).length) bare++; }
+    const hard = nearby(plates);
+    for (const c of clothes) for (const m of parts(p, c)) for (const q of posed(m)) {
+      if (guard === 'ChestGuard' && q.arm > 0.15) continue; q.at.addScaledVector(q.n, window.__fat ?? 0); let best = null, near = CELL * CELL; for (const h of hard(q.at)) { const d = h.at.distanceToSquared(q.at); if (d < near) { near = d; best = h; } } if (!best) continue; const deep = q.at.clone().sub(best.at).dot(best.n); if (deep < 0.004) continue;
+      const in_ = middle(best).sub(q.at).setLength(0.04), hit = meets(q.at, in_, best.tris.map((t) => t.map((x) => x.at))); if (hit.some((x) => x < 1)) { points++; if (deep > through) { through = deep; } } // the guard lies between it and the middle of his body
+    }
+    drawn.sort((a, b) => a - b); const usual = drawn[drawn.length >> 1], stretch = Math.max(drawn[Math.floor(drawn.length * 0.98)] / usual - 1, 1 - drawn[Math.floor(drawn.length * 0.02)] / usual); // all but the odd few, against the most of them: a mesh is packed in a measure of its own
+    return { through: through * 100, points, stretch, bare: bare / Math.max(1, all) };
   };
   const checkHat = (p, hat, where) => {
     const all = shell(p, hat), out = covers(p, all), kind = hat.toLowerCase(),
@@ -130,6 +164,7 @@ async () => {
     if (hat === 'PlateCap') { if (got.fit >= 0.7) note('umpire\'s cap has a letter', `${where} ${got.c}`); } else if (got.fit < 0.7 || Math.abs(got.off) > 0.6) note(`${kind} without a letter in the middle of its front`, `${where} ${p.name} ${got.fit.toFixed(2)} ${got.off?.toFixed(1)}`); else if (got.c !== want || got.flip) note(`${kind} reads ${got.c}${got.flip ? ' in a mirror' : ''}, should read ${want}`, `${where} ${p.name}`); hats++;
   };
   const looked = (await import('/src/hands.json')).default; // men who only run
+  const GUARDS = [['ShinGuards', ['Pants', 'Socks', 'Shoes'], 0.1], ['ChestGuard', ['Jersey'], 0.6]]; let turn = 0; // the last is how much of its length may give: a chest guard is stuffed, and folds when he bends low
   let people = 0, pitches = 0, pas = 0, held = 0, hats = 0;
   for (const [id, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
     const game = await fetch(`games/${id}.json`).then((r) => r.json()), hides = new Map(), sides = new Map(), ears = new Map();
@@ -148,7 +183,11 @@ async () => {
           const facing = bats(p.name, i) === 'L' ? 'right' : 'left'; if (ear !== facing) note(`${part}: helmet guards ${ear} ear, should guard his ${facing}`, `${at} ${p.name}`); if ((ears.get(p.name + facing) ?? ear) !== ear) note('helmet changes ears', `${at} ${p.name}`); ears.set(p.name + facing, ear);
         }
         for (const p of s.players.slice(0, 9)) { const m = leather(p); if (!m || !p.name) continue; const hide = p.name === window.__dye && pas % 2 ? 'dyed' : m.material.color.getHexString(); if ((hides.get(p.name) ?? hide) !== hide) note('glove changes colour', `${at} ${p.name}`); hides.set(p.name, hide); const side = `${id.slice(-2)} ${game.pas[i].half ? game.away : game.home}`; if (!sides.has(side)) sides.set(side, new Set()); sides.get(side).add(hide); }
-        if (s === one.scenes[0] || s === one.last) for (const t of [0.4, s.tContact, s.tContact + 0.7, s.tEnd - 0.1]) { s.update(t, camera); const { neck, guard } = inMask(s.catcher); if (neck > 0.3) note('neck through the CatcherMask', `${at} ${s.catcher.name} ${neck.toFixed(1)} cm`); if (guard > 0.3) note('chest guard in the CatcherMask', `${at} ${s.catcher.name} ${guard.toFixed(1)} cm`); }
+        if (s === one.scenes[0] || s === one.last) for (const t of [0.4, s.tContact, s.tContact + 0.7, s.tEnd - 0.1]) { s.update(t, camera); const { neck, guard } = inMask(s.catcher); if (neck > 0.3) note('neck through the CatcherMask', `${at} ${s.catcher.name} ${neck.toFixed(1)} cm`); if (guard > 2) note('chest guard in the CatcherMask', `${at} ${s.catcher.name} ${guard.toFixed(1)} cm`); }
+        if (s === one.last) for (const t of [[0.4, s.tContact, s.tContact + 0.25, s.tContact + 0.5, s.tContact + 1.2, s.tEnd - 0.1][turn++ % 6]]) { // another moment every time: over a game all of them come up
+          s.update(Math.min(t, s.tEnd), camera); for (const [guard, clothes, gives] of GUARDS) { if (!names(s.catcher).includes(guard)) continue; const f = guards(s.catcher, guard, clothes), tell = (what) => note(`${guard}: ${what}`, `${at} ${s.catcher.name}`);
+            if (f.points > 25 && f.through > 1.5) tell(`clothes come through, up to ${f.through.toFixed(1)} cm`); if (f.stretch > gives) tell(`pulled or squeezed by ${Math.round(f.stretch * 100)} %`); if (f.bare > 0.4) tell('stands off his clothes'); }
+        }
         // whoever ends up with the ball, and when he has it
         const pitched = s.pitch && s.deed && !['foul', 'hurt'].includes(s.deed), B = s.ball, from = pitched ? s.tContact + s.pitch.beyond(1.45) + 0.08 : B && !B.homer ? s.tReach + 0.02 : null; if (from === null) continue;
         const who = pitched ? s.catcher : s.fielder, kind = pitched ? 'pitch' : B.caught ? 'fly' : 'ground ball';
