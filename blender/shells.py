@@ -1,13 +1,14 @@
 """What helmets and masks are made of: a shell round the head, cut from one sheet along its outlines and padded inside, and bent wire.
 
-Centimetres round the middle of the head at the height of a hat's front edge: x to his left, y to the back, z up. Angles are in degrees,
-0 in front and growing toward his left.
+Centimetres round the middle of the head at the height of a hat's front edge: x to his left, y to the back, z up. Angles are
+0 in front and grow toward his left; in degrees, but for Ring, which takes radians as the cap does.
 """
 import math
 from collections import Counter
 import numpy as np
 from mathutils import Vector
 from pictures import ramp
+from rig import join, mesh_object, skin_rigid
 
 AROUND, UP = 80, 38          # points of the sheet before it is cut
 THICK = 0.42                 # of a shell
@@ -37,6 +38,17 @@ class Ring:
         return float(sum(w * math.cos(k * a) for k, w in enumerate(self.waves)))
 
 
+def place(deg, z, r):
+    """The point at an angle and a height, r cm from the middle of the head."""
+    a = math.radians(deg); return Vector((r * math.sin(a), -r * math.cos(a), z))
+
+
+def put_on(name, front, parts):
+    """Make one object of its parts, each a Mesh and what it is made of, and fix it to the head. `front` is the point they are measured from."""
+    print("KEY", name, [sum(len(f) - 2 for f in m.faces) for m, _ in parts], "triangles")
+    skin_rigid(join([mesh_object(name, [front + v * 0.01 for v in m.verts], m.faces, mat, m.uvs) for m, mat in parts], name), "Head")
+
+
 def turned(p):
     """The angle a point lies at, -180 to 180."""
     return math.degrees(math.atan2(p.x, -p.y))
@@ -52,7 +64,7 @@ def rounded(points, turn=360, steps=8):
 
 
 class Shell:
-    """A hard hat. Each kind says how tall it is, where its lower edge runs, all the way round as angle and height, and what shape it has."""
+    """A hard shell round the head. Each kind says how tall it is, where its lower edge runs, all the way round as angle and height, and what shape it has."""
     tall = lowest = 0.0
     edge = ()
 

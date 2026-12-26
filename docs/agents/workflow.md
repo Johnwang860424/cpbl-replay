@@ -33,7 +33,7 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 | Ball, fielding or running logic (`web/src/plan.ts`, `run.ts`, `diamond.ts`), or `convert.py` | `pipeline/check-plans.mjs` over the whole season |
 | `blender/` | Rebuild the affected models and look at them in the browser |
 
-The commands are in `README.md`. `tools/` has more scripts to paste into the page, for motion, blocked views, the scoreboard, who wears what, how caps and helmets sit and read, which ear a helmet guards and where a caught ball sits (`gear.js`) and drawing cost: the top of each says what it checks.
+The commands are in `README.md`. `tools/` has more scripts to paste into the page, for motion, blocked views, the scoreboard, who wears what, how caps, helmets and masks sit, what they read, which ear a helmet guards and where a caught ball sits (`gear.js`) and drawing cost: the top of each says what it checks.
 
 ## Going live
 

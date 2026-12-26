@@ -3,7 +3,7 @@
 // between them; where a ball somebody has caught or picked up does not sit in his glove; where a pitch or a ground ball goes through
 // leather on its way in; where the glove is not on the ground when it takes a ground ball, or sinks into it before or after; and where the
 // fielder folds up over the ball. Of everybody in a cap or a batting helmet: whose head comes through it, whose eyes it covers, and whose does
-// not read as his team's character from the front, the right way round. Of batters and runners: whose helmet does not guard the ear that faces
+// not read as his team's character from the front, the right way round (the umpire's cap must read as nothing). Of batters and runners: whose helmet does not guard the ear that faces
 // the pitcher when he bats, or hides the other, or changes ears during a game. Of the catcher and the umpire: whose face comes through his mask,
 // whose eyes do not show through it, and where the catcher's neck or chest guard gets into his. An empty `wrong` means all is well.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game). Only games between the two
@@ -104,15 +104,16 @@ async () => {
     }
     return found.includes('half') ? 'half an' : found.length === 1 ? (found[0] > 0 === M.determinant() > 0 ? 'left' : 'right') : found.length ? 'either' : 'no';
   };
-  /** The mask of a man, and how much of him gets into it as he moves: points of his chest guard under it or of his neck through it, in centimetres. */
   const masks = new Map(), lowered = (all) => all.map((t) => t.map((q) => q.clone().setY(q.y - 100 * (window.__bow ?? 0))));
+  /** How a mask fits the face behind it. */
   const checkMask = (p, mask, where) => {
     const all = lowered(shell(p, mask)), out = covers(p, all), front = all.filter((t) => t.some((q) => q.z > 5)); masks.set(p, { ways: sorted(all, new V(0, 0, 2)), low: Math.min(...all.flat().map((q) => q.y)) }); hats++;
     const hidden = [3.4, -3.4].map((x) => [-0.6, 0, 0.6].flatMap((a) => [-0.6, 0, 0.6].map((b) => meets(new V(x + a, EYES + b, 8), new V(0, 0, 1), front).length > 0)).filter(Boolean).length / 9); // seen straight on
     if (out > 0.05) note(`face comes through the ${mask}`, `${where} ${p.name} ${(out * 10).toFixed(1)} mm`); if (Math.max(...hidden) > 0.34) note(`${mask} hides the eyes`, `${where} ${p.name} ${hidden.map((h) => Math.round(h * 100)).join(' and ')} %`);
   };
+  /** How far the catcher's neck comes through his mask and his chest guard gets under it as he stands now, in centimetres. */
   const inMask = (p) => {
-    const { ways, low } = masks.get(p), to = bone(p).matrixWorld.clone(), found = { neck: 0, guard: 0 }; p.root.updateMatrixWorld(true); to.copy(bone(p).matrixWorld).invert();
+    const found = { neck: 0, guard: 0 }; if (!masks.has(p)) return found; const { ways, low } = masks.get(p); p.root.updateMatrixWorld(true); const to = bone(p).matrixWorld.clone().invert();
     for (const [name, kind] of [['Body', 'neck'], ['ChestGuard', 'guard']]) p.meshes.get(name)?.traverse((m) => {
       if (!m.isMesh) return; const v = new V(), P = m.geometry.attributes.position, { i } = inHead(m), J = m.geometry.attributes.skinIndex, W = m.geometry.attributes.skinWeight;
       for (let k = 0; k < P.count; k += kind === 'neck' ? 1 : 3) {
@@ -126,7 +127,7 @@ async () => {
     const all = shell(p, hat), out = covers(p, all), kind = hat.toLowerCase(),
       over = Math.min(...all.flat().filter((q) => Math.abs(q.x) < 4.5 && q.z > 5).map((q) => q.y)) - EYES, /* how far its front stays above the eyes */ want = LETTER[p.team.name], got = reads(p, all);
     if (out > 0.05) note(`head comes through the ${kind}`, `${where} ${p.name} ${(out * 10).toFixed(1)} mm`); if (over < 1.2) note(`${kind} over the eyes`, `${where} ${p.name} ${Math.round(over * 10)} mm above them`);
-    if (got.fit < 0.7 || Math.abs(got.off) > 0.6) note(`${kind} without a letter in the middle of its front`, `${where} ${p.name} ${got.fit.toFixed(2)} ${got.off?.toFixed(1)}`); else if (got.c !== want || got.flip) note(`${kind} reads ${got.c}${got.flip ? ' in a mirror' : ''}, should read ${want}`, `${where} ${p.name}`); hats++;
+    if (hat === 'PlateCap') { if (got.fit >= 0.7) note('umpire\'s cap has a letter', `${where} ${got.c}`); } else if (got.fit < 0.7 || Math.abs(got.off) > 0.6) note(`${kind} without a letter in the middle of its front`, `${where} ${p.name} ${got.fit.toFixed(2)} ${got.off?.toFixed(1)}`); else if (got.c !== want || got.flip) note(`${kind} reads ${got.c}${got.flip ? ' in a mirror' : ''}, should read ${want}`, `${where} ${p.name}`); hats++;
   };
   const looked = (await import('/src/hands.json')).default; // men who only run
   let people = 0, pitches = 0, pas = 0, held = 0, hats = 0;
@@ -142,7 +143,7 @@ async () => {
         for (const [p, part, want] of new Map(cast.map((c) => [c[0], c])).values()) {
           people++; const has = wears(p), should = [...want].sort().join(' + ') || 'nothing'; if (has !== should) note(`${part}: wears ${has}, should wear ${should}`, `${at} ${p.name}`);
           for (const mask of ['CatcherMask', 'UmpireMask']) if (names(p).includes(mask) && !masks.has(p)) checkMask(p, mask, at);
-          for (const hat of ['Cap', 'Helmet']) if (names(p).includes(hat) && !seen.has(p.name + hat + p.mirror)) { seen.add(p.name + hat + p.mirror); checkHat(p, hat, at); }
+          for (const hat of ['Cap', 'PlateCap', 'Helmet']) if (names(p).includes(hat) && !seen.has(p.name + hat + p.mirror)) { seen.add(p.name + hat + p.mirror); checkHat(p, hat, at); }
           if (!names(p).includes('Helmet')) continue; if (!worn.has(p)) worn.set(p, guarded(p)); let ear = worn.get(p); if (p.name === window.__turn) ear = ear === 'left' ? 'right' : 'left';
           const facing = bats(p.name, i) === 'L' ? 'right' : 'left'; if (ear !== facing) note(`${part}: helmet guards ${ear} ear, should guard his ${facing}`, `${at} ${p.name}`); if ((ears.get(p.name + facing) ?? ear) !== ear) note('helmet changes ears', `${at} ${p.name}`); ears.set(p.name + facing, ear);
         }

@@ -1,15 +1,13 @@
 """The batting helmet: a hard shell over one ear only, his left, with a hole to hear through, vents, a brim and padding inside.
 
-A man who bats left-handed is a mirrored model, so one shell serves both sides. Centimetres round the middle of the head at the height of
-the front edge, as in caps.py; here angles are in degrees, 0 in front and growing toward his left. Proportions were read off
-photographs.
+A man who bats left-handed is a mirrored model, so one shell serves both sides. Centimetres and degrees as in shells.py. Proportions were read off photographs.
 """
 import math
 import numpy as np
 from mathutils import Vector
 from pictures import ramp
-from rig import Mesh, join, material, mesh_object, skin_rigid, world_bvh
-from shells import PLAIN, Shell, brow, lined, turned, vents
+from rig import Mesh, material, world_bvh
+from shells import PLAIN, Shell, brow, lined, place, put_on, turned, vents
 
 ABOVE_EYES = 4.7                  # height of the front edge
 ROOM = 1.6                        # between the scalp and the outside
@@ -29,14 +27,13 @@ class Helmet(Shell):
         (150, -10.2), (180, -10.3), (210, -10.2), (226, -9.8), (238, -8.4), (247, -6.2), (255, -4.4), (266, -3.5), (280, -3.2), (294, -2.2), (304, -0.8), (314, -0.2), (330, 0), (360, 0))
 
     def at(self, deg, z):
-        """The outside, z cm above the height of the front edge."""
         a = math.radians(deg); side = abs((deg + 180) % 360 - 180); back = (1 - math.cos(a)) / 2; r = self.ring(a)
         if z > 0:
             r = self.domed(r, z, back)
         else:                                                  # out over the ear, in toward jaw and nape
             flap = ramp(48, 75, deg % 360) * ramp(135, 105, deg % 360); r += 0.5 * flap * math.exp(-((z + 6.4) / 3.2) ** 2) - 0.4 * flap * ramp(-5, -13, z) - 2.6 * back * ramp(-2, -14, z)
         step = 1.2 + 3.4 * ramp(45, 140, side); r += 0.26 * ramp(step + 0.5, step - 0.5, z) * ramp(38, 62, side)      # the lower part is moulded a little wider
-        return Vector((r * math.sin(a), -r * math.cos(a), z))
+        return place(deg, z, r)
 
     def lower(self, deg):
         """Height of the edge in front, where it has only one."""
@@ -71,5 +68,4 @@ def brim(shell, mesh):
 def build_helmet(body, eyes, dark):
     """`eyes` is their height in metres, `dark` what the padding is made of."""
     front = brow(eyes, ABOVE_EYES); shell = Helmet(world_bvh(body), front, ROOM); hard, soft = Mesh(), Mesh(); lined(shell, hard, soft); brim(shell, hard); vents(shell, VENTS, soft)
-    parts = [mesh_object("Helmet", [front + v * 0.01 for v in m.verts], m.faces, mat, m.uvs) for m, mat in ((hard, material("shell", (0.05, 0.05, 0.1), 0.25)), (soft, dark))]
-    print("KEY Helmet", [sum(len(f) - 2 for f in m.faces) for m in (hard, soft)], "triangles"); skin_rigid(join(parts, "Helmet"), "Head")
+    put_on("Helmet", front, [(hard, material("shell", (0.05, 0.05, 0.1), 0.25)), (soft, dark)])

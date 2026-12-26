@@ -8,8 +8,8 @@ import math
 import numpy as np
 from mathutils import Vector
 from pictures import bump, leaning, noise, pictured, ramp, stitches
-from rig import Mesh, mesh_object, skin_rigid, world_bvh
-from shells import Ring, brow
+from rig import Mesh, world_bvh
+from shells import Ring, brow, put_on
 
 ABOVE_EYES = 4.9             # height of the front edge
 TALL, TILT = 9.2, 4.6        # the crown above its front edge; how much lower the edge is at the back
@@ -135,4 +135,4 @@ def build_caps(body, eyes):
         mesh = Mesh(); pieces = crown(c, mesh); band(c, mesh); button(c, mesh); reach = brim(c, mesh, long)
         if not cloth:
             light, relief = draw(pieces, reach); cloth = pictured("cap", np.repeat(light[..., None], 3, -1), leaning(relief, 1 / PX), 0.85)
-        o = mesh_object(name, [front + v * 0.01 for v in mesh.verts], mesh.faces, cloth, [[(x * PX / WIDE, y * PX / HIGH) for x, y in f] for f in mesh.uvs]); print("KEY", name, sum(len(f) - 2 for f in mesh.faces), "triangles"); skin_rigid(o, "Head")
+        mesh.uvs = [[(x * PX / WIDE, y * PX / HIGH) for x, y in f] for f in mesh.uvs]; put_on(name, front, [(mesh, cloth)])

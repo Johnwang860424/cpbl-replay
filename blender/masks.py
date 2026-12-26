@@ -6,30 +6,27 @@ height and distance from the middle of the head, one half of it, the other mirro
 """
 import math
 import numpy as np
-from mathutils import Vector
-from caps import Crown
+import caps
 from pictures import ramp
-from rig import Mesh, join, material, mesh_object, skin_rigid, world_bvh
-from shells import Shell, bent, brow, lined, rounded, vents
+from rig import Mesh, material, world_bvh
+from shells import Shell, bent, brow, lined, place, put_on, rounded, vents
 
 ABOVE_EYES = 4.7                  # height of the front edge
 ROOM = 1.6                        # between the scalp and the outside of the catcher's shell
 WIRE = 0.36                       # half as thick as the wire
-AHEAD = 13.6, 15.2, 15.0, 14.0    # how far the cage stands before the middle of the head at brow, nose, mouth and chin: 3 cm clear of the longest nose
+# how far the cage stands before the middle of the head at brow, nose, mouth and chin, by how far they lie below the front edge: 3 cm clear of the longest nose
+AHEAD = (1, 7, 12, 17), (13.6, 15.2, 15.0, 14.0)
 # what the catcher looks out of, from the brow round by his left cheek to the chin and back
 OPENING = ((0, -1.0), (28, -1.1), (46, -1.7), (57, -3.2), (61, -5.4), (58, -8.0), (51, -10.6), (42, -13.0), (31, -14.9), (17, -15.8), (0, -16.0),
            (-17, -15.8), (-31, -14.9), (-42, -13.0), (-51, -10.6), (-58, -8.0), (-61, -5.4), (-57, -3.2), (-46, -1.7), (-28, -1.1), (0, -1.0))
 VENTS = ((13, 6.6), (20, 7.6), 0.55), ((38, 5.0), (52, 5.4), 0.6), ((74, 6.0), (90, 5.9), 0.6), ((112, 5.0), (127, 4.2), 0.6), ((88, -5.6), (97, -5.9), 0.7), ((150, 0.6), (150, 2.6), 0.5)
 
 
-def place(deg, z, r):
-    a = math.radians(deg); return Vector((r * math.sin(a), -r * math.cos(a), z))
-
-
 class Mask(Shell):
     tall, lowest = 10.2, -21.0
     edge = ((0, -19.4), (20, -19.2), (37, -18.2), (53, -16.4), (68, -14.5), (84, -12.9), (100, -11.6), (118, -10.3), (140, -9.6), (180, -9.6),
             (220, -9.6), (242, -10.3), (260, -11.6), (276, -12.9), (292, -14.5), (307, -16.4), (323, -18.2), (340, -19.2), (360, -19.4))
+    opening = rounded(OPENING, 0)
 
     def at(self, deg, z):
         a = math.radians(deg); side = abs((deg + 180) % 360 - 180); back = (1 - math.cos(a)) / 2; r = self.ring(a); front = ramp(64, 18, side)
@@ -42,8 +39,6 @@ class Mask(Shell):
 
     def inside(self, deg, z):
         return min(super().inside(deg, z), -self.above(self.opening, (deg + 180) % 360 - 180, z))
-
-    opening = rounded(OPENING, 0)
 
     def padding(self, p, gap):                                 # thin beside the face and the ears
         return super().padding(p, gap) * (1 - 0.85 * ramp(-1, -4, p.z))
@@ -66,7 +61,7 @@ def catcher(shell, hard, soft, pad):
         """Wire that stands before the face in the middle and comes back to the shell at `end` degrees."""
         out = []
         for deg, z in points:
-            ahead = float(np.interp(-z, (1, 7, 12, 17), AHEAD)); near = shell.at(deg, z).xy.length; out.append((deg, z, ahead + (near - ahead) * ramp(16, end, deg)))
+            ahead = float(np.interp(-z, *AHEAD)); near = shell.at(deg, z).xy.length; out.append((deg, z, ahead + (near - ahead) * ramp(16, end, deg)))
         return out
     for bar in (((0, -1.0), (20, -1.0), (40, -1.1), (54, -1.5), (64, -2.2)), ((0, -6.9), (20, -6.9), (40, -6.6), (54, -6.0), (65, -5.2)), ((0, -8.4), (20, -8.4), (38, -8.3), (51, -8.0), (62, -7.8)),
                 ((0, -11.2), (18, -11.2), (34, -11.2), (46, -11.3), (56, -11.6)), ((0, -14.0), (16, -14.0), (30, -14.1), (40, -14.4), (47, -14.9)), ((0, -16.9), (12, -16.9), (22, -16.8), (30, -16.7), (37, -16.6))):
@@ -77,8 +72,8 @@ def catcher(shell, hard, soft, pad):
 
 
 def on_cap(crown, deg, z):
-    """How far the cap's cloth is from the middle of the head at a height."""
-    low, high = 0.0, 1.0
+    """How far the cap's cloth is from the middle of the head at a height, which the cap measures from its own front edge."""
+    low, high = 0.0, 1.0; z -= caps.ABOVE_EYES - ABOVE_EYES
     for _ in range(12):
         t = (low + high) / 2; low, high = (t, high) if crown.at(math.radians(deg), t).z < z else (low, t)
     return crown.at(math.radians(deg), low).xy.length
@@ -101,11 +96,6 @@ def umpire(crown, soft, pad):
 
 def build_masks(body, eyes, dark):
     """`eyes` is their height in metres, `dark` what wire, lining and straps are made of."""
-    head = world_bvh(body); front = brow(eyes, ABOVE_EYES); foam = material("pad", (0.5, 0.33, 0.13), 0.8); hard = material("mask", (0.05, 0.05, 0.1), 0.25)
-    for name, parts in (("CatcherMask", (hard, dark, foam)), ("UmpireMask", (dark, foam))):
-        meshes = [Mesh() for _ in parts]
-        if len(parts) == 3:
-            catcher(Mask(head, front, ROOM), *meshes)
-        else:
-            umpire(Crown(head, front), *meshes)
-        print("KEY", name, [sum(len(f) - 2 for f in m.faces) for m in meshes], "triangles"); skin_rigid(join([mesh_object(name, [front + v * 0.01 for v in m.verts], m.faces, mat) for m, mat in zip(meshes, parts)], name), "Head")
+    head = world_bvh(body); front = brow(eyes, ABOVE_EYES); foam = material("pad", (0.5, 0.33, 0.13), 0.8)
+    hard, soft, pad = Mesh(), Mesh(), Mesh(); catcher(Mask(head, front, ROOM), hard, soft, pad); put_on("CatcherMask", front, [(hard, material("mask", (0.05, 0.05, 0.1), 0.25)), (soft, dark), (pad, foam)])
+    soft, pad = Mesh(), Mesh(); umpire(caps.Crown(head, brow(eyes, caps.ABOVE_EYES)), soft, pad); put_on("UmpireMask", front, [(soft, dark), (pad, foam)])

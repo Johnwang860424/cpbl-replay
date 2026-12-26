@@ -1,4 +1,4 @@
-"""Everything worn by role: cap, batting helmet, catcher's gear, gloves. See GLOSSARY.md for the names."""
+"""Everything worn by role: caps, batting helmet, catcher's gear, umpire's mask, gloves. See GLOSSARY.md for the names."""
 import bmesh, bpy, math
 from mathutils import Vector
 from caps import build_caps
