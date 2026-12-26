@@ -134,7 +134,7 @@ def chest_guard(jersey, dark):
         for _ in range(3):                                     # it lies smooth over the folds, and never lower than they do
             soft = np.pad(lift, 1, "edge"); lift = np.maximum(lift, (soft[:-2, 1:-1] + soft[2:, 1:-1] + soft[1:-1, :-2] + soft[1:-1, 2:]) / 4)
         closed_plate(yoke, [p + d * (lift[i, c] - deep - 0.35 * abs(u) ** 4) for deep in (0, 1.1) for i, line in enumerate(outer) for c, (p, d, _, u) in enumerate(line)], rows, cols)
-        laid(straps, [behind(s * d, z, 0.7) for d, z in ((143, 1.450), (149, 1.425), (158, 1.40), (168, 1.37), (176, 1.335))], 1.7, 0.22, steps=4)
+        laid(straps, [behind(s * d, z, lift) for d, z, lift in ((143, 1.450, 0.1), (149, 1.425, 0.2), (158, 1.40, 0.6), (168, 1.37, 0.7), (176, 1.335, 0.7))], 1.7, 0.22, steps=4)
         laid(straps, [behind(s * d, z, 0.7) for d, z in ((177, 1.32), (163, 1.27), (146, 1.225), (128, 1.19), (110, 1.17), (92, 1.165), (76, 1.165))], 1.7, 0.22, steps=4)
         laid(straps, [behind(s * d, z, 0.95) for d, z in ((104, 1.169), (98, 1.166))], 2.1, 0.28, steps=1)      # a buckle
     stud(straps, *behind(180, 1.328, 0.9), 2.6, 0.35)      # where they cross
