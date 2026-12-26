@@ -1,93 +1,20 @@
 """Everything worn by role: cap, batting helmet, catcher's gear, gloves. See GLOSSARY.md for the names."""
 import bmesh, bpy, math
 from mathutils import Vector
-from caps import build_cap
+from caps import build_caps
 from helmets import build_helmet
 from gloves import build_glove, catcher, first_base, infield, outfield, pitcher
-from rig import (PFX, activate, bind_world, copy_weights, join, material, mesh_object, scene, skin_rigid, smooth, world_bvh)
+from masks import build_masks
+from rig import PFX, activate, bind_world, copy_weights, material, mesh_object, smooth, world_bvh
 
-M_MASK, M_DARK = material("mask", (0.05, 0.05, 0.1), 0.25), material("dark", (0.03, 0.03, 0.03), 0.5)
-M_GUARD = material("guard", (0.05, 0.05, 0.1), 0.45)
-
-
-def tube(points, r, mat, name="tube"):
-    cu = bpy.data.curves.new(name, "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = r; cu.bevel_resolution = 3
-    sp = cu.splines.new("NURBS"); sp.points.add(len(points) - 1); sp.use_endpoint_u = True; sp.order_u = 3
-    for p, c in zip(sp.points, points):
-        p.co = (*c, 1)
-    o = bpy.data.objects.new(name, cu); scene.collection.objects.link(o)
-    activate(o); bpy.ops.object.convert(target="MESH")
-    o = bpy.context.view_layer.objects.active
-    o.data.materials.clear(); o.data.materials.append(mat)
-    return o
-
-
-def ellipsoid(loc, scale, mat, rot=(0, 0, 0)):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=28, ring_count=16, location=loc, rotation=rot)
-    o = bpy.context.view_layer.objects.active
-    o.scale = scale
-    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
-    o.data.materials.append(mat)
-    return o
+M_DARK, M_GUARD = material("dark", (0.03, 0.03, 0.03), 0.5), material("guard", (0.05, 0.05, 0.1), 0.45)
 
 
 def headgear(body, lashes):
-    """Cap, batting helmet and mask. Returns the height of the eyes."""
-    hv = [body.matrix_world @ v.co for v in body.data.vertices]
-    hv = [c for c in hv if c.z > 1.5 and abs(c.x) < 0.2]
-    top = max(c.z for c in hv)
-    crown = [c for c in hv if top - 0.10 < c.z < top - 0.05]
-    cx = 0.0
-    cy = (min(c.y for c in crown) + max(c.y for c in crown)) / 2
-    rx = max(abs(c.x) for c in crown); ry = (max(c.y for c in crown) - min(c.y for c in crown)) / 2
-    eye_z = sum((lashes.matrix_world @ v.co).z for v in lashes.data.vertices) / len(lashes.data.vertices)
-    base_z = eye_z + 0.05          # front edge sits on the forehead, clear of the eyes
-    CROWN = top - base_z
-    print('KEY eye', round(eye_z, 3), 'top', round(top, 3), 'front edge', round(base_z, 3))
-    print("HEAD", top, cy, rx, ry)
-
-
-    def dome(name, grow, height, drop, mat, flat):
-        bm = bmesh.new()
-        seg, rings = 40, 16
-        rows = []
-        for r in range(rings + 1):
-            a = math.pi / 2 * r / rings
-            rows.append([bm.verts.new((cx + (rx + grow) * math.sin(a) ** flat * math.sin(2 * math.pi * s / seg),
-                                       cy - (ry + grow) * math.sin(a) ** flat * math.cos(2 * math.pi * s / seg),
-                                       base_z + height * math.cos(a))) for s in range(seg)] if r else
-                        [bm.verts.new((cx, cy, base_z + height))])
-        # only the sides and back come down; the front stays above the eyes
-        rows.append([bm.verts.new((v.co.x, v.co.y, base_z - 0.004 - drop * smooth(0.30, 0.52, min(s, seg - s) / (seg / 2)))) for s, v in enumerate(rows[-1])])
-        for s in range(seg):
-            bm.faces.new((rows[0][0], rows[1][s], rows[1][(s + 1) % seg]))
-        for r in range(1, len(rows) - 1):
-            for s in range(seg):
-                bm.faces.new((rows[r][s], rows[r + 1][s], rows[r + 1][(s + 1) % seg], rows[r][(s + 1) % seg]))
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
-        o = bpy.data.objects.new(name, me); scene.collection.objects.link(o)
-        me.materials.append(mat)
-        return o
-
-
-    build_cap(body, eye_z)
-    build_helmet(body, eye_z, M_DARK)
-
-    fy = min(c.y for c in hv)
-    cage = [dome("Mask", 0.015, CROWN + 0.018, 0.085, M_MASK, 0.72)]
-    ez = eye_z - base_z
-    for dz in (0.0, ez - 0.026, ez - 0.058, ez - 0.09, ez - 0.12):      # wide gap left at eye level
-        w = rx + 0.014 - 0.25 * max(0, -(dz - ez) - 0.06)
-        cage.append(tube([(-w, cy - 0.02, base_z + dz), (-w * 0.82, fy - 0.03, base_z + dz), (0, fy - 0.058, base_z + dz),
-                          (w * 0.82, fy - 0.03, base_z + dz), (w, cy - 0.02, base_z + dz)], 0.0032, M_DARK))
-    for x in (-0.03, 0.03):
-        cage.append(tube([(x, fy - 0.046, base_z + ez - 0.026), (x, fy - 0.053, base_z + ez - 0.07), (x, fy - 0.045, base_z + ez - 0.12)], 0.0032, M_DARK))
-    for sx in (-1, 1):
-        cage.append(tube([(sx * (rx + 0.004), cy - 0.045, base_z), (sx * (rx + 0.002), cy - 0.05, base_z + ez - 0.04), (sx * (rx - 0.018), cy - 0.05, base_z + ez - 0.12)], 0.0042, M_DARK))
-    cage.append(ellipsoid((0, fy - 0.02, base_z + ez - 0.128), (0.045, 0.024, 0.016), M_DARK))
-    skin_rigid(join(cage, "CatcherMask"), "Head")
-    return eye_z
+    """Caps, batting helmet and masks. Returns the height of the eyes."""
+    eyes = sum((lashes.matrix_world @ v.co).z for v in lashes.data.vertices) / len(lashes.data.vertices)
+    build_caps(body, eyes); build_helmet(body, eyes, M_DARK); build_masks(body, eyes, M_DARK)
+    return eyes
 
 
 def chest_guard(jersey):

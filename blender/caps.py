@@ -9,39 +9,18 @@ import numpy as np
 from mathutils import Vector
 from pictures import bump, leaning, noise, pictured, ramp, stitches
 from rig import Mesh, mesh_object, skin_rigid, world_bvh
+from shells import Ring, brow
 
 ABOVE_EYES = 4.9             # height of the front edge
 TALL, TILT = 9.2, 4.6        # the crown above its front edge; how much lower the edge is at the back
 ROOM = 0.45                  # between scalp and cloth
 BRIM, CORNER = 7.3, 66       # how far it stands out in front; where it meets the crown, in degrees
+PLATE_BRIM = 3.6             # of the cap an umpire wears under his mask
 PX, WIDE, HIGH = 17.25, 768, 480                      # pixels per cm and size of the picture. headwear.ts paints it by the parts below
 CROWN_FROM, FRONT, SIDES = 10.0, WIDE / PX / 4, WIDE / PX * 3 / 4      # the crown lies above this line, its two pieces about these ones
 BRIM_FROM, BAND, BUTTON = 0.6, (24, 41, 0.4, 2.6), (27.0, 6.2)
 ROOM_UP = HIGH / PX - CROWN_FROM - 0.4               # for a piece of the crown. The sides are 4% taller and drawn that much shorter
 ROUND, ROWS = 72, 18
-
-
-def brow(eyes, above):
-    """The point hats are measured from, `above` cm higher than the eyes (their height in metres): over the middle of the skull, 22 mm in front of the figure's origin."""
-    return Vector((0, -0.022, eyes + above / 100))
-
-
-class Ring:
-    """How far a hat's outside is from the middle of the head, all the way round."""
-    def __init__(self, head, front, edge, room):
-        """`head` is searched for the scalp from `edge` up; `front` is the middle of the front edge's height, straight above the ears."""
-        ways = np.linspace(-math.pi, math.pi, 73)[:-1]; out = []
-        for a in ways:
-            d = Vector((math.sin(a), -math.cos(a), 0)); far = 0
-            for z in np.arange(edge(a), 6.5, 0.5):
-                o = front + Vector((0, 0, z)) * 0.01; hit = head.ray_cast(o + d * 0.3, -d)[0]
-                far = max(far, (hit - o).length * 100 if hit else 0)
-            out.append(far)
-        waves = np.stack([np.cos(k * ways) for k in range(5)], 1); self.waves = np.linalg.lstsq(waves, np.array(out), rcond=None)[0]
-        self.waves[0] += max(0, (np.array(out) - waves @ self.waves).max()) + room
-
-    def __call__(self, a):
-        return float(sum(w * math.cos(k * a) for k, w in enumerate(self.waves)))
 
 
 class Crown:
@@ -109,18 +88,18 @@ def button(c, mesh):
     mesh.add(verts, faces, uvs)
 
 
-def stands_out(i):
-    """How far the brim reaches forward, i from -1 to 1 between its corners."""
-    return 0.25 + (BRIM - 0.25) * (1 - abs(i) ** 2.5) ** 0.6
+def stands_out(i, long):
+    """How far a brim `long` cm in the middle reaches forward, i from -1 to 1 between its corners."""
+    return 0.25 + (long - 0.25) * (1 - abs(i) ** 2.5) ** 0.6
 
 
-def brim(c, mesh):
+def brim(c, mesh, long):
     """One sheet folded over its own rim. Returns how far it reaches at each x."""
     n = 40; out = (0, 0.25, 0.5, 0.72, 0.88, 0.97, 1.0); fold = [(f, 0.14 * (1 if f < 1 else 0)) for f in out] + [(f, -0.14) for f in out[-2::-1]]; verts, faces, uvs, pic, reach = [], [], [], [], []
     for k in range(n + 1):
-        i = k / n * 2 - 1; i = math.copysign(abs(i) ** 0.85, i); a = math.radians(CORNER * i); foot = c.at(a, 0); foot -= Vector((math.sin(a), -math.cos(a), 0)) * 0.25; reach.append((foot.x, stands_out(i)))
+        i = k / n * 2 - 1; i = math.copysign(abs(i) ** 0.85, i); a = math.radians(CORNER * i); foot = c.at(a, 0); foot -= Vector((math.sin(a), -math.cos(a), 0)) * 0.25; reach.append((foot.x, stands_out(i, long)))
         for f, lift in fold:
-            d = stands_out(i) * f; bow = (foot.x / 8) ** 2
+            d = stands_out(i, long) * f; bow = (foot.x / 8) ** 2
             verts.append(Vector((foot.x * (1 + 0.012 * d), foot.y - d, foot.z + 0.12 + lift - 0.17 * d - 0.010 * d * d - 2.1 * bow * d / BRIM))); pic.append((FRONT + foot.x, BRIM_FROM + d))
     m = len(fold)
     for i in range(n):
@@ -149,10 +128,11 @@ def draw(pieces, reach):
     return np.clip(light, 0, 1), relief
 
 
-def build_cap(body, eyes):
-    """`eyes` is their height in metres."""
-    front = brow(eyes, ABOVE_EYES); c = Crown(world_bvh(body), front); mesh = Mesh()
-    pieces = crown(c, mesh); band(c, mesh); button(c, mesh); light, relief = draw(pieces, brim(c, mesh))
-    put = lambda q: front + q * 0.01
-    o = mesh_object("Cap", [put(v) for v in mesh.verts], mesh.faces, pictured("cap", np.repeat(light[..., None], 3, -1), leaning(relief, 1 / PX), 0.85), [[(x * PX / WIDE, y * PX / HIGH) for x, y in f] for f in mesh.uvs])
-    print("KEY Cap", sum(len(f) - 2 for f in mesh.faces), "triangles, ring", [round(c.ring(math.radians(a)), 1) for a in (0, 45, 90, 135, 180)]); skin_rigid(o, "Head")
+def build_caps(body, eyes):
+    """The players' cap and the umpire's, which differ in the brim. `eyes` is their height in metres."""
+    front = brow(eyes, ABOVE_EYES); c = Crown(world_bvh(body), front); cloth = None
+    for name, long in (("Cap", BRIM), ("PlateCap", PLATE_BRIM)):
+        mesh = Mesh(); pieces = crown(c, mesh); band(c, mesh); button(c, mesh); reach = brim(c, mesh, long)
+        if not cloth:
+            light, relief = draw(pieces, reach); cloth = pictured("cap", np.repeat(light[..., None], 3, -1), leaning(relief, 1 / PX), 0.85)
+        o = mesh_object(name, [front + v * 0.01 for v in mesh.verts], mesh.faces, cloth, [[(x * PX / WIDE, y * PX / HIGH) for x, y in f] for f in mesh.uvs]); print("KEY", name, sum(len(f) - 2 for f in mesh.faces), "triangles"); skin_rigid(o, "Head")

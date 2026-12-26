@@ -11,7 +11,7 @@ cam=bpy.data.objects.new("c",bpy.data.cameras.new("c")); sc.collection.objects.l
 bpy.data.materials["pants"].node_tree.nodes["Principled BSDF"].inputs[0].default_value=(.85,.85,.85,1)
 bpy.data.materials["jersey"].node_tree.nodes["Principled BSDF"].inputs[0].default_value=(.9,.65,.05,1)
 base={"Body","Eyelashes","Shoes","Socks","Pants","Jersey","Undershirt"}
-kit={"bat":{"Helmet","BatMesh"},"pitch":{"Cap","PitcherGlove"},"catch":{"CatcherMask","ChestGuard","ShinGuards","CatcherMitt"}}
+kit={"ump":{"PlateCap","UmpireMask"},"bat":{"Helmet","BatMesh"},"pitch":{"Cap","PitcherGlove"},"catch":{"CatcherMask","ChestGuard","ShinGuards","CatcherMitt"}}
 for j in jobs:
     clip,fr,k,az,dist=j.split(":"); fr=int(fr); az=math.radians(float(az)); dist=float(dist)
     a=bpy.data.actions[clip]; arm.animation_data.action=a; arm.animation_data.action_slot=a.slots[0]

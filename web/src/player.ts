@@ -13,7 +13,7 @@ const SINK = 0.4, BEND = 0.55;
 const COMMON = ['Body', 'Eyelashes', 'Shoes', 'Socks', 'Pants', 'Jersey', 'Undershirt'];
 const KITS: Record<Kit, string[]> = {
   bat: ['Helmet', 'BatMesh'], run: ['Helmet'], pitch: ['Cap', 'PitcherGlove'], first: ['Cap', 'FirstBaseMitt'], infield: ['Cap', 'InfieldGlove'], outfield: ['Cap', 'OutfieldGlove'],
-  ump: ['CatcherMask'], fan: ['Hair'],
+  ump: ['PlateCap', 'UmpireMask'], fan: ['Hair'],
   catch: ['CatcherMask', 'ChestGuard', 'ShinGuards', 'CatcherMitt'],
 };
 
@@ -80,7 +80,7 @@ export class Player {
       jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num, mirror, hq) }),
       pants: std(team.pants, 0.88), undershirt: std(team.trim, 0.85, normal), socks: std(team.trim, 0.9),
       mask: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
-      wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
+      wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5), pad: std('#8c6a35', 0.85),
     };
     // leather, caps and helmets share one program
     const overPictures = (src: THREE.MeshStandardMaterial, color: THREE.Color | string, map: THREE.Texture | null, rough: number) => new THREE.MeshStandardMaterial({ color, map, normalMap: hq ? src.normalMap ?? FLAT : null, roughness: rough, side: THREE.DoubleSide, shadowSide: THREE.BackSide, forceSinglePass: true });
@@ -126,7 +126,7 @@ export class Player {
         const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return; const mat = m.material as THREE.MeshStandardMaterial; m.castShadow = name === 'Jersey' || name === 'BatMesh';
         if (name === 'Body' || name === 'Jersey') { this.bake(m); return; } if (name === 'BatMesh' || name === 'Hair') return;
         if (name === 'Helmet') { if (mat.map) return; m.visible = false; } // its shell stays as it is, for the gloss
-        plain.push({ mesh: m, color: name === 'Shoes' ? new THREE.Color('#17181b') : mat.color, pictured: name === 'Cap' }); verts += m.geometry.attributes.position.count; tris += m.geometry.index!.count;
+        plain.push({ mesh: m, color: name === 'Shoes' ? new THREE.Color('#17181b') : mat.color, pictured: /Cap$/.test(name) }); verts += m.geometry.attributes.position.count; tris += m.geometry.index!.count;
       });
       if (!['Body', 'Jersey', 'BatMesh', 'Hair', 'Helmet'].includes(name)) { top.visible = false; this.worn.add(name); }
     });
