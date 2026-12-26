@@ -69,7 +69,7 @@ def catcher(shell, hard, soft, pad):
     both(soft, cage(((13, -6.9), (13, -9.5), (13, -12), (13, -14.5), (13, -16.9)), 37), WIRE, steps=2); both(soft, cage(((31, -6.8), (31, -8.4))) + cage(((30, -11.2),), 56) + cage(((27, -14.1),), 47) + cage(((23, -16.8),), 37), WIRE, steps=3)
     both(soft, cage(((47, -1.3), (50, -3.0), (51, -4.6), (49, -6.3))), WIRE, steps=2)
     both(soft, [(deg, z, shell.at(deg, z).xy.length + 0.15) for deg, z in ((58, -1.6), (64, -2.8), (65.5, -5.2), (62.5, -8.0), (56.5, -11.4), (47.5, -14.6), (37, -16.7), (24, -17.6), (8, -17.9), (0, -17.9))], WIRE, steps=2)      # the frame that holds the bars
-    across(pad, [(deg, z, min(r, shell.at(deg, z).xy.length - 1.0)) for deg, z, r in ((0, -15.0, 12.0), (15, -14.9, 11.8), (30, -14.4, 11.1), (42, -13.5, 10.3), (52, -12.2, 10.0))], 1.5, 0.75, sides=10, steps=4, blunt=True)      # its ends go in behind the shell
+    across(pad, [(0, -15.0, 12.0), (13, -14.9, 11.9), (26, -14.5, 11.5), (37, -13.8, 11.0)], 1.5, 0.75, sides=10, steps=4, blunt=True)
 
 
 def on_cap(crown, deg, z):
