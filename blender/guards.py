@@ -1,7 +1,7 @@
-"""The catcher's chest guard and shin guards: hard or stiff parts, each carried whole by one bone or by the bones of the back.
+"""The catcher's chest guard and shin guards: hard parts, each carried whole by one bone; stiff pads that go with the bones
+of the back; and straps that go with the clothes they lie on.
 
-Where a part has to turn halfway with a joint it hangs on a bone of its own (JOINTS), which the page turns by that share of the joint's
-bend. Metres in the figure's rest pose for places, centimetres for sizes. Proportions were read off photographs.
+A part that has to turn some of the way with a joint hangs on a bone of its own (JOINTS), which the page turns by a share of the joint's bend. Metres in the figure's rest pose for places, centimetres for sizes. Proportions were read off photographs.
 """
 import math
 import bpy
@@ -9,10 +9,11 @@ import numpy as np
 from mathutils import Vector
 from pictures import bump, ramp
 from rig import Mesh, PFX, activate, arm, bind_world, bone_world, copy_weights, join, material, mesh_object, world_bvh
-from shells import PLAIN, Shell, bent, lined, place, rounded
+from shells import PLAIN, Sheet, bent, lined, place, rounded
 
-# a bone that takes a share of another's turn: the page has the same list. Two lames over the knee, a cap on the shoulder
-JOINTS = {side + name: (side + of, share) for side in ("Left", "Right") for name, of, share in (("KneeLow", "Leg", 1 / 3), ("KneeHigh", "Leg", 2 / 3), ("ShoulderCap", "Arm", 0.5))}
+# the bones the page turns by a share of another's bend (JOINTS in player.ts says how much), and which that is: two lames over the knee, a cap on the shoulder
+JOINTS = {side + name: side + of for side in ("Left", "Right") for name, of in (("KneeLow", "Leg"), ("KneeHigh", "Leg"), ("ShoulderCap", "Arm"))}
+BACK = "Hips", "Spine", "Spine1", "Spine2"
 GUARD, PLATE, PIPING = material("guard", (0.05, 0.05, 0.1), 0.75), material("plate", (0.05, 0.05, 0.1), 0.35), material("piping", (0.6, 0.45, 0.05), 0.7)
 TOP = 1.47                   # heights of the chest guard are measured down from here
 # half of the chest guard's outline, angle and height, from the hollow of the neck round by his left arm to the belly
@@ -25,7 +26,7 @@ SEAMS = (((0, -21.5), (22, -18.5), (47, -16.5), (70, -15.5)), ((17, -19.5), (15,
 def add_joints():
     """The bones of JOINTS, lying where the ones they follow do."""
     activate(arm); bpy.ops.object.mode_set(mode="EDIT"); bones = arm.data.edit_bones
-    for name, (of, _) in JOINTS.items():
+    for name, of in JOINTS.items():
         b, o = bones.new(PFX + name), bones[PFX + of]; b.head, b.tail, b.roll, b.parent = o.head, o.tail, o.roll, o.parent
     bpy.ops.object.mode_set(mode="OBJECT")
 
@@ -43,10 +44,9 @@ def made(name, at, parts):
 
 
 # ------------------------------------------------------------------ chest
-class Chest(Shell):
+class Chest(Sheet):
     """Stiff cushions over the shirt, from the collarbones to the belly."""
     tall, lowest, around, up = 1.0, -48.0, 132, 56
-    edge = ((0, -60), (120, -60), (240, -60), (360, -60))
 
     def __init__(self, jersey):
         shirt = world_bvh(jersey); self.per_degree = math.radians(15.0); self.degs, self.lows = np.arange(-90, 91, 5), np.arange(-50, 3, 2.0); far = []
@@ -89,12 +89,12 @@ def back_shares(jersey):
             row = rows.setdefault(round(c.z / 0.03), {})
             for g in v.groups:
                 n = names[g.group][len(PFX):]
-                if n in ("Hips", "Spine", "Spine1", "Spine2"):
+                if n in BACK:
                     row[n] = row.get(n, 0) + g.weight
-    levels = sorted(rows); table = np.array([[rows[k].get(n, 0) / max(1e-9, sum(rows[k].values())) for n in ("Hips", "Spine", "Spine1", "Spine2")] for k in levels])
+    levels = sorted(rows); table = np.array([[rows[k].get(n, 0) / max(1e-9, sum(rows[k].values())) for n in BACK] for k in levels])
     for _ in range(12):                                        # stiff: it bends all along its length and nowhere much
         soft = np.pad(table, ((1, 1), (0, 0)), "edge"); table = (soft[:-2] + 2 * soft[1:-1] + soft[2:]) / 4
-    return lambda z: {n: float(np.interp(z / 0.03, levels, table[:, i])) for i, n in enumerate(("Hips", "Spine", "Spine1", "Spine2"))}
+    return lambda z: {n: float(np.interp(z / 0.03, levels, table[:, i])) for i, n in enumerate(BACK)}
 
 
 def laid(mesh, points, wide, thick, **how):
@@ -107,7 +107,7 @@ def chest_guard(jersey, dark):
     chest = Chest(jersey); pads, trim = Mesh(), Mesh(); lined(chest, pads, pads)
     edge = [Vector((p.x, p.y, 0)) * ((p.xy.length - 0.3) / p.xy.length) + Vector((0, 0, p.z)) for p in (chest.at(d, z) for d, z in chest.outline[:-1:4])]; bent(trim, edge, 0.6, 0.6, closed=True, steps=2)
     front = Vector((0, 0, TOP)); o = made("ChestGuard", front, [(pads, GUARD), (trim, PIPING)]); share = back_shares(jersey)
-    groups = {n: o.vertex_groups.new(name=PFX + n) for n in ("Hips", "Spine", "Spine1", "Spine2")}
+    groups = {n: o.vertex_groups.new(name=PFX + n) for n in BACK}
     for v in o.data.vertices:                                  # by height alone, so that nothing pulls it sideways
         for n, w in share(v.co.z).items():
             if w > 0.004:
@@ -126,7 +126,7 @@ def chest_guard(jersey, dark):
         laid(straps, [behind(s * d, z, 0.35) for d, z in ((150, 1.46), (158, 1.43), (168, 1.38), (176, 1.335))], 1.7, 0.22, steps=4)
         laid(straps, [behind(s * d, z, 0.35) for d, z in ((177, 1.32), (163, 1.27), (146, 1.225), (128, 1.19), (110, 1.17), (92, 1.165), (76, 1.165))], 1.7, 0.22, steps=4)
         laid(straps, [behind(s * d, z, 0.62) for d, z in ((104, 1.169), (98, 1.166))], 2.1, 0.28, steps=1)      # a buckle
-    disc = behind(180, 1.328, 0.6); ring = [disc[0] + Vector((math.cos(q), 0, math.sin(q))) * 2.6 for q in np.linspace(0, 2 * math.pi, 17)[:-1]]; n = len(straps.verts); straps.verts += [disc[0] + disc[1] * 0.35] + ring; straps.faces += [(n, n + 1 + (k + 1) % 16, n + 1 + k) for k in range(16)]; straps.uvs += [[PLAIN] * 3] * 16
+    stud(straps, *behind(180, 1.328, 0.6), 2.6, 0.35)      # where they cross
     for m, mat in ((yoke, GUARD), (straps, dark)):
         b = made("band", front, [(m, mat)]); copy_weights(b, [jersey]); parts.append(b)      # these are soft and go with the shirt they lie on
     for side, s in (("Left", 1), ("Right", -1)):               # a cap over the shoulder, laced to the chest
@@ -140,7 +140,7 @@ def chest_guard(jersey, dark):
             rows.append(row)
         verts = [p for r in rows for p in r]; faces = [(i * 20 + k, (i + 1) * 20 + k, (i + 1) * 20 + (k + 1) % 20, i * 20 + (k + 1) % 20) for i in range(7) for k in range(20)]
         under = [p - Vector((0, 0, 0.9)) for p in rows[-1]]; m = len(verts); verts += under; faces += [(140 + k, m + k, m + (k + 1) % 20, 140 + (k + 1) % 20) for k in range(20)] + [tuple(m + k for k in range(20))[::-1]]
-        faces = [f if s < 0 else f[::-1] for f in faces]; faces = [f[::-1] for f in faces]; cap.add(verts, faces, [[PLAIN] * len(f) for f in faces]); bent(rim, [(a + b) / 2 for a, b in zip(rows[-1], under)], 0.5, 0.5, closed=True, steps=1)
+        faces = [f if s > 0 else f[::-1] for f in faces]; cap.add(verts, faces, [[PLAIN] * len(f) for f in faces]); bent(rim, [(a + b) / 2 for a, b in zip(rows[-1], under)], 0.5, 0.5, closed=True, steps=1)
         parts.append(weigh(made("cap", front, [(cap, GUARD), (rim, PIPING)]), {side + "ShoulderCap": 1}))
     chest_ = join(parts, "ChestGuard"); bind_world(chest_); print("KEY ChestGuard", sum(len(p.vertices) - 2 for p in chest_.data.polygons), "triangles")
 
@@ -154,10 +154,10 @@ def chest_guard(jersey, dark):
 
 
 # ------------------------------------------------------------------ legs
-def lame(mesh, across, ahead, low, high, thick, rows=9, cols=16, crest=0.0):
+def lame(mesh, across, ahead, low, high, crest):
     """A plate bent round the joint of the knee, `ahead` before it and `across` to either side, from one elevation to another: the turn of the joint slides it along itself. Above 10 degrees it goes straight up, before the thigh."""
-    layers = []
-    for deep in (0, thick):
+    rows, cols, layers = 9, 16, []
+    for deep in (0, 0.55):
         for i in range(rows + 1):
             f = i / rows; lift = math.radians(low + (high - low) * f); up = max(1, math.cos(math.radians(10)) / math.cos(lift)) if lift > 0 else 1; way = Vector((0, -math.cos(lift), math.sin(lift)))
             for k in range(cols + 1):
@@ -167,10 +167,10 @@ def lame(mesh, across, ahead, low, high, thick, rows=9, cols=16, crest=0.0):
     return closed_plate(mesh, layers, rows, cols)
 
 
-def stud(mesh, p, out, size=0.55):
-    """A rivet."""
+def stud(mesh, p, out, size, high):
+    """A rivet or a boss: a low cone, `size` across half of it."""
     out = out.normalized(); aside = out.orthogonal().normalized(); up = out.cross(aside); ring = [p + (aside * math.cos(q) + up * math.sin(q)) * size for q in (math.pi / 4 * k for k in range(8))]
-    mesh.add(ring + [p + out * size * 0.55], [(k, (k + 1) % 8, 8) for k in range(8)], [[PLAIN] * 3] * 8)
+    mesh.add(ring + [p + out * high], [(k, (k + 1) % 8, 8) for k in range(8)], [[PLAIN] * 3] * 8)
 
 
 def closed_plate(mesh, layers, rows, cols):
@@ -188,7 +188,7 @@ SHIN = ((3.4, 8.9, 8.0), (0, 9.2, 8.1), (-3, 8.7, 8.1), (-6, 7.7, 8.0), (-10, 7.
 
 
 def shin(mesh, axis):
-    """The long plate, ribbed down its middle. `axis` gives the middle of the leg at a height below the knee."""
+    """The long plate, ribbed down its middle. `axis` gives the middle of the leg at a height below the knee. Returns where its rivets go."""
     rows, cols, layers = 62, 18, []; zs, ahead, across = np.array(SHIN)[::-1].T
     for deep in (0, 0.6):
         for i in range(rows + 1):
@@ -207,17 +207,17 @@ def shin_guards(cloth, leg_axis, dark):
         knee = bone_world(side + "Leg"); axis = lambda z: (leg_axis(Vector((0.1 * s, 0, min(knee.z + z / 100, knee.z - 1e-4)))) - knee).xy.to_3d() * 100
         plate, straps = Mesh(), Mesh()
         for p in shin(plate, axis):
-            stud(straps, p, p - axis(p.z) - Vector((0, 0, p.z)))
+            stud(straps, p, p - axis(p.z) - Vector((0, 0, p.z)), 0.55, 0.3)
         for z in (-7.5, -15.5, -25.0, -33.0):                  # straps round the calf, with a hook at the outer side
             band = []
             for deg in np.linspace(76, 284, 14):
                 d = place(deg, 0, 1); o = knee + Vector((0, 0, z / 100)) + axis(z) * 0.01; far = max([t.ray_cast(o, d, 0.11)[3] or 0 for t in skins] + [0.03]); band.append(axis(z) + Vector((0, 0, z)) + d * (far * 100 + 0.35))
             bent(straps, band, 1.3, 0.2, steps=2, sides=4); hook = band[1] if s > 0 else band[-2]; bent(straps, [hook + Vector((0, 0.9 * e, 0)) + (hook - axis(z) - Vector((0, 0, z))).normalized() * 0.35 for e in (-1, 1)], 1.7, 0.3, steps=1)
         parts.append(weigh(made("shin", knee, [(plate, PLATE), (straps, dark)]), {side + "Leg": 1}))
-        for name, across, ahead, low, high, crest in (("KneeHigh", 8.7, 10.3, -37, 46, 0.0), ("KneeLow", 9.3, 11.3, -35, 19, 0.5)):
-            m, pins = Mesh(), Mesh(); lame(m, across, ahead, low, high, 0.55, crest=crest)
+        for name, across, ahead, low, high, crest, pin in (("KneeHigh", 8.7, 10.3, -37, 46, 0.0, 5.0), ("KneeLow", 9.3, 11.3, -35, 19, 0.5, 0.0)):
+            m, pins = Mesh(), Mesh(); lame(m, across, ahead, low, high, crest)
             for u in (-1, 1):
-                stud(pins, Vector((u * across * 0.985, -ahead * 0.40, 0)) if name == "KneeLow" else Vector((u * across * 0.985, -ahead * 0.40, 5.0)), Vector((u, -0.45, 0)))
+                stud(pins, Vector((u * across * 0.985, -ahead * 0.40, pin)), Vector((u, -0.45, 0)), 0.55, 0.3)
             parts.append(weigh(made("lame", knee, [(m, PLATE), (pins, dark)]), {side + name: 1}))
         foot, toe = bone_world(side + "Foot"), bone_world(side + "ToeBase"); ahead = (toe - foot).xy.normalized().to_3d(); aside = Vector((-ahead.y, ahead.x, 0)); layers = []; m = Mesh()
         for deep in (0, 0.5):                                  # over the instep, tucked in under the end of the long plate

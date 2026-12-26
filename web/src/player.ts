@@ -10,7 +10,7 @@ export interface Team { name: string; jersey: string; trim: string; ink: string;
 const FPS = 60;
 /** The lowest a fielder gets for a ball on the ground: hips down in metres, back forward in radians. */
 const SINK = 0.4, BEND = 0.55;
-/** Bones that take a share of another's turn, by which the catcher's guards bend without being bent (JOINTS in guards.py): two lames over the knee, a cap on the shoulder. */
+/** Bones that take a share of another's turn, by which the catcher's guards bend without being bent (their bones are JOINTS in guards.py): two lames over the knee, a cap on the shoulder. */
 const JOINTS = ['Left', 'Right'].flatMap((side) => ([['KneeLow', 'Leg', 1 / 3], ['KneeHigh', 'Leg', 2 / 3], ['ShoulderCap', 'Arm', 0.5]] as const).map(([name, of, share]) => ({ name: side + name, of: side + of, share })));
 const COMMON = ['Body', 'Eyelashes', 'Shoes', 'Socks', 'Pants', 'Jersey', 'Undershirt'];
 const KITS: Record<Kit, string[]> = {
@@ -88,7 +88,7 @@ export class Player {
     const overPictures = (src: THREE.MeshStandardMaterial, color: THREE.Color | string, map: THREE.Texture | null, rough: number) => new THREE.MeshStandardMaterial({ color, map, normalMap: hq ? src.normalMap ?? FLAT : null, roughness: rough, side: THREE.DoubleSide, shadowSide: THREE.BackSide, forceSinglePass: true });
     this.wood = mats.wood; const hide = new THREE.Color(gloveLeather(name));
     const look = name ? playerLook(name) : lookFor(`extra ${seed}`);
-    const show = new Set([...COMMON, ...KITS[kit]]), shape = { ...look.shape, Guarded: kit === 'catch' ? 1 : 0 }; // the shirt lies flat under a chest guard
+    const show = new Set([...COMMON, ...KITS[kit]]), shape = { ...look.shape, Guarded: kit === 'catch' ? 1 : 0 }; // clothes lie flat under his guards
     this.model.traverse((o) => {
       if ((o as THREE.Bone).isBone) this.bones.set(/^Bat/.test(o.name) ? 'Bat' : o.name.replace(/^mixamorig\d*:?/, ''), o as THREE.Bone);
       const mesh = o as THREE.Mesh; if (!mesh.isMesh) return;

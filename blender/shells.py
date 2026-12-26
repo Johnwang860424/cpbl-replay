@@ -1,6 +1,6 @@
-"""What helmets and masks are made of: a shell round the head, cut from one sheet along its outlines and padded inside, and bent wire.
+"""What helmets, masks and guards are made of: a sheet cut along its outlines and padded inside, and bent wire.
 
-Centimetres round the middle of the head at the height of a hat's front edge: x to his left, y to the back, z up. Angles are
+Centimetres round the middle of the head at the height of a hat's front edge, or of whatever else a sheet goes round: x to his left, y to the back, z up. Angles are
 0 in front and grow toward his left; in degrees, but for Ring, which takes radians as the cap does.
 """
 import math
@@ -62,32 +62,25 @@ def rounded(points, turn=360, steps=8):
     return np.concatenate(out + [np.array(points[-1:], float)])
 
 
-class Shell:
-    """A hard shell round the head. Each kind says how tall it is, where its lower edge runs, all the way round as angle and height, and what shape it has."""
+class Sheet:
+    """What is cut from one sheet that goes round the middle: between which heights it lies, how finely it is made, what shape it has and where it ends."""
     tall = lowest = 0.0
-    around, up = 80, 38      # points of the sheet before it is cut
-    edge = ()
-
-    def __init__(self, head, front, room):
-        self.ring = Ring(head, front, lambda a: 0, room); line = rounded(self.edge); self.line = np.concatenate([line - (360, 0), line, line + (360, 0)]); self.per_degree = math.radians(self.ring(math.pi / 2))      # cm round the side
+    around, up = 80, 38          # points of the sheet before it is cut
+    per_degree = 0.0             # cm round the side
 
     def at(self, deg, z):
-        """The outside, z cm above the height of the front edge."""
+        """The outside at a height."""
         raise NotImplementedError
 
-    def domed(self, r, z, back):
-        """The radius at height z above an edge of radius r; `back` is 0 in front and 1 behind."""
-        n = 2.55 - 0.5 * back; return r * max(0, 1 - (z / self.tall) ** n) ** (1 / n)
+    def inside(self, deg, z):
+        """How far a point of the sheet is from the nearest outline: below 0 where nothing is left of it."""
+        raise NotImplementedError
 
     def above(self, line, deg, z):
         """How far a point is from a line, below 0 if it lies under it. Of a loop: below 0 if it lies outside."""
         q = (line - (deg, z)) * (self.per_degree, 1); d, e = q[:-1], np.diff(q, axis=0); t = np.clip(-(d * e).sum(1) / np.maximum((e * e).sum(1), 1e-9), 0, 1); near = np.hypot(*(d + e * t[:, None]).T).min()
         over = (d[:, 0] <= 0) != (q[1:, 0] <= 0); height = d[over, 1] - d[over, 0] * e[over, 1] / e[over, 0]
         return near if np.count_nonzero(height < 0) % 2 else -near          # it lies above an odd number of stretches
-
-    def inside(self, deg, z):
-        """How far a point of the sheet is from the nearest outline: below 0 where there is no shell."""
-        return self.above(self.line, deg, z)
 
     def padding(self, p, gap):
         """How thick the padding is behind a point of the outside, `gap` cm from the nearest outline."""
@@ -98,10 +91,25 @@ class Shell:
         return [PLAIN] * len(corners)
 
 
+class Shell(Sheet):
+    """A hard shell round the head. Each kind says where its lower edge runs, all the way round as angle and height, and what shape it has. Heights are cm above the front edge."""
+    edge = ()
+
+    def __init__(self, head, front, room):
+        self.ring = Ring(head, front, lambda a: 0, room); line = rounded(self.edge); self.line = np.concatenate([line - (360, 0), line, line + (360, 0)]); self.per_degree = math.radians(self.ring(math.pi / 2))      # cm round the side
+
+    def domed(self, r, z, back):
+        """The radius at height z above an edge of radius r; `back` is 0 in front and 1 behind."""
+        n = 2.55 - 0.5 * back; return r * max(0, 1 - (z / self.tall) ** n) ** (1 / n)
+
+    def inside(self, deg, z):
+        return self.above(self.line, deg, z)
+
+
 def sheet(shell):
     """The points of the shell, how far each is from the outlines, and its triangles, cut along them."""
     around, up = shell.around, shell.up; heights = [shell.lowest + (shell.tall - shell.lowest) * math.sin(math.pi / 2 * j / up) for j in range(up)]; spots = [(360 * k / around, z) for z in heights for k in range(around)]
-    points = [shell.at(*s) for s in spots] + [Vector((0, 0, shell.tall))]; far = [shell.inside(*s) for s in spots] + [9.0]; far = [0 if abs(q) < 0.06 else q for q in far];      # a point next to an outline is on it, or the cut would leave splinters
+    points = [shell.at(*s) for s in spots] + [Vector((0, 0, shell.tall))]; far = [shell.inside(*s) for s in spots + [(0, shell.tall)]]; far = [0 if abs(q) < 0.06 else q for q in far];      # a point next to an outline is on it, or the cut would leave splinters
     at = lambda j, k: j * around + k % around; faces = []
     for j in range(up - 1):
         for k in range(around):

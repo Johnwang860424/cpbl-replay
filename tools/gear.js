@@ -136,14 +136,14 @@ async () => {
       return { k, at, n: n.normalize(), bone, arm };
     });
   };
-  /** Finds what lies near a point: `CELL` metres off or a little more. */
+  /** Finds what lies near a point: all within `CELL` metres, and some up to twice as far. */
   const CELL = 0.03, nearby = (list) => { const g = new Map(), id = (at, x = 0, y = 0, z = 0) => `${Math.floor(at.x / CELL) + x},${Math.floor(at.y / CELL) + y},${Math.floor(at.z / CELL) + z}`; for (const q of list) { const k = id(q.at); if (!g.has(k)) g.set(k, []); g.get(k).push(q); } return (at) => { const out = []; for (let x = -1; x < 2; x++) for (let y = -1; y < 2; y++) for (let z = -1; z < 2; z++) out.push(...(g.get(id(at, x, y, z)) ?? [])); return out; }; };
   /** How the catcher's guards sit as he stands now: the clothes that come out through them (centimetres), how much a part is longer or shorter than it was made, and how much of a guard has no clothes near it (shares). Straps give, so they do not count. */
   const guards = (p, guard, clothes) => {
     p.root.updateMatrixWorld(true); const at = (n) => p.bones.get(n).getWorldPosition(new V()), joints = new Map(), middle = (q) => { const L = q.bone.startsWith('Left') ? 'Left' : 'Right', ends = /Leg$/.test(q.bone) ? [L + 'Leg', L + 'Foot'] : /Knee/.test(q.bone) ? [L + 'Leg', L + 'Leg'] : /Foot$/.test(q.bone) ? [L + 'Foot', L + 'ToeBase'] : /Cap$/.test(q.bone) ? [L + 'Arm', L + 'Arm'] : { Hips: ['Hips', 'Spine'], Spine: ['Spine', 'Spine1'], Spine1: ['Spine1', 'Spine2'] }[q.bone] ?? ['Spine2', 'Neck'], id = ends[0]; if (!joints.has(id)) joints.set(id, ends.map(at)); const [a, b] = joints.get(id), d = b.clone().sub(a), l = d.lengthSq(); return a.clone().addScaledVector(d, l ? Math.max(0, Math.min(1, q.at.clone().sub(a).dot(d) / l)) : 0); };
     let through = 0, points = 0, bare = 0, all = 0; const drawn = []; const plates = [], cloth = nearby(clothes.flatMap((c) => parts(p, c).flatMap(posed)).filter((q) => guard !== 'ChestGuard' || q.arm < 0.15)); // a sleeve may well lie on the chest guard
     for (const m of parts(p, guard)) {
-      if (m.material.color.getHexString() === '15171b') continue; const now = posed(m), I = m.geometry.index, P = m.geometry.attributes.position, made = (k) => new V().fromBufferAttribute(P, k); now.forEach((q) => { q.tris = []; });
+      if (m.material.color.getHexString() === STRAPS) continue; const now = posed(m), I = m.geometry.index, P = m.geometry.attributes.position, made = (k) => new V().fromBufferAttribute(P, k); now.forEach((q) => { q.tris = []; });
       for (let f = 0; f < I.count; f += 3) { const t = [now[I.getX(f)], now[I.getX(f + 1)], now[I.getX(f + 2)]]; for (const q of t) q.tris.push(t); }
       for (let f = 0; f < I.count; f += 9) { const a = I.getX(f), b = I.getX(f + 1), was = made(a).distanceTo(made(b)), long = now[a].at.distanceTo(now[b].at); if (long > 0.007) drawn.push(long / was); }
       plates.push(...now.filter((q) => q.n.dot(q.at.clone().sub(middle(q)).normalize()) > 0.35));
@@ -164,7 +164,7 @@ async () => {
     if (hat === 'PlateCap') { if (got.fit >= 0.7) note('umpire\'s cap has a letter', `${where} ${got.c}`); } else if (got.fit < 0.7 || Math.abs(got.off) > 0.6) note(`${kind} without a letter in the middle of its front`, `${where} ${p.name} ${got.fit.toFixed(2)} ${got.off?.toFixed(1)}`); else if (got.c !== want || got.flip) note(`${kind} reads ${got.c}${got.flip ? ' in a mirror' : ''}, should read ${want}`, `${where} ${p.name}`); hats++;
   };
   const looked = (await import('/src/hands.json')).default; // men who only run
-  const GUARDS = [['ShinGuards', ['Pants', 'Socks', 'Shoes'], 0.1], ['ChestGuard', ['Jersey'], 0.6]]; let turn = 0; // the last is how much of its length may give: a chest guard is stuffed, and folds when he bends low
+  const GUARDS = [['ShinGuards', ['Pants', 'Socks', 'Shoes'], 0.1], ['ChestGuard', ['Jersey'], 0.6]], STRAPS = '15171b'; let turn = 0; // the last of each is how much of its length may give: a chest guard is stuffed, and folds when he bends low. Straps go by their colour, `dark` in player.ts
   let people = 0, pitches = 0, pas = 0, held = 0, hats = 0;
   for (const [id, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
     const game = await fetch(`games/${id}.json`).then((r) => r.json()), hides = new Map(), sides = new Map(), ears = new Map();
@@ -183,8 +183,8 @@ async () => {
           const facing = bats(p.name, i) === 'L' ? 'right' : 'left'; if (ear !== facing) note(`${part}: helmet guards ${ear} ear, should guard his ${facing}`, `${at} ${p.name}`); if ((ears.get(p.name + facing) ?? ear) !== ear) note('helmet changes ears', `${at} ${p.name}`); ears.set(p.name + facing, ear);
         }
         for (const p of s.players.slice(0, 9)) { const m = leather(p); if (!m || !p.name) continue; const hide = p.name === window.__dye && pas % 2 ? 'dyed' : m.material.color.getHexString(); if ((hides.get(p.name) ?? hide) !== hide) note('glove changes colour', `${at} ${p.name}`); hides.set(p.name, hide); const side = `${id.slice(-2)} ${game.pas[i].half ? game.away : game.home}`; if (!sides.has(side)) sides.set(side, new Set()); sides.get(side).add(hide); }
-        if (s === one.scenes[0] || s === one.last) for (const t of [0.4, s.tContact, s.tContact + 0.7, s.tEnd - 0.1]) { s.update(t, camera); const { neck, guard } = inMask(s.catcher); if (neck > 0.3) note('neck through the CatcherMask', `${at} ${s.catcher.name} ${neck.toFixed(1)} cm`); if (guard > 2) note('chest guard in the CatcherMask', `${at} ${s.catcher.name} ${guard.toFixed(1)} cm`); }
-        if (s === one.last) for (const t of [[0.4, s.tContact, s.tContact + 0.25, s.tContact + 0.5, s.tContact + 1.2, s.tEnd - 0.1][turn++ % 6]]) { // another moment every time: over a game all of them come up
+        if (s === one.scenes[0] || s === one.last) for (const t of [0.4, s.tContact, s.tContact + 0.7, s.tEnd - 0.1]) { s.update(t, camera); const { neck, guard } = inMask(s.catcher); if (neck > 0.3) note('neck through the CatcherMask', `${at} ${s.catcher.name} ${neck.toFixed(1)} cm`); if (guard > 2 /* its straps are soft: a chin may press on them */) note('chest guard in the CatcherMask', `${at} ${s.catcher.name} ${guard.toFixed(1)} cm`); }
+        if (s === one.last) { const t = [0.4, s.tContact, s.tContact + 0.25, s.tContact + 0.5, s.tContact + 1.2, s.tEnd - 0.1][turn++ % 6]; // another moment every time: over a game all of them come up
           s.update(Math.min(t, s.tEnd), camera); for (const [guard, clothes, gives] of GUARDS) { if (!names(s.catcher).includes(guard)) continue; const f = guards(s.catcher, guard, clothes), tell = (what) => note(`${guard}: ${what}`, `${at} ${s.catcher.name}`);
             if (f.points > 25 && f.through > 1.5) tell(`clothes come through, up to ${f.through.toFixed(1)} cm`); if (f.stretch > gives) tell(`pulled or squeezed by ${Math.round(f.stretch * 100)} %`); if (f.bare > 0.4) tell('stands off his clothes'); }
         }

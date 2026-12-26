@@ -1,4 +1,4 @@
-"""Everything worn by role: caps, batting helmet, catcher's gear, umpire's mask, gloves. See GLOSSARY.md for the names."""
+"""Everything worn by role: caps, batting helmet, masks, gloves. The catcher's guards are in guards.py. See GLOSSARY.md for the names."""
 from caps import build_caps
 from helmets import build_helmet
 from gloves import build_glove, catcher, first_base, infield, outfield, pitcher

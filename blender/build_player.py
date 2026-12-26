@@ -439,16 +439,16 @@ def bulk(c, n):
 
 
 from mathutils.kdtree import KDTree
-front_ = [(jersey.matrix_world @ v.co, (jersey.matrix_world.to_3x3() @ v.normal).normalized()) for v in jersey.data.vertices]
-front_ = [(c, n) for c, n in front_ if n.x * c.x + n.y * c.y > 0]
-kd_front = KDTree(len(front_))
-for i, (c, _) in enumerate(front_):
-    kd_front.insert(c, i)
-kd_front.balance()
+outer_ = [(jersey.matrix_world @ v.co, (jersey.matrix_world.to_3x3() @ v.normal).normalized()) for v in jersey.data.vertices]
+outer_ = [(c, n) for c, n in outer_ if n.x * c.x + n.y * c.y > 0]
+kd_outer = KDTree(len(outer_))
+for i, (c, _) in enumerate(outer_):
+    kd_outer.insert(c, i)
+kd_outer.balance()
 
 
 def smoothed_bulk(c):
-    got = [front_[i] for _, i, _ in kd_front.find_n(c, 24)]
+    got = [outer_[i] for _, i, _ in kd_outer.find_n(c, 24)]
     return sum((bulk(p, n) for p, n in got), Vector()) / len(got)
 
 
