@@ -182,20 +182,22 @@ export abstract class Stage {
   private crouched = STANDING;
   /** The catcher's eyes on something: out of the way of his own shoulder when he reaches up, and, while he is down, no higher than the back of his mask lets him. */
   protected watch(at: THREE.Vector3) {
-    const C = this.catcher, { squat, out, high, bowed } = this.crouched, head = C.bonePos('Head', V()), to = at.clone(), far = Math.hypot(at.x - head.x, at.z - head.z); to.x = Math.max(to.x, head.x - THREE.MathUtils.lerp(4, 0.2, out) * far) + 1.1 * far * high; to.y = Math.min(to.y + 0.45 * far * high, head.y + THREE.MathUtils.lerp(0.7, 0.3 - 0.53 * bowed, squat) * far); C.look(to, 0.9, 0.35 * squat * (1 - high)); // 4 and 0.7 are as good as no limit: look() itself turns a head no farther
+    const C = this.catcher, { squat, out, high, bowed } = this.crouched, passing = high * (1 - ss(this.tContact - 0.1, this.tContact, this.now)) /* while his arm goes by his face */, head = C.bonePos('Head', V()), to = at.clone(), far = Math.hypot(at.x - head.x, at.z - head.z); to.x = Math.max(to.x, head.x - THREE.MathUtils.lerp(4, 0.2, out) * far) + 0.45 * far * passing; to.y = Math.min(to.y + 0.25 * far * passing, head.y + THREE.MathUtils.lerp(0.7, 0.3 - 0.53 * bowed, squat) * far); C.look(to, 0.9, 0.35 * squat * (1 - high), 0.4 * high); // 4 and 0.7 are as good as no limit: look() itself turns a head no farther
   }
   /** Catcher in his crouch (every one throws right-handed, and this counts on it): mitt up as a target, then onto the pitch. `rise` is when he stands. */
   protected crouch(t: number, rise: number, still: boolean) {
     const C = this.catcher, tc = this.tContact, at = this.mittAt, track = ss(this.tRelease + 0.1, tc - 0.03, t), back = Math.min(this.grab + 1.1, rise - 0.05), ups = Math.min(this.grab + 0.1, back - 0.3), low = 1 - ss(0.38, 0.82, at.y);
     const down = track * (1 - ss(ups, back, t)); // how far he has to get down for it
-    const hold = ss(0.7, 1.3, t) * (1 - ss(THREE.MathUtils.lerp(this.grab, ups, low), THREE.MathUtils.lerp(this.grab + 0.35, back, low), t)); // and he keeps his arm out until he is up again, or it would come by his face
+    const late = this.grab < tc + 0.3 ? low : 0, hold = ss(0.7, 1.3, t) * (1 - ss(THREE.MathUtils.lerp(this.grab, ups, late), THREE.MathUtils.lerp(this.grab + 0.35, back, late), t)); // and he keeps his arm out until he is up again, or it would come by his face
     this.crouched = { squat: 1 - ss(rise - 0.3, rise, t), out: track * hold, high: track * hold * ss(0.9, 1.2, at.y), bowed: low * down };
-    C.unpin(); C.root.position.set((at.x + 0.08) * 0.78 * down, 0, 1.55); /* slides over with the pitch */ C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); this.gather(C, rise);
+    C.unpin(); C.root.position.set((at.x + 0.08) * 0.78 * down + 0.15 * this.crouched.high, 0, 1.55); /* slides over with the pitch */ C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); this.gather(C, rise);
     C.bow(0.85 * low * down, 0); C.root.updateWorldMatrix(true, true);
     // above the knees the mitt points up and takes the ball over the wrist; below, it turns over
-    const wrist = at.clone(), up = V(-0.25, 1, 0).lerp(V(-0.3, -1, -0.25).lerp(V(-1, -0.4, -0.25), 1 - ss(0.2, 0.42, at.y)) /* sideways for one at his shoe-tops, clear of the ground */, low * track); wrist.x += 0.1; wrist.y += THREE.MathUtils.lerp(-0.13, 0.13, low); wrist.lerp(V(-0.08, 0.62, 0.92), 1 - track);
+    // one at his shoe-tops he takes with the mitt sideways, clear of the ground; then he lifts it and turns it back, for his arm comes home the other way round
+    const deep = 1 - ss(0.2, 0.42, at.y), lifted = ss(tc + 0.12, tc + 0.45, t), pick = at.clone().setY(at.y + 0.16 * deep * lifted);
+    const wrist = pick.clone(), up = V(-0.25, 1, 0).lerp(V(-0.3, -1, -0.25).lerp(V(-1, -0.4, -0.25), deep * (1 - lifted)), low * track); wrist.x += 0.1; wrist.y += THREE.MathUtils.lerp(-0.13, 0.13, low); wrist.lerp(V(-0.08, 0.62, 0.92), 1 - track);
     for (let i = 0; i < 4; i++) { // then nudge the wrist until the pocket itself is where the ball will be
-      if (i) wrist.addScaledVector(C.pocket(V()).sub(at).clampLength(0, 0.3), -track * hold); C.reach('Left', wrist, hold); C.palm('Left', V(0, 0.05, -1), up, hold); if (track * hold < 0.01) break;
+      if (i) wrist.addScaledVector(C.pocket(V()).sub(pick).clampLength(0, 0.3), -track * hold); C.reach('Left', wrist, hold); C.palm('Left', V(0, 0.05, -1), up, hold); if (track * hold < 0.01) break;
     }
   }
 
