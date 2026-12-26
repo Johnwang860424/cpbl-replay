@@ -132,8 +132,8 @@ export abstract class Stage {
   /** Bring this scene's cast on, sending off whoever else was there. */
   protected enter() { if (this.squad.on === this) return; this.squad.hideAll(); this.squad.on = this; for (const p of this.players) p.root.visible = true; }
 
-  /** How far the batter's head leans with his back as he swings, 0-1: held upright, the flap of his helmet would sit in his front shoulder. */
-  protected leaning(t: number) { return 0.9 * ss(this.tContact - 0.2, this.tContact - 0.06, t) * (1 - ss(this.tContact + 0.25, this.tContact + 0.6, t)); }
+  /** How far the batter's head leans with his back around the moment the ball comes in, 0-1: held upright, the flap of his helmet would sit in his front shoulder. Upright again by `end`. */
+  protected leaning(t: number, end = this.tContact + 0.6) { return 0.9 * ss(this.tContact - 0.2, this.tContact - 0.06, t) * (1 - ss(Math.min(this.tContact + 0.25, end - 0.17), end, t)); }
   /** World position of the barrel's sweet spot in the batter's current pose. */
   protected sweet() { const o = this.batter.bone('Bat'), at = o.getWorldPosition(V()), up = V().setFromMatrixColumn(o.matrixWorld, 1).normalize(); return at.addScaledVector(up, 0.7); }
   /** Lean, dip and footing that put the barrel on `at` with the given swing. Leaves the batter posed there. */

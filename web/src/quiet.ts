@@ -129,7 +129,7 @@ export class Quiet extends Stage {
     }
     if (!this.pitch) { b.pose('bat_idle', idle); if (this.tGo < 1e8) this.easeOff(t); return; }
     // takes a short stride as the ball comes, then settles back; any longer, and his hands and bat come up to the helmet of a man looking down at a low pitch
-    const k = ss(tc - 0.7, tc - 0.12, t) * (1 - ss(tc + 0.25, tc + 0.95, t)); b.pose('hit_single', 1 + 20 * k, 'bat_idle', idle, 1 - k);
+    const k = ss(tc - 0.7, tc - 0.12, t) * (1 - ss(tc + 0.25, tc + 0.95, t)); b.pose('hit_single', 1 + 12 * k, 'bat_idle', idle, 1 - k);
     if (this.deed === 'hurt') { const h = ss(tc - 0.12, tc + 0.05, t) * (1 - ss(tc + 0.35, tc + 1, t)); b.lean(-0.42 * h * this.back, -0.07 * h); }
     if (this.tGo < 1e8) this.easeOff(t); else if (this.last && this.pa.result === 'SO') { b.blendTo('bunt', 60, ss(tc + 0.8, tc + 1.4, t)); b.blendTo('swing_miss', Math.min(320, 205 + Math.max(0, t - tc - 1) * 30), ss(tc + 1.3, tc + 2.1, t)); } // called out: the bat comes down, in front of him, or it would go through his helmet
   }
@@ -141,7 +141,9 @@ export class Quiet extends Stage {
   private heads(t: number) {
     const tc = this.tContact, bp = this.ballPos(t, V()), out = this.last && this.pa.result === 'SO', b = this.batter;
     this.pitcher.look(t < tc ? V(0, 1.1, 0) : bp, t < this.tRelease ? 0.9 : ss(this.tRelease + 0.25, this.tRelease + 0.6, t) * 0.9);
-    if (t < tc + 0.1 || this.deed === 'foul' || this.deed === 'hurt') { if (t < this.tGo) b.look(t < tc + 0.7 ? bp : V(0, 1.3, -8), 0.9, this.leaning(t) * (this.swing ? 1 : 0.5)); } else if (out) b.look(V(b.root.position.x * 0.4, 0.3, -2.2), 0.8 * ss(tc + 0.9, tc + 1.5, t)); else if (t < this.tGo) b.look(V(10, 1.4, -10), 0.9 * ss(tc + 0.2, tc + 0.6, t));
+    const after = this.deed === 'foul' || this.deed === 'hurt'; // he goes on looking where the ball went
+    if (t < this.tGo) b.look(t < tc + 0.7 ? bp : V(0, 1.3, -8), (this.swing ? 0.9 : 0.8) * (after ? 1 : 1 - ss(tc + 0.08, tc + 0.2, t)), this.leaning(t) * (this.swing ? 1 : 0.65) /* he bends less for one he lets go */);
+    if (!after) { if (out) b.look(V(b.root.position.x * 0.4, 0.3, -2.2), 0.8 * ss(tc + 0.9, tc + 1.5, t)); else if (t < this.tGo) b.look(V(10, 1.4, -10), 0.9 * ss(tc + 0.2, tc + 0.6, t)); }
     { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.catcher.look(t < tc + 0.7 ? c : V(0, 1.6, -18), 0.9); }
     this.ump.look(t < tc + 0.5 ? bp : V(0, 1.3, -6), 0.85);
     this.players.slice(2, 9).forEach((p) => p.look(t < tc ? V(0, 1, 0) : bp, 0.85));

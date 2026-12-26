@@ -55,6 +55,7 @@ async () => {
   };
   // ---- caps and helmets, in the space of the head's bone, in centimetres: x to his left, y up, z forward
   const LETTER = { 兄弟: '兄', 味全: '味' }, EYES = 10.5, bone = (p) => p.bones.get('Head'), seen = new Set(), worn = new Map(), signs = new Map();
+  const name_ = (b) => b.name.replace(/^mixamorig\d*:?/, '');
   const inHead = (m) => { const i = m.skeleton.bones.findIndex((b) => /Head$/.test(b.name)); return { i, to: m.skeleton.boneInverses[i].clone().multiply(m.bindMatrix) }; };
   const points = (m) => { const { to } = inHead(m), P = m.geometry.attributes.position; return Array.from({ length: P.count }, (_, k) => new V().fromBufferAttribute(P, k).applyMatrix4(to)); };
   const shell = (p, hat) => { const all = []; p.meshes.get(hat).traverse((m) => { if (!m.isMesh) return; const q = points(m), I = m.geometry.index; for (let f = 0; f < I.count; f += 3) all.push([q[I.getX(f)], q[I.getX(f + 1)], q[I.getX(f + 2)]]); }); return all; };
@@ -68,6 +69,8 @@ async () => {
   /** The triangles of a hat by the way they lie from a point inside it, all round in 48 parts, or every point would be held against every triangle. */
   const PARTS = 48, part = (q, mid) => ((Math.atan2(q.x - mid.x, q.z - mid.z) / Math.PI + 1) / 2) * PARTS;
   const sorted = (hat, mid) => { const ways = Array.from({ length: PARTS }, () => []); for (const t of hat) { const at = t.map((q) => part(q, mid)), lo = Math.min(...at), hi = Math.max(...at); if (hi - lo > PARTS / 4) ways.forEach((w) => w.push(t)); else for (let k = Math.floor(lo - 0.01); k <= hi + 0.01; k++) ways[(k + PARTS) % PARTS].push(t); } return ways; };
+  /** The box round some points, and whether two of them overlap. */
+  const box = (l) => [Math.min(...l.map((q) => q.x)), Math.min(...l.map((q) => q.y)), Math.min(...l.map((q) => q.z)), Math.max(...l.map((q) => q.x)), Math.max(...l.map((q) => q.y)), Math.max(...l.map((q) => q.z))], meet = (a, b) => a[0] <= b[3] && b[0] <= a[3] && a[1] <= b[4] && b[1] <= a[4] && a[2] <= b[5] && b[2] <= a[5];
   /** Where the line from `o` by way of `o + d` meets some triangles, in lengths of `d`. */
   const meets = (o, d, triangles) => { const out = []; for (const [a, b0, c0] of triangles) { const b = b0.clone().sub(a), c = c0.clone().sub(a), h = d.clone().cross(c), det = b.dot(h); if (Math.abs(det) < 1e-9) continue; const w = o.clone().sub(a), u = w.dot(h) / det; if (u < 0 || u > 1) continue; const e = w.cross(b), v = d.dot(e) / det, x = c.dot(e) / det; if (v >= 0 && u + v <= 1 && x > 0) out.push(x); } return out; };
   const covers = (p, hat) => {
@@ -114,20 +117,25 @@ async () => {
     const hidden = [3.4, -3.4].map((x) => [-0.6, 0, 0.6].flatMap((a) => [-0.6, 0, 0.6].map((b) => meets(new V(x + a, EYES + b, 8), new V(0, 0, 1), front).length > 0)).filter(Boolean).length / 9); // seen straight on
     if (out > 0.05) note(`face comes through the ${mask}`, `${where} ${p.name} ${(out * 10).toFixed(1)} mm`); if (Math.max(...hidden) > 0.2) note(`${mask} hides the eyes`, `${where} ${p.name} ${hidden.map((h) => Math.round(h * 100)).join(' and ')} %`);
   };
-  /** What goes through his cap or helmet as he stands now, if anything: which part of him, or his bat, and how deep in centimetres. */
-  const lids = new Map(), into = (p, hat) => {
-    if (!lids.has(p)) {
-      const all = lowered(shell(p, hat)), flat = all.flat(), low = Math.min(...flat.map((q) => q.y)), mid = new V(0, low + 0.45 * (Math.max(...flat.map((q) => q.y)) - low), 1), near = Math.max(...flat.map((q) => q.distanceTo(mid))), limbs = [];
-      p.root.traverse((m) => { if (!m.isSkinnedMesh) return; const { skinIndex: J, skinWeight: W } = m.geometry.attributes, of = m.skeleton.bones.map((b) => b.name), I = m.geometry.index, arm = (k) => { let a = 0; for (let j = 0; j < 4; j++) { const w = W.getComponent(k, j), n = of[J.getComponent(k, j)]; if (w > 0.05 && /Head|Neck/.test(n)) return false; if (/Shoulder|Arm|Hand|Bat/.test(n)) a += w; } return a > 0.3; }, tris = [];
-        for (let f = 0; f < I.count; f += 3) { const t = [I.getX(f), I.getX(f + 1), I.getX(f + 2)]; if (t.every(arm)) tris.push(t); } if (tris.length) limbs.push({ m, tris, of }); });
-      lids.set(p, { ways: sorted(all, mid), mid, near, limbs });
+  /** What goes through his cap or helmet as he stands now, if anything: which part of his arms or shoulders, or his bat, and how deep in centimetres. */
+  const hatted = new Map(), throughHat = (p, hat) => {
+    const key = p.root.uuid + hat; if (!hatted.has(key)) {
+      const all = lowered(shell(p, hat)), flat = all.flat(), low = Math.min(...flat.map((q) => q.y)), mid = new V(0, low + 0.45 * (Math.max(...flat.map((q) => q.y)) - low), 1), limbs = [];
+      p.root.traverse((m) => {
+        if (!m.isSkinnedMesh) return; const { skinIndex: J, skinWeight: W } = m.geometry.attributes, of = m.skeleton.bones.map(name_), I = m.geometry.index, main = (k) => { let most = 0, name = '', arm = 0; for (let j = 0; j < 4; j++) { const w = W.getComponent(k, j), n = of[J.getComponent(k, j)]; if (w > 0.05 && /Head|Neck/.test(n)) return ''; if (/Shoulder|Arm|Hand|Bat/.test(n)) { arm += w; if (w > most) { most = w; name = n; } } } return arm > 0.3 ? name : ''; };
+        const names_ = Array.from({ length: J.count }, (_, k) => main(k)), tris = new Map(); for (let f = 0; f < I.count; f += 3) { const t = [I.getX(f), I.getX(f + 1), I.getX(f + 2)]; if (!t.every((k) => names_[k])) continue; const n = names_[t[0]]; if (!tris.has(n)) tris.set(n, []); tris.get(n).push(t); }
+        for (const [n, list] of tris) { // with a ball round what goes with each bone, to pass over what is nowhere near
+          const i = of.indexOf(n), into = m.skeleton.boneInverses[i].clone().multiply(m.bindMatrix), q = [...new Set(list.flat())].map((k) => new V().fromBufferAttribute(m.geometry.attributes.position, k).applyMatrix4(into)), c = q.reduce((a, x) => a.add(x), new V()).divideScalar(q.length); limbs.push({ m, tris: list, names_, joint: m.skeleton.bones[i], c, wide: Math.max(...q.map((x) => x.distanceTo(c))) + 5 });
+        }
+      });
+      hatted.set(key, { all: all.map((t) => ({ t, box: box(t) })), ways: sorted(all, mid), mid, near: Math.max(...flat.map((q) => q.distanceTo(mid))), box: box(flat), limbs });
     }
-    const { ways, mid, near, limbs } = lids.get(p); p.root.updateMatrixWorld(true); const to = bone(p).matrixWorld.clone().invert(), shown = (o) => !o || (o.visible && shown(o.parent)); let worst = null;
-    for (const { m, tris, of } of limbs) {
-      if (!shown(m)) continue; const M = to.clone().multiply(m.matrixWorld), at = new Map(), here = (k) => { if (!at.has(k)) at.set(k, m.getVertexPosition(k, new V()).applyMatrix4(M)); return at.get(k); };
-      for (const t of tris) { const q = here(t[0]); if (q.distanceTo(mid) > near + 12) continue; const c = t.map(here); if (Math.min(...c.map((x) => x.distanceTo(mid))) > near) continue;
-        for (let e = 0; e < 3; e++) { const a = c[e], d = c[(e + 1) % 3].clone().sub(a), by = new Set([a, c[(e + 1) % 3]].map((x) => Math.floor(part(x, mid)) % PARTS)); if (![...by].some((w) => meets(a, d, ways[w]).some((x) => x > 0 && x < 1))) continue;
-          for (const x of c) { const o = x.clone().sub(mid), deep = Math.max(0.1, (Math.max(0, ...meets(mid, o, ways[Math.floor(part(x, mid)) % PARTS])) - 1) * o.length()); if (!worst || deep > worst.deep) worst = { deep, what: of[m.geometry.attributes.skinIndex.getX(t[0])].replace(/^mixamorig\d*:?/, '') }; } } }
+    const { all, ways, mid, near, box: round, limbs } = hatted.get(key); p.root.updateMatrixWorld(true); const to = bone(p).matrixWorld.clone().invert(), shown = (o) => !o || (o.visible && shown(o.parent)), cuts = (a, b) => [0, 1, 2].some((e) => meets(a[e], a[(e + 1) % 3].clone().sub(a[e]), [b]).some((x) => x > 0 && x < 1)); let worst = null;
+    for (const { m, tris, names_, joint, c, wide } of limbs) {
+      if (c.clone().applyMatrix4(joint.matrixWorld).applyMatrix4(to).distanceTo(mid) > near + wide || !shown(m)) continue; const M = to.clone().multiply(m.matrixWorld), at = new Map(), here = (k) => { if (!at.has(k)) at.set(k, m.getVertexPosition(k, new V()).applyMatrix4(M)); return at.get(k); };
+      const close = tris.map((k) => ({ k, t: k.map(here) })).filter((c) => { c.box = box(c.t); return meet(c.box, round); }), cut = close.find((c) => all.some((h) => meet(c.box, h.box) && (cuts(c.t, h.t) || cuts(h.t, c.t)))); if (!cut) continue;
+      let deep = 0.1, what = names_[cut.k[0]]; for (const { k, t } of close) for (let e = 0; e < 3; e++) for (let j = 0; j < 8; j++) { const o = t[e].clone().lerp(t[(e + 1) % 3], j / 8).sub(mid), x = (Math.max(0, ...meets(mid, o, ways[Math.floor(part(o.clone().add(mid), mid)) % PARTS])) - 1) * o.length(); if (x > deep) { deep = x; what = names_[k[e]]; } } // how far inside the outside of it
+      if (!worst || deep > worst.deep) worst = { deep, what };
     }
     return worst;
   };
@@ -144,7 +152,7 @@ async () => {
     }); return found;
   };
   // ---- the catcher's guards, in the world
-  const name_ = (b) => b.name.replace(/^mixamorig\d*:?/, ''), parts = (p, name) => { const all = []; p.meshes.get(name).traverse((m) => m.isMesh && all.push(m)); return all; };
+  const parts = (p, name) => { const all = []; p.meshes.get(name).traverse((m) => m.isMesh && all.push(m)); return all; };
   /** The points of a mesh as it is posed, each with the way it faces, the bone that carries most of it and how much his arms do. */
   const posed = (m) => {
     const { position: P, normal: N, skinIndex: J, skinWeight: W } = m.geometry.attributes, mp = m.geometry.morphAttributes.position, inf = m.morphTargetInfluences ?? [], bones = m.skeleton.bones.map(name_), to = m.skeleton.bones.map((b, i) => b.matrixWorld.clone().multiply(m.skeleton.boneInverses[i]).multiply(m.bindMatrix)), a = new V(), q = new V(), f = new V();
@@ -219,9 +227,9 @@ async () => {
             if (f.points > 25 && f.through > 1.5) tell(`clothes come through, up to ${f.through.toFixed(1)} cm`); if (f.stretch > gives) tell(`pulled or squeezed by ${Math.round(f.stretch * 100)} %`); if (f.bare > 0.4) tell('stands off his clothes');
             if (f.missing.length) tell(`nothing on ${f.missing.join(', ')}`); if (f.turn < 0.28) tell('lames do not turn with the knee'); if (f.under > 0.05) tell(`${Math.round(f.under * 100)} % of its straps under the clothes`); }
         }
-        if (s.pitch && !(s.deed === 'pass')) { // his swing, and at the end what he does with his bat
-          let worst = null; for (const t of [-0.03, 0.03, 0.08, 0.13, ...(s === one.last ? Array.from({ length: 20 }, (_, k) => 0.2 + k * 0.1) : [])]) { if (s.tContact + t > s.tEnd) break; s.update(s.tContact + t, camera); const x = into(s.batter, 'Helmet'); if (x && x.deep > (worst?.deep ?? 0)) worst = { ...x, t }; }
-          if (worst) note(`${/Bat/.test(worst.what) ? 'bat' : 'arm or shoulder'} through the batter's helmet`, `${at}.${one.scenes.indexOf(s)} ${s.batter.name} ${worst.what} ${worst.deep.toFixed(1)} cm at ${worst.t.toFixed(2)}`);
+        if (s.pitch) { // his swing, and at the end what he does with his bat
+          let worst = null; for (const t of [-0.08, 0, 0.05, 0.1, 0.15, 0.22, 0.32, 0.5, ...(s === one.last ? Array.from({ length: 16 }, (_, k) => 0.7 + k * 0.2) : [])]) { if (s.tContact + t > s.tEnd) break; s.update(s.tContact + t, camera); const x = throughHat(s.batter, 'Helmet'); if (x && x.deep > (worst?.deep ?? 0)) worst = { ...x, t }; }
+          if (worst) note(`${worst.what === 'Bat' ? 'bat' : 'arm or shoulder'} through the batter's helmet`, `${at}.${one.scenes.indexOf(s)} ${s.batter.name} ${worst.what} ${worst.deep.toFixed(1)} cm at ${worst.t.toFixed(2)}`);
         }
         // whoever ends up with the ball, and when he has it
         const pitched = s.pitch && s.deed && !['foul', 'hurt'].includes(s.deed), B = s.ball, from = pitched ? s.tContact + s.pitch.beyond(1.45) + 0.08 : B && !B.homer ? s.tReach + 0.02 : null; if (from === null) continue;
