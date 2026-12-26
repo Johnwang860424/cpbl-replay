@@ -3,7 +3,8 @@
 // between them; where a ball somebody has caught or picked up does not sit in his glove; where a pitch or a ground ball goes through
 // leather on its way in; where the glove is not on the ground when it takes a ground ball, or sinks into it before or after; and where the
 // fielder folds up over the ball. Of everybody in a cap or a batting helmet: whose head comes through it, whose eyes it covers, and whose does
-// not read as his team's character from the front, the right way round (the umpire's cap must read as nothing). Of batters and runners: whose helmet does not guard the ear that faces
+// not read as his team's character from the front, the right way round (the umpire's cap must read as nothing). Of batters: whose shoulder, sleeve,
+// hand or bat goes through his helmet, how deep and how long after the pitch comes in. Of batters and runners: whose helmet does not guard the ear that faces
 // the pitcher when he bats, or hides the other, or changes ears during a game. Of the catcher and the umpire: whose face comes through his mask,
 // whose eyes do not show through it, and where the catcher's neck or chest guard gets into his; where his clothes come through his guards, where these stand off him, and where
 // they are pulled out of shape. An empty `wrong` means all is well.
@@ -13,7 +14,7 @@
 // wearing the other; window.__dye = "a player's name", and his glove is read as another colour every other time; window.__shift = 0.05, and
 // every held ball is read as that many metres higher; window.__flip = "a player's name", and the front of his cap or helmet is read in a mirror;
 // window.__swell = 0.01, and every head is read as that many metres bigger all round; window.__turn = "a player's name", and his
-// helmet is read as guarding the other ear and his glove as on the other hand; window.__bow = 0.1, and every mask is read as that many metres lower;
+// helmet is read as guarding the other ear and his glove as on the other hand; window.__bow = 0.1, and every mask is read as that many metres lower, and so is every helmet a shoulder may go into;
 // window.__fat = 0.03, and the catcher's clothes are read as that many metres thicker.
 // It goes by the names of the meshes and by measuring, so whether they look right is for you to see.
 async () => {
@@ -113,6 +114,23 @@ async () => {
     const hidden = [3.4, -3.4].map((x) => [-0.6, 0, 0.6].flatMap((a) => [-0.6, 0, 0.6].map((b) => meets(new V(x + a, EYES + b, 8), new V(0, 0, 1), front).length > 0)).filter(Boolean).length / 9); // seen straight on
     if (out > 0.05) note(`face comes through the ${mask}`, `${where} ${p.name} ${(out * 10).toFixed(1)} mm`); if (Math.max(...hidden) > 0.2) note(`${mask} hides the eyes`, `${where} ${p.name} ${hidden.map((h) => Math.round(h * 100)).join(' and ')} %`);
   };
+  /** What goes through his cap or helmet as he stands now, if anything: which part of him, or his bat, and how deep in centimetres. */
+  const lids = new Map(), into = (p, hat) => {
+    if (!lids.has(p)) {
+      const all = lowered(shell(p, hat)), flat = all.flat(), low = Math.min(...flat.map((q) => q.y)), mid = new V(0, low + 0.45 * (Math.max(...flat.map((q) => q.y)) - low), 1), near = Math.max(...flat.map((q) => q.distanceTo(mid))), limbs = [];
+      p.root.traverse((m) => { if (!m.isSkinnedMesh) return; const { skinIndex: J, skinWeight: W } = m.geometry.attributes, of = m.skeleton.bones.map((b) => b.name), I = m.geometry.index, arm = (k) => { let a = 0; for (let j = 0; j < 4; j++) { const w = W.getComponent(k, j), n = of[J.getComponent(k, j)]; if (w > 0.05 && /Head|Neck/.test(n)) return false; if (/Shoulder|Arm|Hand|Bat/.test(n)) a += w; } return a > 0.3; }, tris = [];
+        for (let f = 0; f < I.count; f += 3) { const t = [I.getX(f), I.getX(f + 1), I.getX(f + 2)]; if (t.every(arm)) tris.push(t); } if (tris.length) limbs.push({ m, tris, of }); });
+      lids.set(p, { ways: sorted(all, mid), mid, near, limbs });
+    }
+    const { ways, mid, near, limbs } = lids.get(p); p.root.updateMatrixWorld(true); const to = bone(p).matrixWorld.clone().invert(), shown = (o) => !o || (o.visible && shown(o.parent)); let worst = null;
+    for (const { m, tris, of } of limbs) {
+      if (!shown(m)) continue; const M = to.clone().multiply(m.matrixWorld), at = new Map(), here = (k) => { if (!at.has(k)) at.set(k, m.getVertexPosition(k, new V()).applyMatrix4(M)); return at.get(k); };
+      for (const t of tris) { const q = here(t[0]); if (q.distanceTo(mid) > near + 12) continue; const c = t.map(here); if (Math.min(...c.map((x) => x.distanceTo(mid))) > near) continue;
+        for (let e = 0; e < 3; e++) { const a = c[e], d = c[(e + 1) % 3].clone().sub(a), by = new Set([a, c[(e + 1) % 3]].map((x) => Math.floor(part(x, mid)) % PARTS)); if (![...by].some((w) => meets(a, d, ways[w]).some((x) => x > 0 && x < 1))) continue;
+          for (const x of c) { const o = x.clone().sub(mid), deep = Math.max(0.1, (Math.max(0, ...meets(mid, o, ways[Math.floor(part(x, mid)) % PARTS])) - 1) * o.length()); if (!worst || deep > worst.deep) worst = { deep, what: of[m.geometry.attributes.skinIndex.getX(t[0])].replace(/^mixamorig\d*:?/, '') }; } } }
+    }
+    return worst;
+  };
   /** How far the catcher's neck comes through his mask and his chest guard gets under it as he stands now, in centimetres. */
   const inMask = (p) => {
     const found = { neck: 0, guard: 0 }; if (!masks.has(p)) return found; const { ways, rims, low } = masks.get(p); p.root.updateMatrixWorld(true); const to = bone(p).matrixWorld.clone().invert();
@@ -200,6 +218,10 @@ async () => {
           s.update(Math.min(t, s.tEnd), camera); for (const [guard, clothes, gives] of GUARDS) { if (!names(s.catcher).includes(guard)) continue; const f = guards(s.catcher, guard, clothes), tell = (what) => note(`${guard}: ${what}`, `${at} ${s.catcher.name}`);
             if (f.points > 25 && f.through > 1.5) tell(`clothes come through, up to ${f.through.toFixed(1)} cm`); if (f.stretch > gives) tell(`pulled or squeezed by ${Math.round(f.stretch * 100)} %`); if (f.bare > 0.4) tell('stands off his clothes');
             if (f.missing.length) tell(`nothing on ${f.missing.join(', ')}`); if (f.turn < 0.28) tell('lames do not turn with the knee'); if (f.under > 0.05) tell(`${Math.round(f.under * 100)} % of its straps under the clothes`); }
+        }
+        if (s.pitch && !(s.deed === 'pass')) { // his swing, and at the end what he does with his bat
+          let worst = null; for (const t of [-0.03, 0.03, 0.08, 0.13, ...(s === one.last ? Array.from({ length: 20 }, (_, k) => 0.2 + k * 0.1) : [])]) { if (s.tContact + t > s.tEnd) break; s.update(s.tContact + t, camera); const x = into(s.batter, 'Helmet'); if (x && x.deep > (worst?.deep ?? 0)) worst = { ...x, t }; }
+          if (worst) note(`${/Bat/.test(worst.what) ? 'bat' : 'arm or shoulder'} through the batter's helmet`, `${at}.${one.scenes.indexOf(s)} ${s.batter.name} ${worst.what} ${worst.deep.toFixed(1)} cm at ${worst.t.toFixed(2)}`);
         }
         // whoever ends up with the ball, and when he has it
         const pitched = s.pitch && s.deed && !['foul', 'hurt'].includes(s.deed), B = s.ball, from = pitched ? s.tContact + s.pitch.beyond(1.45) + 0.08 : B && !B.homer ? s.tReach + 0.02 : null; if (from === null) continue;

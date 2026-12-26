@@ -236,13 +236,16 @@ export class Player {
     turn(B, new THREE.Quaternion().setFromAxisAngle(n, ang(d) - ang(a.distanceTo(c))));
     turn(A, new THREE.Quaternion().setFromUnitVectors(this.at(C).sub(a).normalize(), goal.clone().sub(a).normalize()));
   }
-  /** Turn the head toward a world point, within what a neck can do. */
-  look(target: THREE.Vector3, w = 1) {
+  /** Turn the head toward a world point, within what a neck can do. `tilt` (0-1) is how far it leans with his back; at 0 he holds it upright. */
+  look(target: THREE.Vector3, w = 1, tilt = 0) {
     if (w < 0.01) return;
     this.begin();
     const chest = new THREE.Vector3(0, 0, 1).applyQuaternion(this.rot(this.bones.get('Spine2')!)), dir = this.toLocal(target).sub(this.at(this.bones.get('Head')!)).normalize();
     const cy = Math.atan2(chest.x, chest.z); let yaw = Math.atan2(dir.x, dir.z) - cy; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); yaw = cy + THREE.MathUtils.clamp(yaw, -1.4, 1.4);
     const goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(-THREE.MathUtils.clamp(Math.asin(dir.y), -0.5, 0.6), yaw, 0, 'YXZ'));
+    if (tilt > 0) { // turned about the line he looks along, so that his eyes stay where they are
+      const back = new THREE.Vector3(0, 1, 0).applyQuaternion(this.rot(this.bones.get('Spine2')!).premultiply(goal.clone().invert())); goal.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.atan2(-back.x, back.y) * tilt));
+    }
     for (const [n, k] of [['Neck', 0.45], ['Head', 1]] as const) this.orient(this.bones.get(n)!, goal, k * w);
   }
   private orient(b: THREE.Bone, goal: THREE.Quaternion, w: number) { this.keep(b); const now = this.rot(b), P = this.rot(b.parent!); b.quaternion.copy(P.invert().multiply(now.slerp(goal, w))); b.updateWorldMatrix(false, true); }
