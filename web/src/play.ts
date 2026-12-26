@@ -263,8 +263,8 @@ export class Play extends Stage {
     }
     this.catcher.look(bp, 0.9); this.ump.look(t < tc + 0.8 || !done ? bp : V(0, 0.6, 0), 0.85);
     this.players.slice(2, 9).forEach((p) => { if (p !== this.fielder || this.ball.caught || t < this.chaseStart || t > this.tReach + 0.7) p.look(p === this.fielder && (!this.ball.caught || t > this.tReach + 0.5) ? V(0, 1.5, 0) : see, 0.9); });
-    for (const m of this.movers) { const { p, run } = m; if (p === b && t < this.tCut) continue; if (!run || t < run.start || t > run.end) p.look(see, 0.85 * this.watching(m, t)); else this.ahead(p, run, p === b ? ss(this.tCut, this.tCut + 0.25, t) : 1); }
-    for (const { p, run } of this.mates) if (t > run.start && t < run.end) this.ahead(p, run);
+    for (const m of this.movers) if (m.p !== b) this.eyes(m, t, see); else if (t >= this.tCut) this.eyes(m, t, see, ss(this.tCut, this.tCut + 0.25, t));
+    for (const { p, run } of this.mates) if (t > run.start) this.ahead(p, run, this.easing(run, t));
     if (this.catchRun && t > this.catchRun.start && t < this.catchRun.end) this.ahead(this.catcher, this.catchRun);
   }
 

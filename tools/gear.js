@@ -14,7 +14,7 @@
 // wearing the other; window.__dye = "a player's name", and his glove is read as another colour every other time; window.__shift = 0.05, and
 // every held ball is read as that many metres higher; window.__flip = "a player's name", and the front of his cap or helmet is read in a mirror;
 // window.__swell = 0.01, and every head is read as that many metres bigger all round; window.__turn = "a player's name", and his
-// helmet is read as guarding the other ear and his glove as on the other hand; window.__bow = 0.1, and every mask is read as that many metres lower, and so is every helmet a shoulder may go into;
+// helmet is read as guarding the other ear and his glove as on the other hand; window.__bow = 0.1, and every mask is read as that many metres lower, and so is every cap or helmet an arm may go into;
 // window.__fat = 0.03, and the catcher's clothes are read as that many metres thicker.
 // It goes by the names of the meshes and by measuring, so whether they look right is for you to see.
 async () => {
@@ -236,9 +236,10 @@ async () => {
           let worst = null; for (const t of [-0.08, -0.05, -0.03, -0.015, 0, 0.02, 0.04, 0.07, 0.1, 0.14, 0.2, 0.26, 0.32, 0.36, 0.42, 0.5, ...(s === one.last ? Array.from({ length: 16 }, (_, k) => 0.7 + k * 0.2) : [])]) { if (s.tContact + t > s.tEnd) break; s.update(s.tContact + t, camera); const x = throughHat(s.batter, 'Helmet'); if (x && x.deep > (worst?.deep ?? 0)) worst = { ...x, t }; }
           if (worst) note(`${worst.what === 'Bat' ? 'bat' : 'arm or shoulder'} through the batter's helmet`, `${at}.${one.scenes.indexOf(s)} ${s.batter.name} ${worst.what} ${worst.deep.toFixed(1)} cm at ${worst.t.toFixed(2)}`);
         }
-        if (s.walkoff) for (const [p, part, hat] of [...s.movers.map((m) => [m.p, '跑者', 'Helmet']), ...s.mates.map((m) => [m.p, '隊友', 'Cap'])]) { // the party at the plate, arms in the air
-          let worst = null, from = 0, to = 0; for (let t = s.tContact + 0.6; t < s.tEnd; t += 0.1) { s.update(t, camera); if (!p.root.visible || !names(p).includes(hat)) continue; const x = throughHat(p, hat); if (!x) continue; from ||= t; to = t; if (x.deep > (worst?.deep ?? 0)) worst = { ...x, t }; }
-          if (worst) note(`arm through his ${hat.toLowerCase()} as they celebrate`, `${at} ${part} ${p.name} ${worst.what} ${worst.deep.toFixed(1)} cm at ${(worst.t - s.tContact).toFixed(1)}, between ${(from - s.tContact).toFixed(1)} and ${(to - s.tContact).toFixed(1)}`);
+        if (s.walkoff) { // the party at the plate, arms in the air: everybody from the moment he pulls up
+          const party = [...s.movers.filter((m) => m.run).map((m) => ({ p: m.p, part: '跑者', hat: 'Helmet', run: m.run })), ...s.mates.map((m) => ({ p: m.p, part: '隊友', hat: 'Cap', run: m.run }))];
+          for (let t = Math.min(...party.map((q) => q.run.end)) - 0.1; t < s.tEnd; t += 0.1) { s.update(t, camera); for (const q of party) { if (t < q.run.end - 0.1 || !names(q.p).includes(q.hat)) continue; const x = throughHat(q.p, q.hat); if (!x) continue; q.from ??= t; q.to = t; if (x.deep > (q.worst?.deep ?? 0)) q.worst = { ...x, t }; } }
+          for (const { p, part, hat, worst, from, to } of party) if (worst) note(`arm through his ${hat.toLowerCase()} as he celebrates`, `${at} ${part} ${p.name} ${worst.what} ${worst.deep.toFixed(1)} cm at ${(worst.t - s.tContact).toFixed(1)}, between ${(from - s.tContact).toFixed(1)} and ${(to - s.tContact).toFixed(1)}`);
         }
         // whoever ends up with the ball, and when he has it
         const pitched = s.pitch && s.deed && !['foul', 'hurt'].includes(s.deed), B = s.ball, from = pitched ? s.tContact + s.pitch.beyond(1.45) + 0.08 : B && !B.homer ? s.tReach + 0.02 : null; if (from === null) continue;

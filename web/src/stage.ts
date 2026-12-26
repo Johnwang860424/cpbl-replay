@@ -290,12 +290,16 @@ export abstract class Stage {
 
   /** The end of a run: celebrate a walk-off, otherwise stand on the bag. */
   protected settle(m: Mover, t: number) {
-    const run = m.run!; this.stopPose(m.p, run, t, 'victory', this.cheers(m) ? Math.min(225, 1 + (t - run.end) * 60) : 1);
+    const run = m.run!; this.stopPose(m.p, run, t, 'victory', this.winner(m) ? Math.min(225, 1 + (t - run.end) * 60) : 1);
   }
   /** Whether a run of his ends in a celebration. */
-  private cheers(m: Mover) { return this.walkoff && !m.leg.out; }
-  /** How far a runner's eyes are still on the play, 0-1: once he cheers his head goes with his arms, or they would go through the brim of his helmet. */
-  protected watching(m: Mover, t: number) { return m.run && this.cheers(m) ? 1 - ss(m.run.end, m.run.end + 0.4, t) : 1; }
+  private winner(m: Mover) { return this.walkoff && !m.leg.out; }
+  /** A runner's eyes: up the line while he runs, `w` of the way, otherwise on `see`. If he celebrates at the end of it his head goes with his arms, or they would go through the brim of his helmet. */
+  protected eyes(m: Mover, t: number, see: THREE.Vector3, w = 1) {
+    const { p, run } = m; if (!run || t < run.start || (t > run.end && !this.winner(m))) p.look(see, 0.85); else this.ahead(p, run, w * this.easing(run, t));
+  }
+  /** How much of his mind is still on the run, 0-1, as he pulls up to celebrate. */
+  protected easing(run: Run, t: number) { return 1 - ss(run.end, run.end + 0.4, t); }
 
   /** Stand everybody at the height of the ground under him. To be done before the ball is put in anyone's glove. */
   protected footing() { const run = new Set(this.movers.map((m) => m.p)); for (const p of this.players) p.root.position.y = run.has(p) || p === this.pitcher ? moundHeight(p.root.position.x, p.root.position.z) : 0; }
