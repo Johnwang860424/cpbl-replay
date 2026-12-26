@@ -128,7 +128,7 @@ function nearest(p: THREE.Vector3, outfield: boolean, far = p.length() > 19) {
   return who;
 }
 function finish(b: Omit<BallPlan, 'fielder' | 'reach' | 'caught' | 'cut' | 'zone'>, outfield: boolean): BallPlan {
-  const { gap, out } = clearance(b.pick.x, b.pick.z); if (gap < 1.5) b.pick.addScaledVector(out, gap - 1.5); // room for the man who picks it up: beside a side wall, a spot far short of it as seen from home
+  const { gap, out } = clearance(b.pick.x, b.pick.z); if (gap < 1.5) b.pick.addScaledVector(out, gap - 1.5); // room for the man who picks it up and then pulls up, a little nearer to it. Straight across: along the line from home a side wall may seem far off when it is right beside him
   const fielder = nearest(b.pick, outfield || b.pick.length() > 52), [, x, z] = SPOTS[fielder], d = Math.hypot(b.pick.x - x, b.pick.z - z);
   return { ...b, fielder, reach: Math.max(b.rest, REACT + 0.5 + d / 7.2), caught: false, cut: false, zone: b.grounder ? b.pick : b.land };
 }
