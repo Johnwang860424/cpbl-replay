@@ -128,7 +128,7 @@ export class Play extends Stage {
   }
 
   update(t: number, camera: THREE.Camera) {
-    this.now = t; this.enter();
+    this.begin(t);
     const { batter: b, catcher: C, fielder: F, ball: B, tContact: tc } = this, idle = (p: Player, k = 0) => p.loop('field_idle', t + k);
     this.pitching(t);
     // fielders who are not involved turn with the ball
@@ -261,7 +261,7 @@ export class Play extends Stage {
       const end = this.tCut, lean = this.leaning(t, Math.min(tc + 0.6, end)); b.look(t < tc ? bp : this.contact, 0.92 * (1 - ss(tc + 0.02, tc + 0.16, t)), lean);
       b.look(bp, 0.92 * ss(tc + 0.05, tc + 0.25, t) * (1 - ss(this.ball.homer ? end - 0.25 : Math.min(tc + 0.35, end - 0.17), end, t)), lean); // and has let go of it by the time he runs
     }
-    this.catcher.look(bp, 0.9); this.ump.look(t < tc + 0.8 || !done ? bp : V(0, 0.6, 0), 0.85);
+    this.watch(bp); this.ump.look(t < tc + 0.8 || !done ? bp : V(0, 0.6, 0), 0.85);
     this.players.slice(2, 9).forEach((p) => { if (p !== this.fielder || this.ball.caught || t < this.chaseStart || t > this.tReach + 0.7) p.look(p === this.fielder && (!this.ball.caught || t > this.tReach + 0.5) ? V(0, 1.5, 0) : see, 0.9); });
     for (const m of this.movers) if (m.p !== b) this.eyes(m, t, see); else if (t >= this.tCut) this.eyes(m, t, see, ss(this.tCut, this.tCut + 0.25, t));
     for (const { p, run } of this.mates) if (t > run.start) this.ahead(p, run, this.easing(run, t));

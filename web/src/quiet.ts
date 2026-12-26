@@ -91,7 +91,7 @@ export class Quiet extends Stage {
   }
 
   update(t: number, camera: THREE.Camera) {
-    this.now = t; this.enter(); const tc = this.tContact, b = this.batter, U = this.ump, pc = camera as THREE.PerspectiveCamera, k0 = this.pitch ? t : 0;
+    this.begin(t); const tc = this.tContact, b = this.batter, U = this.ump, pc = camera as THREE.PerspectiveCamera, k0 = this.pitch ? t : 0;
     this.pitching(k0);
     this.players.slice(2, 9).forEach((p, i) => {
       const [, x, z] = SPOTS[i + 2], c = this.cover.find((q) => q.p === p), idle = p.loop('field_idle', t + i); if (c) { if (t >= c.run.end) this.rest(p, c.run.end, t, c.run.heading(1e3), c.run.heading(1e3), (q) => this.stopPose(p, c.run, q, 'field_idle', p.loop('field_idle', q + i))); else if (t >= c.run.start) this.runAndStand(p, c.run, t, ['field_idle', idle], 'field_idle', idle, Math.atan2(-x, -z)); else this.readyPose(p, V(x, 0, z), Math.atan2(-x, -z), idle, c.run.start); return; }
@@ -144,7 +144,7 @@ export class Quiet extends Stage {
     const after = this.deed === 'foul' || this.deed === 'hurt'; // he goes on looking where the ball went
     if (t < this.tGo) b.look(t < tc + 0.7 ? bp : V(0, 1.3, -8), (this.swing || this.deed === 'hurt' ? 0.9 : 0.8) * (after ? 1 : 1 - ss(tc + 0.08, tc + 0.2, t)), this.deed === 'hurt' ? 0 : this.leaning(t) * (this.swing ? 1 : 0.65) /* he bends less for one he lets go */);
     if (!after) { if (out) b.look(V(b.root.position.x * 0.4, 0.3, -2.2), 0.8 * ss(tc + 0.9, tc + 1.5, t)); else if (t < this.tGo) b.look(V(10, 1.4, -10), 0.9 * ss(tc + 0.2, tc + 0.6, t)); }
-    { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.catcher.look(t < tc + 0.7 ? c : V(0, 1.6, -18), 0.9); }
+    { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.watch(t < tc + 0.7 ? c : V(0, 1.6, -18)); }
     this.ump.look(t < tc + 0.5 ? bp : V(0, 1.3, -6), 0.85);
     this.players.slice(2, 9).forEach((p) => p.look(t < tc ? V(0, 1, 0) : bp, 0.85));
     for (const m of this.movers) if (m.p !== b || (m.run && t >= m.run.start)) this.eyes(m, t, V(0, 1.2, -4));
