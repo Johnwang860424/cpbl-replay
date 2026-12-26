@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { BASES, MOUND_H, SPOTS } from './diamond.ts';
 import { moundHeight } from './field';
+import { FONT } from './lettering';
 import type { Ev, Game, Leg, PA } from './plan.ts';
 import { Player, type Kit, type Team } from './player';
 import { pickDistinct } from './looks';
@@ -108,7 +109,7 @@ export abstract class Stage {
   }
   protected mark(m: Mark, opacity: number) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 96; const g = cv.getContext('2d')!; g.fillStyle = m.color; g.beginPath(); g.arc(48, 48, 44, 0, 7); g.fill(); g.lineWidth = 5; g.strokeStyle = '#ffffff'; g.stroke();
-    g.fillStyle = '#10141c'; g.font = '800 54px "Noto Sans TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(m.n), 48, 51);
+    g.fillStyle = '#10141c'; g.font = `800 54px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(m.n), 48, 51);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const o = new THREE.Mesh(new THREE.PlaneGeometry(0.082, 0.082).rotateY(Math.PI), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
     o.position.set(m.at.x, m.at.y - 0.762, -0.003 * m.n); this.zone.add(o); return o;
   }

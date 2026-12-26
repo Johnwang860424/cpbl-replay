@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EYE, seating, type SeatSpot } from './outline';
+import { FONT } from './lettering';
 import { Player, type Team } from './player';
 
-const FONT = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
 /** Baked light is normalised to 1 on the infield; this matches it to the live lights on the players and turf. */
 const LEVEL = 1.3;
 

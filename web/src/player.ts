@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { capTexture, FONT, letter, WHITE } from './caps';
+import { capTexture, WHITE } from './caps';
+import { FONT, letter } from './lettering';
 import { gloveLeather, lookFor, playerLook, skinMaterial } from './looks';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -78,8 +79,8 @@ export class Player {
       helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
       wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
     };
-    // whatever has pictures of its own shares one program
-    const drawn = (src: THREE.MeshStandardMaterial, color: THREE.Color | string, map: THREE.Texture | null, rough: number) => new THREE.MeshStandardMaterial({ color, map, normalMap: hq ? src.normalMap : null, roughness: rough, side: THREE.DoubleSide, shadowSide: THREE.BackSide, forceSinglePass: true });
+    // leather and caps, which the page colours over their own pictures, share one program
+    const overPictures = (src: THREE.MeshStandardMaterial, color: THREE.Color | string, map: THREE.Texture | null, rough: number) => new THREE.MeshStandardMaterial({ color, map, normalMap: hq ? src.normalMap : null, roughness: rough, side: THREE.DoubleSide, shadowSide: THREE.BackSide, forceSinglePass: true });
     this.wood = mats.wood; const hide = new THREE.Color(gloveLeather(name));
     const look = name ? playerLook(name) : lookFor(`extra ${seed}`);
     const show = new Set([...COMMON, ...KITS[kit]]), shape = { ...look.shape, Guarded: kit === 'catch' ? 1 : 0 }; // the shirt lies flat under a chest guard
@@ -90,8 +91,8 @@ export class Player {
       mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
       if (src.name === 'skin') mesh.material = skinMaterial(src, gltf.userData.mask, look, hq);
       else if (mats[src.name]) mesh.material = mats[src.name];
-      else if (src.name.startsWith('hide ')) mesh.material = drawn(src, hq ? hide.clone().multiplyScalar(1 / IN_PICTURE) : hide, hq ? src.map : null, 0.55);
-      else if (src.name === 'cap') mesh.material = drawn(src, '#ffffff', capTexture(team, mirror, hq ? src.map : null), 0.85);
+      else if (src.name.startsWith('hide ')) mesh.material = overPictures(src, hq ? hide.clone().multiplyScalar(1 / IN_PICTURE) : hide, hq ? src.map : null, 0.55);
+      else if (src.name === 'cap') mesh.material = overPictures(src, '#ffffff', capTexture(team, mirror, hq ? src.map : null), 0.85);
       else mesh.material = new THREE.MeshStandardMaterial({ map: src.map, normalMap: hq ? src.normalMap : null, roughness: src.name === 'Ch38_body' ? 0.55 : src.roughness, side: THREE.DoubleSide, shadowSide: THREE.BackSide, transparent: src.transparent, alphaTest: src.alphaTest, depthWrite: src.depthWrite, forceSinglePass: true });
       if (mesh.morphTargetDictionary) for (const [k, v] of Object.entries(shape)) { const i = mesh.morphTargetDictionary[k]; if (i !== undefined) mesh.morphTargetInfluences![i] = v; }
       // Multi-material meshes load as a named group with unnamed children.
@@ -114,27 +115,27 @@ export class Player {
 
   /** Light version: turn everything he wears that is one flat colour, and his cap, into a single mesh, and settle his build and face for good. */
   private fuse() {
-    this.fused = true; const plain: { mesh: THREE.SkinnedMesh; color: THREE.Color; drawn: boolean }[] = []; let verts = 0, tris = 0;
+    this.fused = true; const plain: { mesh: THREE.SkinnedMesh; color: THREE.Color; pictured: boolean }[] = []; let verts = 0, tris = 0;
     this.meshes.forEach((top, name) => {
       if (!top.visible) return;
       top.traverse((o) => {
         const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return; const mat = m.material as THREE.MeshStandardMaterial; m.castShadow = name === 'Jersey' || name === 'BatMesh';
         if (name === 'Body' || name === 'Jersey') { this.bake(m); return; } if (name === 'BatMesh' || name === 'Hair' || name === 'Helmet') return;
-        plain.push({ mesh: m, color: name === 'Shoes' ? new THREE.Color('#17181b') : mat.color, drawn: name === 'Cap' }); verts += m.geometry.attributes.position.count; tris += m.geometry.index!.count;
+        plain.push({ mesh: m, color: name === 'Shoes' ? new THREE.Color('#17181b') : mat.color, pictured: name === 'Cap' }); verts += m.geometry.attributes.position.count; tris += m.geometry.index!.count;
       });
       if (!['Body', 'Jersey', 'BatMesh', 'Hair', 'Helmet'].includes(name)) { top.visible = false; this.worn.add(name); }
     });
     if (!plain.length) return;
     const pos = new Float32Array(verts * 3), nor = new Float32Array(verts * 3), col = new Float32Array(verts * 3), uv = new Float32Array(verts * 2), ji = new Uint16Array(verts * 4), jw = new Float32Array(verts * 4), idx = new Uint32Array(tris), ref = plain[0].mesh.skeleton;
     const slot = new Map(ref.bones.map((b, i) => [b, i])), v = new THREE.Vector3(), M = new THREE.Matrix4(); let at = 0, it = 0; const bones = [...ref.bones], inverses = [...ref.boneInverses];
-    for (const { mesh, color, drawn } of plain) {
+    for (const { mesh, color, pictured } of plain) {
       const g = mesh.geometry, P = g.attributes.position, N = g.attributes.normal, J = g.attributes.skinIndex, W = g.attributes.skinWeight, sk = mesh.skeleton, mp = g.morphAttributes.position, inf = mesh.morphTargetInfluences ?? [];
       // each mesh was packed into its own number range: bring them all into the first one's
       const j0 = sk.bones.findIndex((b) => ref.bones.includes(b)); M.copy(ref.boneInverses[ref.bones.indexOf(sk.bones[j0])]).invert().multiply(sk.boneInverses[j0]); const Mi = M.clone().invert();
       const map = sk.bones.map((b, i) => { let k = slot.get(b); if (k === undefined) { k = bones.length; slot.set(b, k); bones.push(b); inverses.push(sk.boneInverses[i].clone().multiply(Mi)); } return k; });
       for (let i = 0; i < P.count; i++) {
         v.fromBufferAttribute(P, i); if (mp) for (let k = 0; k < mp.length; k++) if (inf[k]) { v.x += mp[k].getX(i) * inf[k]; v.y += mp[k].getY(i) * inf[k]; v.z += mp[k].getZ(i) * inf[k]; }
-        v.applyMatrix4(M).toArray(pos, (at + i) * 3); v.fromBufferAttribute(N, i).normalize().toArray(nor, (at + i) * 3); color.toArray(col, (at + i) * 3); uv.set(drawn ? [g.attributes.uv.getX(i), g.attributes.uv.getY(i)] : WHITE, (at + i) * 2);
+        v.applyMatrix4(M).toArray(pos, (at + i) * 3); v.fromBufferAttribute(N, i).normalize().toArray(nor, (at + i) * 3); color.toArray(col, (at + i) * 3); uv.set(pictured ? [g.attributes.uv.getX(i), g.attributes.uv.getY(i)] : WHITE, (at + i) * 2);
         for (let k = 0; k < 4; k++) { ji[(at + i) * 4 + k] = map[J.getComponent(i, k)]; jw[(at + i) * 4 + k] = W.getComponent(i, k); }
       }
       const I = g.index!; for (let i = 0; i < I.count; i++) idx[it++] = I.getX(i) + at; at += P.count;

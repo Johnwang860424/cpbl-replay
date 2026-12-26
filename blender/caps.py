@@ -1,7 +1,7 @@
 """The cap: six panels sewn up to a button, a sweatband inside, and a curved brim.
 
 Centimetres round the middle of the head at the height of the front edge: x to his left, y to the back, z up. An angle is 0 in front
-and grows toward his left. The picture is cut like the cloth, so nothing drawn on it is stretched: the two front panels in one piece,
+and grows toward his left. The picture is cut like the cloth, so hardly anything drawn on it is stretched: the two front panels in one piece,
 two side panels in another that both sides of the head share, and the brim. Proportions were read off photographs.
 """
 import math
@@ -17,6 +17,7 @@ BRIM, CORNER = 7.3, 66       # how far it stands out in front; where it meets th
 PX, WIDE, HIGH = 17.25, 768, 480                      # pixels per cm and size of the picture. CAP in caps.ts paints it by the parts below
 CROWN_FROM, FRONT, SIDES = 10.0, WIDE / PX / 4, WIDE / PX * 3 / 4      # the crown lies above this line, its two pieces about these ones
 BRIM_FROM, BAND, BUTTON = 0.6, (24, 41, 0.4, 2.6), (27.0, 6.2)
+ROOM_UP = HIGH / PX - CROWN_FROM - 0.4               # for a piece of the crown. The sides are 4% taller and drawn that much shorter
 ROUND, ROWS = 72, 18
 
 
@@ -54,7 +55,7 @@ def crown(c, mesh):
     P = [[c.at(a, t) for a in turns] for t in rows]; pieces = {}
     along = [np.r_[0, np.cumsum([(row[k + 1] - row[k]).length for k in range(ROUND)])] for row in P]         # round the head, at each height
     for middle in (0, ROUND // 3):
-        up = np.r_[0, np.cumsum([(P[j + 1][middle] - P[j][middle]).length for j in range(ROWS)])]; up *= min(1, 16.6 / up[-1])
+        up = np.r_[0, np.cumsum([(P[j + 1][middle] - P[j][middle]).length for j in range(ROWS)])]; up *= min(1, ROOM_UP / up[-1])
         seam = np.array([line[middle + ROUND // 6] - line[middle] for line in along]); pieces[middle] = up, seam
     index = mesh.add([P[j][k] for j in range(ROWS) for k in range(ROUND)] + [P[ROWS][0]], [], [])
     at = lambda j, k: index + (ROWS * ROUND if j == ROWS else j * ROUND + k % ROUND)
@@ -105,8 +106,8 @@ def stands_out(i):
 def brim(c, mesh):
     """One sheet folded over its own rim. Returns how far it reaches at each x."""
     n = 40; out = (0, 0.25, 0.5, 0.72, 0.88, 0.97, 1.0); fold = [(f, 0.14 * (1 if f < 1 else 0)) for f in out] + [(f, -0.14) for f in out[-2::-1]]; verts, faces, uvs, pic, reach = [], [], [], [], []
-    for i in range(n + 1):
-        i = i / n * 2 - 1; i = math.copysign(abs(i) ** 0.85, i); a = math.radians(CORNER * i); foot = c.at(a, 0); foot -= Vector((math.sin(a), -math.cos(a), 0)) * 0.25; reach.append((foot.x, stands_out(i)))
+    for k in range(n + 1):
+        i = k / n * 2 - 1; i = math.copysign(abs(i) ** 0.85, i); a = math.radians(CORNER * i); foot = c.at(a, 0); foot -= Vector((math.sin(a), -math.cos(a), 0)) * 0.25; reach.append((foot.x, stands_out(i)))
         for f, lift in fold:
             d = stands_out(i) * f; bow = (foot.x / 8) ** 2
             verts.append(Vector((foot.x * (1 + 0.012 * d), foot.y - d, foot.z + 0.12 + lift - 0.17 * d - 0.010 * d * d - 2.1 * bow * d / BRIM))); pic.append((FRONT + foot.x, BRIM_FROM + d))
@@ -144,4 +145,3 @@ def build_cap(body, eyes):
     put = lambda q: front + q * 0.01
     o = mesh_object("Cap", [put(v) for v in mesh.verts], mesh.faces, pictured("cap", np.repeat(light[..., None], 3, -1), leaning(relief, 1 / PX), 0.85), [[(x * PX / WIDE, y * PX / HIGH) for x, y in f] for f in mesh.uvs])
     print("KEY Cap", sum(len(f) - 2 for f in mesh.faces), "triangles, ring", [round(c.ring(math.radians(a)), 1) for a in (0, 45, 90, 135, 180)]); skin_rigid(o, "Head")
-    return o
