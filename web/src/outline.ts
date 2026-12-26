@@ -30,6 +30,12 @@ export function frame(a: number) {
   const p = get(i).clone().lerp(get(i + 1), f - i), d = get(i + 14).clone().sub(get(i - 14)).normalize(), s = a < 0 ? -1 : 1;
   return { x: s * p.x, z: p.z, nx: s * d.z, nz: -d.x };
 }
+/** How far a point on the field is from the wall, metres straight to it (less than none beyond it), and the way out through the wall there. */
+export function clearance(x: number, z: number) {
+  const { pts, M } = outline; let best = 1e9, i = 0; for (let k = 0; k < M; k++) { const d = (pts[k].x - x) ** 2 + (pts[k].z - z) ** 2; if (d < best) { best = d; i = k; } }
+  const d = pts[(i + 1) % M].clone().sub(pts[(i + M - 1) % M]).normalize(), out = new THREE.Vector3(d.z, 0, -d.x);
+  return { gap: (pts[i].x - x) * out.x + (pts[i].z - z) * out.z, out };
+}
 export function edge(a: number, grow = 0, y = 0) { const f = frame(a); return new THREE.Vector3(f.x + f.nx * grow, y, f.z + f.nz * grow); }
 
 export interface Tier { g: number; y: number; rows: number; rise: number }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BASES, SPOTS, zoneCenter } from './diamond.ts';
-import { edge, EYE, TIERS } from './outline.ts';
+import { clearance, edge, EYE, TIERS } from './outline.ts';
 
 export interface Move { n: string; t: string; out: boolean; run: boolean }
 export interface Ev { t: string; pitcher: string; code?: string; type?: string | null; kph?: number | null; x?: number | null; y?: number | null; b?: number; s?: number; moves: Move[]; /** Runners before and after, lead runner first; the bases they held and went to (4 = home, null = put out). */ on0: (string | null)[]; on1: (string | null)[]; at: number[]; to: (number | null)[]; /** Pitcher's hand, when he is not the one who finished the plate appearance. */ ph?: string; outs: number; field?: (string | null)[] }
@@ -118,7 +118,6 @@ export function planBall(pa: PA): BallPlan {
   const extra = { '2B': 9, '3B': 14, IHR: 18 }[pa.result] ?? 0, roll = (pa.traj === 'L' ? 3 + r * 0.09 : 2 + r * 0.045) + (outfield ? extra : 0);
   let pick = dir.clone().multiplyScalar(r + roll), wall: THREE.Vector3 | null = null, dist = roll;
   if (r + roll > wallR - 0.4) { wall = dir.clone().multiplyScalar(wallR - 0.15); pick = dir.clone().multiplyScalar(wallR - 4.2).add(flat(-dir.z, dir.x).multiplyScalar(jitter(pa.i + 5) * 5)); dist = wallR - r + 4; }
-  const lim = wallAt(pick.x, pick.z) - 1.2; if (pick.length() > lim) pick.setLength(lim);
   // a hit has to look like one: bring it down before anybody could have run under it
   const spot = SPOTS[nearest(land, outfield)], soon = REACT + Math.hypot(land.x - spot[1], land.z - spot[2]) / 6.4, fall = THREE.MathUtils.clamp(soon, Math.max(0.45, r / 42), hang);
   return finish({ grounder: false, homer, land, hang: fall, pick, rest: fall + 0.6 + dist / 9, wall }, outfield);
@@ -129,6 +128,7 @@ function nearest(p: THREE.Vector3, outfield: boolean, far = p.length() > 19) {
   return who;
 }
 function finish(b: Omit<BallPlan, 'fielder' | 'reach' | 'caught' | 'cut' | 'zone'>, outfield: boolean): BallPlan {
+  const { gap, out } = clearance(b.pick.x, b.pick.z); if (gap < 1.5) b.pick.addScaledVector(out, gap - 1.5); // room for the man who picks it up: beside a side wall, a spot far short of it as seen from home
   const fielder = nearest(b.pick, outfield || b.pick.length() > 52), [, x, z] = SPOTS[fielder], d = Math.hypot(b.pick.x - x, b.pick.z - z);
   return { ...b, fielder, reach: Math.max(b.rest, REACT + 0.5 + d / 7.2), caught: false, cut: false, zone: b.grounder ? b.pick : b.land };
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { BASES, MOUND_H, SPOTS } from './diamond.ts';
-import { campSpot, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, walkOff, wallAt, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
+import { campSpot, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
+import { clearance } from './outline';
 import type { Player } from './player';
 import { basePath, campRun, leadOff, Run } from './run.ts';
 import { BALL_R, Pitch, PITCH, ss, Stage, SWINGS, V, wrap, type Mark, type Squad, type Swing, type Teams, type View } from './stage';
@@ -68,7 +69,7 @@ export class Play extends Stage {
     const gap = this.pickAnim ? Math.max(0.1, B.pick.distanceTo(this.chaseA) - 0.5) : B.pick.clone().sub(f0).setY(0).dot(this.chaseDir) - 0.8 /* backs away from one hit right at him */, span = this.tReach - this.chaseStart;
     if (this.pickAnim) { // slows to the pace of the pick-up over the last steps
       this.chaseRamp = Math.min(0.8, Math.max(0.2, span - SLOW)); this.chaseV = Math.min(8.2, (gap - (SLOW * SCOOP) / 2) / Math.max(0.3, span - this.chaseRamp / 2 - SLOW / 2)); if (this.chaseV < SCOOP) this.chaseV = gap / Math.max(0.5, span - this.chaseRamp / 2);
-      const at = V(); for (this.room = 0.4; this.room < 6; this.room += 0.2) { at.copy(this.chaseA).addScaledVector(this.chaseDir, gap + this.room); if (Math.hypot(at.x, at.z) > wallAt(at.x, at.z) - 0.9) break; } // and pulls up before the wall
+      const at = V(); for (this.room = 0.4; this.room < 6; this.room += 0.2) { at.copy(this.chaseA).addScaledVector(this.chaseDir, gap + this.room); if (clearance(at.x, at.z).gap < 1) break; } // and pulls up before the wall
     }
     if (B.homer) { const to = this.chaseA.clone().addScaledVector(this.chaseDir, Math.max(1, far - 0.5)); for (let v = 5; v <= 8.2; v += 0.4) { this.trot = new Run(new THREE.CatmullRomCurve3([this.chaseA.clone(), this.chaseA.clone().lerp(to, 0.5), to]), this.chaseStart, v, 5, 2.6); if (this.trot.end < this.tReach) break; } }
     else if (this.pickAnim) this.pursue(this.tReach); // sets when he pulls up, and how low he has to get
