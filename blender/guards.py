@@ -134,10 +134,10 @@ def chest_guard(jersey, dark):
         for _ in range(3):                                     # it lies smooth over the folds, and never lower than they do
             soft = np.pad(lift, 1, "edge"); lift = np.maximum(lift, (soft[:-2, 1:-1] + soft[2:, 1:-1] + soft[1:-1, :-2] + soft[1:-1, 2:]) / 4)
         closed_plate(yoke, [p + d * (lift[i, c] - deep - 0.35 * abs(u) ** 4) for deep in (0, 1.1) for i, line in enumerate(outer) for c, (p, d, _, u) in enumerate(line)], rows, cols)
-        laid(straps, [behind(s * d, z, 0.35) for d, z in ((143, 1.450), (149, 1.425), (158, 1.40), (168, 1.37), (176, 1.335))], 1.7, 0.22, steps=4)
-        laid(straps, [behind(s * d, z, 0.35) for d, z in ((177, 1.32), (163, 1.27), (146, 1.225), (128, 1.19), (110, 1.17), (92, 1.165), (76, 1.165))], 1.7, 0.22, steps=4)
-        laid(straps, [behind(s * d, z, 0.62) for d, z in ((104, 1.169), (98, 1.166))], 2.1, 0.28, steps=1)      # a buckle
-    stud(straps, *behind(180, 1.328, 0.6), 2.6, 0.35)      # where they cross
+        laid(straps, [behind(s * d, z, 0.7) for d, z in ((143, 1.450), (149, 1.425), (158, 1.40), (168, 1.37), (176, 1.335))], 1.7, 0.22, steps=4)
+        laid(straps, [behind(s * d, z, 0.7) for d, z in ((177, 1.32), (163, 1.27), (146, 1.225), (128, 1.19), (110, 1.17), (92, 1.165), (76, 1.165))], 1.7, 0.22, steps=4)
+        laid(straps, [behind(s * d, z, 0.95) for d, z in ((104, 1.169), (98, 1.166))], 2.1, 0.28, steps=1)      # a buckle
+    stud(straps, *behind(180, 1.328, 0.9), 2.6, 0.35)      # where they cross
     for m, mat in ((yoke, GUARD), (straps, dark)):
         b = made("band", front, [(m, mat)]); copy_weights(b, [jersey]); parts.append(b)      # these are soft and go with the shirt they lie on
     for side, s in (("Left", 1), ("Right", -1)):               # a cap over the shoulder, laced to the chest
@@ -222,7 +222,7 @@ def shin_guards(cloth, leg_axis, dark):
         for z in (-7.5, -15.5, -25.0, -33.0):                  # straps round the calf, with a hook at the outer side
             band = []
             for deg in np.linspace(76, 284, 14):
-                d = place(deg, 0, 1); o = knee + Vector((0, 0, z / 100)) + axis(z) * 0.01; far = max([t.ray_cast(o, d, 0.11)[3] or 0 for t in skins] + [0.03]); band.append(axis(z) + Vector((0, 0, z)) + d * (far * 100 + 0.35))
+                d = place(deg, 0, 1); o = knee + Vector((0, 0, z / 100)) + axis(z) * 0.01; far = max([t.ray_cast(o, d, 0.11)[3] or 0 for t in skins] + [0.03]); band.append(axis(z) + Vector((0, 0, z)) + d * (far * 100 + 0.75))
             bent(straps, band, 1.3, 0.2, steps=2, sides=4); hook = band[1] if s > 0 else band[-2]; bent(straps, [hook + Vector((0, 0.9 * e, 0)) + (hook - axis(z) - Vector((0, 0, z))).normalized() * 0.35 for e in (-1, 1)], 1.7, 0.3, steps=1)
         parts.append(weigh(made("shin", knee, [(plate, PLATE), (straps, dark)]), {side + "Leg": 1}))
         for name, across, ahead, low, high, crest, pin in (("KneeHigh", 8.7, 10.3, -37, 46, 0.0, 2.6), ("KneeLow", 9.3, 11.3, -35, 19, 0.5, 0.0)):
