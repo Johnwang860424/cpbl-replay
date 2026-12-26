@@ -238,7 +238,7 @@ async () => {
         }
         if (s.pitch) { // the catcher: his arm and his back clear of the mask, his mitt of the ground
           const worst = {}, tell = (what, deep, t) => { if (deep > (worst[what]?.[0] ?? 0)) worst[what] = [deep, t]; };
-          for (const t of [-0.3, -0.22, -0.17, -0.12, -0.06, 0, 0.08, 0.17, 0.25, 0.35, 0.45, 0.6, 0.9, ...(s === one.last ? [1.3, 1.8, 2.4] : [])]) { if (s.tContact + t > s.tEnd) break; s.update(s.tContact + t, camera); const c = s.catcher; tell('arm or mitt through the CatcherMask', throughHat(c, 'CatcherMask', FOREARMS)?.deep, t); tell('back in the rim of the CatcherMask', throughHat(c, 'CatcherMask', BACK)?.deep, t); const low = -100 * lowest(c); if (low > 0.3) tell('mitt in the ground', low, t); }
+          for (const t of [-0.3, -0.22, -0.17, -0.12, -0.06, 0, 0.08, 0.17, 0.25, 0.35, 0.45, 0.55, 0.61, 0.67, 0.73, 0.8, 0.9, ...(s === one.last ? [1.1, 1.3, 1.8, 2.4] : [])]) { if (s.tContact + t > s.tEnd) break; s.update(s.tContact + t, camera); const c = s.catcher; tell('arm or mitt through the CatcherMask', throughHat(c, 'CatcherMask', FOREARMS)?.deep, t); tell('back in the rim of the CatcherMask', throughHat(c, 'CatcherMask', BACK)?.deep, t); const low = -100 * lowest(c); if (low > 0.3) tell('mitt in the ground', low, t); }
           for (const [what, [deep, t]] of Object.entries(worst)) note(what, `${at}.${one.scenes.indexOf(s)} ${s.catcher.name} ${deep.toFixed(1)} cm at ${t.toFixed(2)}`);
         }
         if (s.walkoff) { // the party at the plate, arms in the air: everybody from the moment he pulls up

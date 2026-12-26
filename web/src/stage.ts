@@ -188,7 +188,7 @@ export abstract class Stage {
   protected crouch(t: number, rise: number, still: boolean) {
     const C = this.catcher, tc = this.tContact, at = this.mittAt, track = ss(this.tRelease + 0.1, tc - 0.03, t), back = Math.min(this.grab + 1.1, rise - 0.05), ups = Math.min(this.grab + 0.1, back - 0.3), low = 1 - ss(0.38, 0.82, at.y);
     const down = track * (1 - ss(ups, back, t)); // how far he has to get down for it
-    const late = this.grab < tc + 0.3 ? low : 0, hold = ss(0.7, 1.3, t) * (1 - ss(THREE.MathUtils.lerp(this.grab, ups, late), THREE.MathUtils.lerp(this.grab + 0.35, back, late), t)); // and he keeps his arm out until he is up again, or it would come by his face
+    const late = low * (this.grab < tc + 0.3 ? 1 : 0.3) /* less so with a ball in the mitt: he holds that a while as it is */, hold = ss(0.7, 1.3, t) * (1 - ss(THREE.MathUtils.lerp(this.grab, ups, late), THREE.MathUtils.lerp(this.grab + 0.35, back, late), t)); // and he keeps his arm out until he is up again, or it would come by his face
     this.crouched = { squat: 1 - ss(rise - 0.3, rise, t), out: track * hold, high: track * hold * ss(0.9, 1.2, at.y), bowed: low * down };
     C.unpin(); C.root.position.set((at.x + 0.08) * 0.78 * down + 0.15 * this.crouched.high, 0, 1.55); /* slides over with the pitch */ C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); this.gather(C, rise);
     C.bow(0.85 * low * down, 0); C.root.updateWorldMatrix(true, true);
