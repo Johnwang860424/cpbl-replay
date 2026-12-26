@@ -8,9 +8,11 @@ import math
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
-from rig import PFX, activate, arm, bone_world, material, mesh_object, scene, skin_rigid
+from pictures import blur, bump, leaning, noise, pictured, ramp, stitches
+from rig import PFX, Mesh, activate, arm, bone_world, mesh_object, scene, skin_rigid
 
 SIZE = 512                        # pixels across one side of the glove
+SQUARE = (SIZE, SIZE)
 U0, V0, SPAN = -20.2, -2.6, 31.6  # the square of the pattern one side covers
 STEP = 0.24                       # spacing of the pattern's points before it is thinned out
 TRIANGLES = 4800                  # to keep of each glove, laces not counted
@@ -19,15 +21,6 @@ HEEL_BACK = np.array((0.9, -0.25))
 TUCK = 0.45                       # how far the web goes under the fingers it hangs between
 LACE = 0.17                       # half the width of a lace
 LEATHER, STRING = 0.72, 0.93      # how light leather and laces are in the picture; the page multiplies it by the player's colour
-
-
-def ramp(a, b, x):
-    t = np.clip((x - a) / (b - a), 0, 1)
-    return t * t * (3 - 2 * t)
-
-
-def bump(x, width):
-    return np.exp(-(x / width) ** 2)
 
 
 # ------------------------------------------------------------------ pattern: distances inside each piece, in cm
@@ -227,14 +220,6 @@ def to_picture(u, v, back):
     return ((1 - x) / 2 + 0.5 if back else x / 2, (v - V0) / SPAN)
 
 
-class Mesh:
-    def __init__(self):
-        self.verts, self.faces, self.uvs = [], [], []
-
-    def add(self, verts, faces, uvs):
-        n = len(self.verts); self.verts += verts; self.faces += [tuple(n + i for i in f) for f in faces]; self.uvs += uvs
-
-
 def sheet(pattern, mesh):
     """Both faces of the pattern, sharing the points on its outline."""
     cup = pattern.cup
@@ -317,21 +302,6 @@ def lacing(pattern, mesh):
 
 
 # ------------------------------------------------------------------ pictures
-def blur(a, r):
-    k = np.exp(-(np.arange(-int(3 * r), int(3 * r) + 1) / r) ** 2 / 2); k /= k.sum(); n = len(k) // 2
-    one = lambda m: np.apply_along_axis(lambda x: np.convolve(np.pad(x, n, "edge"), k, "valid"), 0, m)
-    return one(one(a).T).T
-
-
-def noise(seed, r):
-    x = blur(np.random.default_rng(seed).standard_normal((SIZE, SIZE)), r); return x / x.std()
-
-
-def stitches(e, along, depth):
-    """A row of thread `depth` inside an edge: 1 on a stitch. `e` is the distance to the edge, `along` runs beside it, both in cm."""
-    return bump(e - depth, 0.075) * ramp(0.42, 0.32, np.abs(((along / 0.42) % 1) - 0.5))
-
-
 def draw(pattern, back, seed):
     """How light the leather is (0-1) and its fine relief in cm, on the square of the pattern."""
     px = SPAN / SIZE; x = (np.arange(SIZE) + 0.5) * px; u, v = np.meshgrid(U0 + (SPAN - x if back else x), V0 + x); L = pattern.look(u, v)
@@ -339,8 +309,8 @@ def draw(pattern, back, seed):
     hollow = np.clip(blur(face, 0.45 / px) - face, 0, 1) * ramp(-0.9, -0.1, L["second"])       # shade between two pieces, not along the outline
     light = np.full(u.shape, LEATHER); relief = np.zeros(u.shape)
     gy, gx = np.gradient(blur(face, 2), px); calm = 1 / (1 + 1.6 * (gx ** 2 + gy ** 2))            # the picture is stretched down the sides: keep them plain
-    light *= 1 + 0.055 * noise(seed, 26) + (0.05 * noise(seed + 1, 7) + 0.03 * noise(seed + 2, 1.2)) * calm
-    relief += (0.006 * noise(seed + 3, 0.9) + 0.012 * noise(seed + 4, 3) * ramp(-0.4, 1.6, noise(seed + 5, 22))) * calm
+    light *= 1 + 0.055 * noise(seed, 26, SQUARE) + (0.05 * noise(seed + 1, 7, SQUARE) + 0.03 * noise(seed + 2, 1.2, SQUARE)) * calm
+    relief += (0.006 * noise(seed + 3, 0.9, SQUARE) + 0.012 * noise(seed + 4, 3, SQUARE) * ramp(-0.4, 1.6, noise(seed + 5, 22, SQUARE))) * calm
     thread, welt = np.zeros(u.shape), np.zeros(u.shape)
     for k, (e, t) in enumerate(L["near"]):                                                   # piping sewn in along both sides of every finger
         others = np.maximum.reduce([o for j, (o, _) in enumerate(L["near"]) if j != k]); mine = ramp(-0.15, 0.05, e - others) * (1 - ramp(0.3, 1.2, L["palm"]) * (0 if back else 1))
@@ -355,7 +325,7 @@ def draw(pattern, back, seed):
         for panel in pattern.panels:
             e = panel.near(u, v)[0]; clear = ramp(-0.4, -1.0, L["hole"]) * ramp(7.6, 9.0, v); relief += (0.06 * ramp(-0.05, 0.05, e) - 0.04 * bump(e, 0.08)) * clear; light *= 1 - 0.30 * bump(e + 0.04, 0.10) * clear; thread = np.maximum(thread, stitches(e, u + v, 0.30) * clear)
         gap, strap = L["hole"], L["strap"]
-        light = np.where(gap > 0.25, 0.10 + 0.05 * noise(seed + 6, 2), light)                 # the lining, seen past the hand
+        light = np.where(gap > 0.25, 0.10 + 0.05 * noise(seed + 6, 2, SQUARE), light)                 # the lining, seen past the hand
         rim = bump(gap + 0.05, 0.30); light = light * (1 - rim) + 0.27 * rim; relief += 0.10 * rim
         thread = np.maximum(thread, stitches(-gap, u, 0.55) * ramp(9.6, 8.6, v)); thread = np.maximum(thread, stitches(strap, u, 0.30)); relief -= 0.05 * bump(strap, 0.10)
     else:
@@ -367,24 +337,14 @@ def draw(pattern, back, seed):
         x = hole + HEEL_BACK if back else hole; light *= 1 - 0.75 * bump(np.hypot(u - x[0], v - x[1]), 0.26)
     light = np.maximum(light * (1 - 0.25 * bump(L["edge"], 0.22)), 0.05); light = light * (1 - thread) + (STRING * 0.92) * thread; relief += 0.035 * thread
     if not back:                                                                             # the corner the laces use
-        y = (np.arange(SIZE) + 0.5) / SIZE; corner = (y[:, None] > 0.95) & (y[None, :] < 0.11); light = np.where(corner, STRING * (1 + 0.04 * noise(seed + 7, 1.5)), light); relief = np.where(corner, 0.004 * noise(seed + 8, 1), relief)
+        y = (np.arange(SIZE) + 0.5) / SIZE; corner = (y[:, None] > 0.95) & (y[None, :] < 0.11); light = np.where(corner, STRING * (1 + 0.04 * noise(seed + 7, 1.5, SQUARE)), light); relief = np.where(corner, 0.004 * noise(seed + 8, 1, SQUARE), relief)
     return np.clip(light, 0, 1), relief * on
 
 
-def picture(name, rgb, data):
-    h, w, _ = rgb.shape; im = bpy.data.images.new(name, w, h); im.colorspace_settings.name = "Non-Color" if data else "sRGB"
-    im.pixels.foreach_set(np.concatenate([np.clip(rgb, 0, 1), np.ones((h, w, 1))], -1).astype(np.float32).ravel()); im.pack(); return im
-
-
 def leather(name, pattern):
-    """A material with the pattern's two pictures: how light it is, and which way its surface leans."""
-    sides = [draw(pattern, back, pattern.seed + 20 * back) for back in (False, True)]; px = SPAN / SIZE; tint, lean = [], []
-    for light, relief in sides:
-        tint.append(np.stack([light, light ** 1.05, light ** 1.14], -1)); gy, gx = np.gradient(relief, px); n = np.stack([-gx, -gy, np.ones_like(gx)], -1); lean.append(n / np.linalg.norm(n, axis=-1)[..., None] / 2 + 0.5)
-    m = material(name, (1, 1, 1), 0.55); nt = m.node_tree; shader = nt.nodes["Principled BSDF"]
-    tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = picture(name + "_color", np.concatenate(tint, 1), False); nt.links.new(tex.outputs[0], shader.inputs["Base Color"])
-    tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = picture(name + "_normal", np.concatenate(lean, 1), True); nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(tex.outputs[0], nm.inputs["Color"]); nt.links.new(nm.outputs[0], shader.inputs["Normal"])
-    return m
+    """A material with the pattern's two pictures, palm beside back."""
+    sides = [draw(pattern, back, pattern.seed + 20 * back) for back in (False, True)]
+    return pictured(name, np.concatenate([np.stack([light, light ** 1.05, light ** 1.14], -1) for light, _ in sides], 1), np.concatenate([leaning(relief, SPAN / SIZE) for _, relief in sides], 1), 0.55)
 
 
 # ------------------------------------------------------------------ on the hand
@@ -395,8 +355,7 @@ def build_glove(name, pattern):
     drawn = pattern.stalls[0].line[-1, 1:].sum() - PALM[0][1]; put = Matrix((across, up, out)).transposed() * (pattern.inches * 0.0254 / drawn); mat = leather("hide " + name, pattern)      # the page dyes every material called "hide"
     objs = []
     for m, share in ((mesh, TRIANGLES), (laces, None)):
-        o = mesh_object(name, [wrist + put @ Vector(c) for c in m.verts], m.faces, mat); uv = o.data.uv_layers.new(name="UVMap")
-        uv.data.foreach_set("uv", [x for f in m.uvs for c in f for x in c]); objs.append(o)
+        o = mesh_object(name, [wrist + put @ Vector(c) for c in m.verts], m.faces, mat, m.uvs); objs.append(o)
         if share:
             d = o.modifiers.new("d", "DECIMATE"); d.ratio = min(1, share / len(m.faces)); activate(o); bpy.ops.object.modifier_apply(modifier="d")
     activate(objs[0]); objs[1].select_set(True); bpy.ops.object.join(); o = objs[0]; o.name = name; print("KEY", name, len(mesh.faces), "->", sum(len(p.vertices) - 2 for p in o.data.polygons), "triangles")

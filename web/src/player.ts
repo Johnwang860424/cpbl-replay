@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { capTexture, FONT, letter, WHITE } from './caps';
 import { gloveLeather, lookFor, playerLook, skinMaterial } from './looks';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 
@@ -20,7 +21,7 @@ const IN_PICTURE = new THREE.Color('#b8b8b8').r;
 
 function jerseyTexture(t: Team, name: string, num: string, mirror: boolean, fine: boolean) {
   const W = 2048, H = 717, k = fine ? 1 : 0.5, cv = document.createElement('canvas'); cv.width = W * k; cv.height = Math.round(H * k);
-  const g = cv.getContext('2d')!; g.scale(k, k); const font = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
+  const g = cv.getContext('2d')!; g.scale(k, k);
   g.fillStyle = t.jersey; g.fillRect(0, 0, W, H);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   // a left-hander is a mirrored model, so his lettering is drawn mirrored to read correctly
@@ -29,11 +30,7 @@ function jerseyTexture(t: Team, name: string, num: string, mirror: boolean, fine
   g.fillStyle = t.trim; g.fillRect(511, 0, 3, H);
   for (const x of [507, 517]) { g.globalAlpha = 0.45; g.fillRect(x, 0, 1.5, H); g.globalAlpha = 1; }
   for (let y = 210; y < 560; y += 62) { g.beginPath(); g.arc(512, y, 4, 0, 7); g.fillStyle = '#f2eee2'; g.fill(); }
-  const text = (s: string, x: number, y: number, px: number, weight = 900) => flip(x, () => {
-    g.font = `${weight} ${px}px ${font}`; g.lineJoin = 'round'; g.lineWidth = px * 0.12;
-    if (t.ink !== t.trim) { g.strokeStyle = t.trim; g.strokeText(s, x, y); }
-    g.fillStyle = t.ink; g.fillText(s, x, y);
-  });
+  const text = (s: string, x: number, y: number, px: number, weight = 900) => flip(x, () => letter(g, s, x, y, px, weight, t.ink, t.trim));
   text(t.name[0], 436, 262, 96, 800); text(t.name[1], 588, 262, 96, 800);
   text(num, 590, 366, 66, 800);
   text(name, 1536, 186, 50, 800);
@@ -45,10 +42,9 @@ function jerseyTexture(t: Team, name: string, num: string, mirror: boolean, fine
 function nameTag(name: string, sub: string) {
   const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
   const g = cv.getContext('2d')!; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const f = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
-  g.font = `700 58px ${f}`; const w = Math.min(500, g.measureText(name).width + 48);
+  g.font = `700 58px ${FONT}`; const w = Math.min(500, g.measureText(name).width + 48);
   g.fillStyle = 'rgba(8,11,18,.72)'; g.beginPath(); g.roundRect(256 - w / 2, 6, w, 110, 12); g.fill();
-  g.fillStyle = '#fff'; g.fillText(name, 256, 46); g.font = `500 30px ${f}`; g.fillStyle = '#c4cad4'; g.fillText(sub, 256, 92);
+  g.fillStyle = '#fff'; g.fillText(name, 256, 46); g.font = `500 30px ${FONT}`; g.fillStyle = '#c4cad4'; g.fillText(sub, 256, 92);
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, sizeAttenuation: false, toneMapped: false }));
   s.scale.set(0.12, 0.03, 1); return s;
@@ -79,9 +75,11 @@ export class Player {
     const mats: Record<string, THREE.Material> = {
       jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num, mirror, hq) }),
       pants: std(team.pants, 0.88), undershirt: std(team.trim, 0.85, normal), socks: std(team.trim, 0.9),
-      cap: std(team.cap, 0.8), brim: std(team.trim, 0.75), helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
+      helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
       wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
     };
+    // whatever has pictures of its own shares one program
+    const drawn = (src: THREE.MeshStandardMaterial, color: THREE.Color | string, map: THREE.Texture | null, rough: number) => new THREE.MeshStandardMaterial({ color, map, normalMap: hq ? src.normalMap : null, roughness: rough, side: THREE.DoubleSide, shadowSide: THREE.BackSide, forceSinglePass: true });
     this.wood = mats.wood; const hide = new THREE.Color(gloveLeather(name));
     const look = name ? playerLook(name) : lookFor(`extra ${seed}`);
     const show = new Set([...COMMON, ...KITS[kit]]), shape = { ...look.shape, Guarded: kit === 'catch' ? 1 : 0 }; // the shirt lies flat under a chest guard
@@ -92,7 +90,8 @@ export class Player {
       mesh.frustumCulled = false; mesh.castShadow = true; mesh.receiveShadow = true;
       if (src.name === 'skin') mesh.material = skinMaterial(src, gltf.userData.mask, look, hq);
       else if (mats[src.name]) mesh.material = mats[src.name];
-      else if (src.name.startsWith('hide ')) mesh.material = new THREE.MeshStandardMaterial({ color: hq ? hide.clone().multiplyScalar(1 / IN_PICTURE) : hide, map: hq ? src.map : null, normalMap: hq ? src.normalMap : null, roughness: 0.55, side: THREE.DoubleSide, shadowSide: THREE.BackSide, forceSinglePass: true });
+      else if (src.name.startsWith('hide ')) mesh.material = drawn(src, hq ? hide.clone().multiplyScalar(1 / IN_PICTURE) : hide, hq ? src.map : null, 0.55);
+      else if (src.name === 'cap') mesh.material = drawn(src, '#ffffff', capTexture(team, mirror, hq ? src.map : null), 0.85);
       else mesh.material = new THREE.MeshStandardMaterial({ map: src.map, normalMap: hq ? src.normalMap : null, roughness: src.name === 'Ch38_body' ? 0.55 : src.roughness, side: THREE.DoubleSide, shadowSide: THREE.BackSide, transparent: src.transparent, alphaTest: src.alphaTest, depthWrite: src.depthWrite, forceSinglePass: true });
       if (mesh.morphTargetDictionary) for (const [k, v] of Object.entries(shape)) { const i = mesh.morphTargetDictionary[k]; if (i !== undefined) mesh.morphTargetInfluences![i] = v; }
       // Multi-material meshes load as a named group with unnamed children.
@@ -113,35 +112,35 @@ export class Player {
     this.tag = nameTag(name, role); this.tag.position.y = 2.08; this.root.add(this.tag);
   }
 
-  /** Light version: turn everything he wears that is one flat colour into a single mesh, and settle his build and face for good. */
+  /** Light version: turn everything he wears that is one flat colour, and his cap, into a single mesh, and settle his build and face for good. */
   private fuse() {
-    this.fused = true; const plain: { mesh: THREE.SkinnedMesh; color: THREE.Color }[] = []; let verts = 0, tris = 0;
+    this.fused = true; const plain: { mesh: THREE.SkinnedMesh; color: THREE.Color; drawn: boolean }[] = []; let verts = 0, tris = 0;
     this.meshes.forEach((top, name) => {
       if (!top.visible) return;
       top.traverse((o) => {
         const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return; const mat = m.material as THREE.MeshStandardMaterial; m.castShadow = name === 'Jersey' || name === 'BatMesh';
         if (name === 'Body' || name === 'Jersey') { this.bake(m); return; } if (name === 'BatMesh' || name === 'Hair' || name === 'Helmet') return;
-        plain.push({ mesh: m, color: name === 'Shoes' ? new THREE.Color('#17181b') : mat.color }); verts += m.geometry.attributes.position.count; tris += m.geometry.index!.count;
+        plain.push({ mesh: m, color: name === 'Shoes' ? new THREE.Color('#17181b') : mat.color, drawn: name === 'Cap' }); verts += m.geometry.attributes.position.count; tris += m.geometry.index!.count;
       });
       if (!['Body', 'Jersey', 'BatMesh', 'Hair', 'Helmet'].includes(name)) { top.visible = false; this.worn.add(name); }
     });
     if (!plain.length) return;
-    const pos = new Float32Array(verts * 3), nor = new Float32Array(verts * 3), col = new Float32Array(verts * 3), ji = new Uint16Array(verts * 4), jw = new Float32Array(verts * 4), idx = new Uint32Array(tris), ref = plain[0].mesh.skeleton;
+    const pos = new Float32Array(verts * 3), nor = new Float32Array(verts * 3), col = new Float32Array(verts * 3), uv = new Float32Array(verts * 2), ji = new Uint16Array(verts * 4), jw = new Float32Array(verts * 4), idx = new Uint32Array(tris), ref = plain[0].mesh.skeleton;
     const slot = new Map(ref.bones.map((b, i) => [b, i])), v = new THREE.Vector3(), M = new THREE.Matrix4(); let at = 0, it = 0; const bones = [...ref.bones], inverses = [...ref.boneInverses];
-    for (const { mesh, color } of plain) {
+    for (const { mesh, color, drawn } of plain) {
       const g = mesh.geometry, P = g.attributes.position, N = g.attributes.normal, J = g.attributes.skinIndex, W = g.attributes.skinWeight, sk = mesh.skeleton, mp = g.morphAttributes.position, inf = mesh.morphTargetInfluences ?? [];
       // each mesh was packed into its own number range: bring them all into the first one's
       const j0 = sk.bones.findIndex((b) => ref.bones.includes(b)); M.copy(ref.boneInverses[ref.bones.indexOf(sk.bones[j0])]).invert().multiply(sk.boneInverses[j0]); const Mi = M.clone().invert();
       const map = sk.bones.map((b, i) => { let k = slot.get(b); if (k === undefined) { k = bones.length; slot.set(b, k); bones.push(b); inverses.push(sk.boneInverses[i].clone().multiply(Mi)); } return k; });
       for (let i = 0; i < P.count; i++) {
         v.fromBufferAttribute(P, i); if (mp) for (let k = 0; k < mp.length; k++) if (inf[k]) { v.x += mp[k].getX(i) * inf[k]; v.y += mp[k].getY(i) * inf[k]; v.z += mp[k].getZ(i) * inf[k]; }
-        v.applyMatrix4(M).toArray(pos, (at + i) * 3); v.fromBufferAttribute(N, i).normalize().toArray(nor, (at + i) * 3); color.toArray(col, (at + i) * 3);
+        v.applyMatrix4(M).toArray(pos, (at + i) * 3); v.fromBufferAttribute(N, i).normalize().toArray(nor, (at + i) * 3); color.toArray(col, (at + i) * 3); uv.set(drawn ? [g.attributes.uv.getX(i), g.attributes.uv.getY(i)] : WHITE, (at + i) * 2);
         for (let k = 0; k < 4; k++) { ji[(at + i) * 4 + k] = map[J.getComponent(i, k)]; jw[(at + i) * 4 + k] = W.getComponent(i, k); }
       }
       const I = g.index!; for (let i = 0; i < I.count; i++) idx[it++] = I.getX(i) + at; at += P.count;
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(ji, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(jw, 4)); g.setIndex(new THREE.BufferAttribute(idx, 1));
-    const one = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })); one.frustumCulled = false; one.castShadow = one.receiveShadow = true; this.model.add(one); one.bind(new THREE.Skeleton(bones, inverses), new THREE.Matrix4()); this.own.push(g);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('skinIndex', new THREE.BufferAttribute(ji, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(jw, 4)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+    const one = new THREE.SkinnedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, map: capTexture(this.team, this.mirror, null), roughness: 0.8 })); one.frustumCulled = false; one.castShadow = one.receiveShadow = true; this.model.add(one); one.bind(new THREE.Skeleton(bones, inverses), new THREE.Matrix4()); this.own.push(g);
   }
   /** Write a mesh's morphs into its own copy of the positions, so the graphics card need not. */
   private bake(m: THREE.SkinnedMesh) {
@@ -263,7 +262,7 @@ export class Player {
   private fingertips?: number;
   dispose() {
     this.root.removeFromParent(); this.own.forEach((g) => g.dispose()); const m = this.tag.material as THREE.SpriteMaterial; m.map?.dispose(); m.dispose();
-    this.model.traverse((o) => { const k = o as THREE.SkinnedMesh, mat = k.material as THREE.MeshStandardMaterial | undefined; if (!k.isMesh || !mat) return; k.skeleton?.dispose(); if (mat.map instanceof THREE.CanvasTexture) mat.map.dispose(); /* the rest are shared */ if (mat.name === '' || mat.name === 'skin') mat.dispose(); });
+    this.model.traverse((o) => { const k = o as THREE.SkinnedMesh, mat = k.material as THREE.MeshStandardMaterial | undefined; if (!k.isMesh || !mat) return; k.skeleton?.dispose(); if (mat.map instanceof THREE.CanvasTexture && !mat.map.userData.shared) mat.map.dispose(); /* the rest are shared */ if (mat.name === '' || mat.name === 'skin') mat.dispose(); });
   }
 
   /** Tip torso + bat about the hips toward or away from the plate, and dip or stretch, keeping the grip. */

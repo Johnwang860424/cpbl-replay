@@ -1,10 +1,10 @@
 """Everything worn by role: cap, batting helmet, catcher's gear, gloves. See GLOSSARY.md for the names."""
 import bmesh, bpy, math
 from mathutils import Vector
+from caps import build_cap
 from gloves import build_glove, catcher, first_base, infield, outfield, pitcher
 from rig import (PFX, activate, bind_world, copy_weights, material, mesh_object, scene, skin_rigid, smooth, world_bvh)
 
-M_CAP, M_BRIM = material("cap", (0.05, 0.05, 0.1)), material("brim", (0.05, 0.05, 0.1))
 M_HELMET, M_DARK = material("helmet", (0.05, 0.05, 0.1), 0.25), material("dark", (0.03, 0.03, 0.03), 0.5)
 M_GUARD = material("guard", (0.05, 0.05, 0.1), 0.45)
 
@@ -103,8 +103,7 @@ def headgear(body, lashes):
         activate(o); bpy.ops.object.modifier_apply(modifier="s")
         return o
 
-    cap = join([dome("Cap", 0.007, CROWN + 0.012, 0.03, M_CAP, 0.74), brim("b", 0.004, 0.068, M_BRIM, base_z + 0.002, 0.012)], "Cap")
-    skin_rigid(cap, "Head")
+    build_cap(body, eye_z)
     helm_parts = [dome("Helmet", 0.014, CROWN + 0.018, 0.075, M_HELMET, 0.72), brim("b", 0.011, 0.05, M_HELMET, base_z + 0.002, 0.01)]
     for sx in (1, -1):
         helm_parts.append(ellipsoid((sx * (rx + 0.012), cy + 0.022, base_z - 0.07), (0.012, 0.043, 0.055), M_HELMET))

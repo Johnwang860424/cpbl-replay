@@ -124,7 +124,20 @@ def bind_world(o):
     o.modifiers.new("Armature", "ARMATURE").object = arm
 
 
-def mesh_object(name, verts, faces, mat):
+class Mesh:
+    """Points, faces and where each corner lies on a picture, gathered piece by piece."""
+    def __init__(self):
+        self.verts, self.faces, self.uvs = [], [], []
+
+    def add(self, verts, faces, uvs):
+        """Faces count from the piece's own first point. Returns the number that point has got."""
+        n = len(self.verts); self.verts += verts; self.faces += [tuple(n + i for i in f) for f in faces]; self.uvs += uvs
+        return n
+
+
+def mesh_object(name, verts, faces, mat, uvs=None):
     me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces); me.update()
+    if uvs:
+        me.uv_layers.new(name="UVMap").data.foreach_set("uv", [x for f in uvs for corner in f for x in corner])
     o = bpy.data.objects.new(name, me); scene.collection.objects.link(o); me.materials.append(mat)
     return o

@@ -42,9 +42,9 @@ function sift(p, keep, fine = 500) {
   p.getIndices().setArray(new I.constructor(out)); F.compactPrimitive(p); console.log('   pieces kept', out.length / 3, 'of', I.length / 3);
 }
 await lighten('../assets/build/c.glb', 'public/models/player-lite.glb',
-  { shaded: ['Body'], Body: 4800, Hair: 1500, Jersey: 1900, Pants: 2600, Shoes: 900, Undershirt: 900, PitcherGlove: 1300, InfieldGlove: 1400, OutfieldGlove: 1300, FirstBaseMitt: 1200, CatcherMitt: 1200, CatcherMask: 2200, ChestGuard: 900, ShinGuards: 1100, Helmet: 1000, Cap: 800, Socks: 400, BatMesh: 1, '*': 1 }, ['Eyelashes'],
-  async (doc) => { // no normal maps, and half-size pictures
-    for (const m of doc.getRoot().listMaterials()) { m.setNormalTexture(null); m.setMetallicRoughnessTexture(null); m.setOcclusionTexture(null); m.getExtension('KHR_materials_specular')?.dispose(); }
+  { shaded: ['Body'], Body: 4800, Hair: 1500, Jersey: 1900, Pants: 2600, Shoes: 900, Undershirt: 900, PitcherGlove: 1300, InfieldGlove: 1400, OutfieldGlove: 1300, FirstBaseMitt: 1200, CatcherMitt: 1200, CatcherMask: 2200, ChestGuard: 900, ShinGuards: 1100, Helmet: 1000, Cap: 900, Socks: 400, BatMesh: 1, '*': 1 }, ['Eyelashes'],
+  async (doc) => { // no normal maps, half-size pictures, and none for what the page paints in one colour or draws itself
+    for (const m of doc.getRoot().listMaterials()) { m.setNormalTexture(null); if (/^(hide |cap$)/.test(m.getName())) m.setBaseColorTexture(null); m.setMetallicRoughnessTexture(null); m.setOcclusionTexture(null); m.getExtension('KHR_materials_specular')?.dispose(); }
     for (const t of doc.getRoot().listTextures()) { const img = t.getImage(), s = sharp(img), { width } = await s.metadata(); if (width > 512) t.setImage(new Uint8Array(await s.resize(512).webp({ quality: 84 }).toBuffer())).setMimeType('image/webp'); }
   });
 await lighten('../assets/build/stadium/a.glb', 'public/models/stadium-lite.glb', { Props: 1, Bowl0: 0.45, Bowl1: 0.45, '*': 1, error: 0.003 }, [], (doc) => {
