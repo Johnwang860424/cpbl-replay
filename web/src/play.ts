@@ -22,7 +22,7 @@ export class Play extends Stage {
   constructor(squad: Squad, game: Game, pa: PA, teams: Teams, marks: Mark[], hq: boolean) {
     super(squad, game, pa, teams, lastPitch(pa)!, marks, hq);
     this.ball = planBall(pa); this.walkoff = walkOff(pa); this.fielder = this.players[this.ball.fielder]; this.active = [this.fielder];
-    const lefty = pa.bh === 'L', b = this.batter, bn = this.bn, add = this.add;
+    const lefty = pa.bh === 'L', b = this.batter;
     const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, this.southpaw)); this.tContact = pitch.arrive; this.grab = this.tContact + 0.15; this.contact.copy(pitch.end);
     pitch.pos(this.tContact + pitch.beyond(1.25), this.mittAt);
 
@@ -50,7 +50,7 @@ export class Play extends Stage {
     const go = (leg: Leg, head: THREE.Vector3[], start: number, vmax: number) => { const n = legs.filter((l) => l.to === 4).indexOf(leg), path = basePath(head, leg.from, leg.to, leg.out ? 1.6 : 0, this.walkoff ? undefined : [V(0.75, 0, 1.2), V(0.5 - n * 1.3, 0, 4 + (n % 2) * 0.9)]); /* peel off behind the plate, clear of the next man */ return new Run(path.curve, start, trot ? 6 : vmax, trot ? 3 : 5, path.brake, path.touch); };
     this.movers.push({ p: b, leg: mine, from: hips, run: B.caught ? this.giveUp(hips) : go(mine, steps, this.tCut - 0.45, mine.to > 1 ? 7.9 : 7.3) });
     legs.slice(0, -1).forEach((leg, i) => {
-      const n = leg.name ?? '', p = add(squad.get(teams.bat, n, `${'一二三'[leg.from - 1]}壘跑者`, 'run', bn[n] ?? '')), tag = B.caught && leg.to > leg.from, from = tag ? BASES[leg.from].clone().lerp(leadOff(leg.from), 0.12) : leadOff(leg.from); // tags up on a fly
+      const p = this.runner(leg), tag = B.caught && leg.to > leg.from, from = tag ? BASES[leg.from].clone().lerp(leadOff(leg.from), 0.12) : leadOff(leg.from); // tags up on a fly
       this.movers.unshift({ p, leg, from, run: leg.to > leg.from ? go(leg, [from], tag ? this.tReach + 0.1 : this.tContact - 0.15 + i * 0.05, 8.1) : cutShort(pa, leg, legs) ? new Run(new THREE.CatmullRomCurve3([from, from.clone().lerp(BASES[(leg.from + 1) % 4], 0.35), from.clone().lerp(BASES[(leg.from + 1) % 4], 0.7)]), this.tContact - 0.1 + i * 0.05, 6.8, 5, 4) : null });
     });
     this.movers.sort((x, y) => y.leg.from - x.leg.from);

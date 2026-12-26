@@ -85,6 +85,16 @@ def skin_rigid(o, bone):
     m.object = arm
 
 
+def join(objs, name):
+    activate(objs[0])
+    for o in objs[1:]:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    bpy.ops.object.join()
+    objs[0].name = name
+    return objs[0]
+
+
 def smooth(a, b, x):
     t = max(0.0, min(1.0, (x - a) / (b - a)))
     return t * t * (3 - 2 * t)

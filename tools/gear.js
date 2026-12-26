@@ -2,14 +2,16 @@
 // or goes without something he needs, at any pitch; whose glove changes colour; whose team-mates' gloves have fewer than three colours
 // between them; where a ball somebody has caught or picked up does not sit in his glove; where a pitch or a ground ball goes through
 // leather on its way in; where the glove is not on the ground when it takes a ground ball, or sinks into it before or after; and where the
-// fielder folds up over the ball. Of everybody in a cap: whose head comes through it, whose eyes it covers, and whose cap does not read as his
-// team's character from the front, the right way round. An empty `wrong` means all is well.
+// fielder folds up over the ball. Of everybody in a cap or a batting helmet: whose head comes through it, whose eyes it covers, and whose does
+// not read as his team's character from the front, the right way round. Of batters and runners: whose helmet does not guard the ear that faces
+// the pitcher when he bats, or hides the other, or changes ears during a game. An empty `wrong` means all is well.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game). Only games between the two
 // teams on the page: it dresses everybody in their colours.
 // To see that it notices, set one of these first: window.__swap = ["InfieldGlove", "OutfieldGlove"], and whoever wears the one is read as
 // wearing the other; window.__dye = "a player's name", and his glove is read as another colour every other time; window.__shift = 0.05, and
-// every held ball is read as that many metres higher; window.__flip = "a player's name", and the front of his cap is read in a mirror;
-// window.__swell = 0.01, and every head is read as that many metres bigger all round.
+// every held ball is read as that many metres higher; window.__flip = "a player's name", and the front of his cap or helmet is read in a mirror;
+// window.__swell = 0.01, and every head is read as that many metres bigger all round; window.__turn = "a player's name", and his
+// helmet is read as guarding the other ear.
 // It goes by the names of the meshes and by measuring, so whether they look right is for you to see.
 async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
@@ -47,11 +49,11 @@ async () => {
     const off = p.model.getObjectByName(`${m.name}Pocket`)?.getWorldPosition(new V()).distanceTo(at) ?? 1e9;
     return near > 1.5 * BALL ? `${Math.min(99, Math.round((near - BALL) * 100))} cm off the leather` : near < BALL * 0.4 ? 'inside the leather' : facing <= 0 ? 'behind the leather' : off > BALL ? 'out of the pocket' : '';
   };
-  // ---- caps, in the space of the head's bone, in centimetres: x to his left, y up, z forward
-  const LETTER = { 兄弟: '兄', 味全: '味' }, EYES = 10.5, bone = (p) => p.bones.get('Head'), seen = new Set(), signs = new Map();
+  // ---- caps and helmets, in the space of the head's bone, in centimetres: x to his left, y up, z forward
+  const LETTER = { 兄弟: '兄', 味全: '味' }, EYES = 10.5, bone = (p) => p.bones.get('Head'), seen = new Set(), worn = new Map(), signs = new Map();
   const inHead = (m) => { const i = m.skeleton.bones.findIndex((b) => /Head$/.test(b.name)); return { i, to: m.skeleton.boneInverses[i].clone().multiply(m.bindMatrix) }; };
   const points = (m) => { const { to } = inHead(m), P = m.geometry.attributes.position; return Array.from({ length: P.count }, (_, k) => new V().fromBufferAttribute(P, k).applyMatrix4(to)); };
-  const capOf = (p) => { const all = []; p.meshes.get('Cap').traverse((m) => { if (!m.isMesh) return; const q = points(m), I = m.geometry.index; for (let f = 0; f < I.count; f += 3) all.push([q[I.getX(f)], q[I.getX(f + 1)], q[I.getX(f + 2)]]); }); return all; };
+  const shell = (p, hat) => { const all = []; p.meshes.get(hat).traverse((m) => { if (!m.isMesh) return; const q = points(m), I = m.geometry.index; for (let f = 0; f < I.count; f += 3) all.push([q[I.getX(f)], q[I.getX(f + 1)], q[I.getX(f + 2)]]); }); return all; };
   /** The skin of his head as he is built, his own face included. */
   const skull = (p, above) => {
     const out = []; p.meshes.get('Body').traverse((m) => {
@@ -61,44 +63,64 @@ async () => {
   };
   const covers = (p, cap) => {
     const low = Math.min(...cap.flat().map((q) => q.y)), head = skull(p, low), mid = head.reduce((a, q) => a.add(q), new V()).divideScalar(head.length).setY(low), out = [];
+    // sorted by the way they lie from there, all round in 48 parts, or every point would be held against every triangle
+    const N = 48, part = (q) => ((Math.atan2(q.x - mid.x, q.z - mid.z) / Math.PI + 1) / 2) * N, ways = Array.from({ length: N }, () => []);
+    for (const t of cap) { const at = t.map(part), lo = Math.min(...at), hi = Math.max(...at); if (hi - lo > N / 4) ways.forEach((w) => w.push(t)); else for (let k = Math.floor(lo - 0.01); k <= hi + 0.01; k++) ways[(k + N) % N].push(t); }
     for (const q of head) { // on the way out from the middle of the head to its skin there must be no cloth
       const d = q.clone().sub(mid); d.setLength(d.length() + (window.__swell ?? 0) * 100);
-      for (const [a, b0, c0] of cap) { const b = b0.clone().sub(a), c = c0.clone().sub(a), h = d.clone().cross(c), det = b.dot(h); if (Math.abs(det) < 1e-9) continue; const w = mid.clone().sub(a), u = w.dot(h) / det; if (u < 0 || u > 1) continue; const e = w.cross(b), v = d.dot(e) / det, x = c.dot(e) / det; if (v >= 0 && u + v <= 1 && x > 0 && x < 1) { out.push((1 - x) * d.length()); break; } }
+      for (const [a, b0, c0] of ways[Math.floor(part(q)) % N]) { const b = b0.clone().sub(a), c = c0.clone().sub(a), h = d.clone().cross(c), det = b.dot(h); if (Math.abs(det) < 1e-9) continue; const w = mid.clone().sub(a), u = w.dot(h) / det; if (u < 0 || u > 1) continue; const e = w.cross(b), v = d.dot(e) / det, x = c.dot(e) / det; if (v >= 0 && u + v <= 1 && x > 0 && x < 1) { out.push((1 - x) * d.length()); break; } }
     }
     return out.length ? Math.max(...out) : 0;
   };
   /** A character as black on nothing, seen through a window `VIEW` points wide round its middle, every other point. */
   const VIEW = 88, sign = (c, flip, px) => { const key = c + flip + px; if (!signs.has(key)) { const cv = document.createElement('canvas'); cv.width = cv.height = VIEW; const g = cv.getContext('2d', { willReadFrequently: true }); if (flip) { g.translate(VIEW, 0); g.scale(-1, 1); } g.font = `800 ${px}px "Noto Sans TC","Microsoft JhengHei",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(c, VIEW / 2, VIEW / 2); const d = g.getImageData(0, 0, VIEW, VIEW).data; signs.set(key, Array.from({ length: (VIEW / 2) ** 2 }, (_, i) => d[(Math.floor(i / (VIEW / 2)) * 2 * VIEW + (i % (VIEW / 2)) * 2) * 4 + 3] / 255)); } return signs.get(key); };
   const alike = (a, b) => { const n = a.length, ma = a.reduce((x, y) => x + y) / n, mb = b.reduce((x, y) => x + y) / n; let ab = 0, aa = 0, bb = 0; for (let i = 0; i < n; i++) { const x = a[i] - ma, y = b[i] - mb; ab += x * y; aa += x * x; bb += y * y; } return ab / Math.sqrt(aa * bb || 1); };
-  /** What the front of his cap says: the character that fits best, how well (0-1), whether in a mirror, and how far off the middle (cm). */
+  /** What the front of his cap or helmet says: the character that fits best, how well (0-1), whether in a mirror, and how far off the middle (cm). */
   const reads = (p, cap) => {
     const { renderer, scene } = window.__dbg, N = 160, HALF = 5.5, was = p.root.parent, shown = p.root.visible, screen = {}, front = cap.flat().filter((q) => Math.abs(q.x) < 3), high = Math.max(...front.map((q) => q.y));
-    scene.add(p.root); p.root.visible = true; const tag = p.tag.visible; p.tag.visible = false; p.root.updateWorldMatrix(true, true); const M = bone(p).matrixWorld, size = new V().setFromMatrixScale(M).x, at = new V(0, high - 5.5, 0).applyMatrix4(M), ahead = new V(0, 0, 1).transformDirection(M), up = new V(0, 1, 0).transformDirection(M);
+    // read out on the infield, where nobody stands before him
+    const stood = p.root.position.clone(); scene.add(p.root); p.root.position.set(9, 0, -11); p.root.visible = true; const tag = p.tag.visible; p.tag.visible = false; p.root.updateWorldMatrix(true, true); const M = bone(p).matrixWorld, size = new V().setFromMatrixScale(M).x, at = new V(0, high - 5.5, 0).applyMatrix4(M), ahead = new V(0, 0, 1).transformDirection(M), up = new V(0, 1, 0).transformDirection(M);
     const c = camera.clone(); c.clearViewOffset(); c.position.copy(at).addScaledVector(ahead, 200 * size); c.up.copy(up); c.near = 170 * size; c.far = 200 * size; c.fov = (Math.atan(HALF / 190) * 360) / Math.PI; c.aspect = 1; c.lookAt(at); c.updateProjectionMatrix(); c.updateMatrixWorld();
+    const gloss = []; p.root.traverse((o) => { if (o.isMesh && o.material.roughness !== undefined) { gloss.push([o.material, o.material.roughness]); o.material.roughness = 1; } }); // a gleam across the letter would spoil the reading
     renderer.getSize({ set: (w, h) => Object.assign(screen, { w, h }) }); renderer.setSize(N, N, false); renderer.render(scene, c); const cv = document.createElement('canvas'); cv.width = cv.height = N; const g = cv.getContext('2d', { willReadFrequently: true }); if (p.name === window.__flip) { g.translate(N, 0); g.scale(-1, 1); } g.drawImage(renderer.domElement, 0, 0, N, N); renderer.setSize(screen.w, screen.h, false);
-    was?.add(p.root); if (!was) p.root.removeFromParent(); p.root.visible = shown; p.tag.visible = tag;
+    for (const [m, r] of gloss.reverse()) m.roughness = r;
+    p.root.position.copy(stood); was?.add(p.root); if (!was) p.root.removeFromParent(); p.root.visible = shown; p.tag.visible = tag;
     const d = g.getImageData(0, 0, N, N).data, px = (x, y) => [0, 1, 2].map((k) => d[(y * N + x) * 4 + k]), cloth = [40, 60, 80].flatMap((y) => [px(22, y), px(138, y)]).sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2])[3], far = Float32Array.from({ length: N * N }, (_, i) => Math.hypot(...px(i % N, Math.floor(i / N)).map((v, k) => v - cloth[k])));
     let best = { fit: 0 }; for (let dy = 0; dy < N - VIEW; dy += 4) for (let dx = 0; dx < N - VIEW; dx += 4) { const part = Array.from({ length: (VIEW / 2) ** 2 }, (_, i) => far[(dy + Math.floor(i / (VIEW / 2)) * 2) * N + dx + (i % (VIEW / 2)) * 2]); for (const c of Object.values(LETTER)) for (const flip of [false, true]) for (const size of [68, 75]) { const fit = alike(part, sign(c, flip, size)); if (fit > best.fit) best = { fit, c, flip, off: ((dx + VIEW / 2 - N / 2) / N) * 2 * HALF }; } }
     return best;
   };
-  const checkCap = (p, where) => {
-    const all = capOf(p), out = covers(p, all), 
-      over = Math.min(...all.flat().filter((q) => Math.abs(q.x) < 4.5 && q.z > 5).map((q) => q.y)) - EYES, /* how far the front of the cap stays above the eyes */ want = LETTER[p.team.name], got = reads(p, all);
-    if (out > 0.05) note('head comes through the cap', `${where} ${p.name} ${(out * 10).toFixed(1)} mm`); if (over < 1.2) note('cap over the eyes', `${where} ${p.name} ${Math.round(over * 10)} mm above them`);
-    if (got.fit < 0.7 || Math.abs(got.off) > 0.6) note('cap without a letter in the middle of its front', `${where} ${p.name} ${got.fit.toFixed(2)} ${got.off?.toFixed(1)}`); else if (got.c !== want || got.flip) note(`cap reads ${got.c}${got.flip ? ' in a mirror' : ''}, should read ${want}`, `${where} ${p.name}`); caps++;
+  /** Which of his ears the helmet guards, as he stands in the world: a mirrored model wears the one made for the other side. */
+  const guarded = (p) => {
+    const all = shell(p, 'Helmet'), skin = skull(p, 5).filter((q) => q.y < 11), M = bone(p).matrixWorld, found = [];
+    const hidden = (x, y, z, s) => all.some(([a, b, c]) => { const e = (i, j) => (j.y - i.y) * (z - i.z) - (j.z - i.z) * (y - i.y), u = e(a, b), v = e(b, c), w = e(c, a); if (!((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0)) || !(u + v + w)) return false; return s * ((a.x * v + b.x * w + c.x * u) / (u + v + w)) > s * x; }); // seen from that side, straight on
+    for (const s of [1, -1]) {
+      const tip = skin.reduce((a, q) => (s * q.x > s * a.x ? q : a)), mid = tip.y - 1.4; // it stands out most above its middle
+      const around = [200, 225, 250, 270, 290, 315, 340].flatMap((d) => [2.9, 3.5].map((r) => hidden(tip.x - s * 2, mid + r * Math.sin((d * Math.PI) / 180), tip.z + r * Math.cos((d * Math.PI) / 180), s))).filter(Boolean).length / 14; // beside and below it, clear of the hole
+      if (around > 0.8) found.push(s); else if (around > 0.3 || [tip.y, mid].some((y) => hidden(tip.x, y, tip.z, s))) found.push(s, 'half');
+    }
+    return found.length === 1 ? (found[0] > 0 === M.determinant() > 0 ? 'left' : 'right') : found.length ? 'more than one' : 'no';
   };
-  let people = 0, pitches = 0, pas = 0, held = 0, caps = 0;
+  const checkHat = (p, hat, where) => {
+    const all = shell(p, hat), out = covers(p, all), kind = hat.toLowerCase(),
+      over = Math.min(...all.flat().filter((q) => Math.abs(q.x) < 4.5 && q.z > 5).map((q) => q.y)) - EYES, /* how far the front of the cap stays above the eyes */ want = LETTER[p.team.name], got = reads(p, all);
+    if (out > 0.05) note(`head comes through the ${kind}`, `${where} ${p.name} ${(out * 10).toFixed(1)} mm`); if (over < 1.2) note(`${kind} over the eyes`, `${where} ${p.name} ${Math.round(over * 10)} mm above them`);
+    if (got.fit < 0.7 || Math.abs(got.off) > 0.6) note(`${kind} without a letter in the middle of its front`, `${where} ${p.name} ${got.fit.toFixed(2)} ${got.off?.toFixed(1)}`); else if (got.c !== want || got.flip) note(`${kind} reads ${got.c}${got.flip ? ' in a mirror' : ''}, should read ${want}`, `${where} ${p.name}`); hats++;
+  };
+  let people = 0, pitches = 0, pas = 0, held = 0, hats = 0;
   for (const [id, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
-    const game = await fetch(`games/${id}.json`).then((r) => r.json()), hides = new Map(), sides = new Map();
+    const game = await fetch(`games/${id}.json`).then((r) => r.json()), hides = new Map(), sides = new Map(), ears = new Map(), KNOWN = { 岳政華: 'L' }; // he only runs
+    const bats = (name, i) => { const own = game.pas.filter((q) => q.batter === name); return (own.filter((q) => q.i <= i).at(-1) ?? own[0])?.bh ?? KNOWN[name] ?? 'R'; };
     for (const i of only ?? game.pas.map((p) => p.i)) {
-      const [bats, fields] = game.pas[i].half ? [game.home, game.away] : [game.away, game.home], one = new AtBat(squad, game, game.pas[i], { ...teams, bat: club(bats), field: club(fields) }, hq), at = `${id.replace('CPBL-2026-', '')} #${i}`; pas++;
+      const [batting, fielding] = game.pas[i].half ? [game.home, game.away] : [game.away, game.home], one = new AtBat(squad, game, game.pas[i], { ...teams, bat: club(batting), field: club(fielding) }, hq), at = `${id.replace('CPBL-2026-', '')} #${i}`; pas++;
       for (const s of one.scenes) {
         pitches++; s.update(s.tContact, camera);
         const cast = [...s.players.slice(0, 9).map((p, k) => [p, ...FIELD[k]]), [s.batter, '打者', ['Helmet']], [s.ump, '主審', ['CatcherMask']], ...s.movers.map((m) => [m.p, '跑者', ['Helmet']]), ...s.mates.map((m) => [m.p, '隊友', ['Cap']])];
         for (const p of s.players) if (!cast.some(([q]) => q === p)) cast.push([p, '不明', []]);
         for (const [p, part, want] of new Map(cast.map((c) => [c[0], c])).values()) {
           people++; const has = wears(p), should = [...want].sort().join(' + ') || 'nothing'; if (has !== should) note(`${part}: wears ${has}, should wear ${should}`, `${at} ${p.name}`);
-          if (names(p).includes('Cap') && !seen.has(p.name)) { seen.add(p.name); checkCap(p, at); }
+          for (const hat of ['Cap', 'Helmet']) if (names(p).includes(hat) && !seen.has(p.name + hat + p.mirror)) { seen.add(p.name + hat + p.mirror); checkHat(p, hat, at); }
+          if (!names(p).includes('Helmet')) continue; if (!worn.has(p)) worn.set(p, guarded(p)); let ear = worn.get(p); if (p.name === window.__turn) ear = ear === 'left' ? 'right' : 'left';
+          const facing = bats(p.name, i) === 'L' ? 'right' : 'left'; if (ear !== facing) note(`${part}: helmet guards ${ear} ear, should guard his ${facing}`, `${at} ${p.name}`); if ((ears.get(p.name) ?? ear) !== ear) note('helmet changes ears', `${at} ${p.name}`); ears.set(p.name, ear);
         }
         for (const p of s.players.slice(0, 9)) { const m = leather(p); if (!m || !p.name) continue; const hide = p.name === window.__dye && pas % 2 ? 'dyed' : m.material.color.getHexString(); if ((hides.get(p.name) ?? hide) !== hide) note('glove changes colour', `${at} ${p.name}`); hides.set(p.name, hide); const side = `${id.slice(-2)} ${game.pas[i].half ? game.away : game.home}`; if (!sides.has(side)) sides.set(side, new Set()); sides.get(side).add(hide); }
         // whoever ends up with the ball, and when he has it
@@ -116,6 +138,6 @@ async () => {
     }
     if (!only) for (const [side, set] of sides) if (set.size < 3) note('team-mates\' gloves look alike', `${side}: ${set.size} colours`);
   }
-  return { checked: `${pas} plate appearances, ${pitches} pitches, ${people} people, ${held} looks at a held ball, ${caps} caps, ${hq ? 'high' : 'light'} quality`, seconds: Math.round((performance.now() - began) / 1000),
+  return { checked: `${pas} plate appearances, ${pitches} pitches, ${people} people, ${held} looks at a held ball, ${hats} caps and helmets, ${hq ? 'high' : 'light'} quality`, seconds: Math.round((performance.now() - began) / 1000),
     wrong: Object.fromEntries([...wrong].map(([k, v]) => [k, `${v.size} times: ${[...v].slice(0, 6).join(', ')}${v.size > 6 ? ' …' : ''}`])) };
 }

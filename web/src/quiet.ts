@@ -46,7 +46,7 @@ export class Quiet extends Stage {
     // --- runners: a lead while the count goes on, a trot to first (and on, if forced) after ball four
     const JOG = 4.8, legs = last ? legsOf(pa) : legsAt(ev), mine = legs.find((l) => l.from === 0), walks = last && !!mine; if (walks) { this.tGo = tc + (deed === 'hurt' ? 1.25 : 0.95); this.tDrop = this.tGo - 0.45; }
     legs.filter((l) => l.from).forEach((leg) => {
-      const n = leg.name ?? '', p = this.add(squad.get(teams.bat, n, `${'一二三'[leg.from - 1]}壘跑者`, 'run', this.bn[n] ?? '')), from = leadOff(leg.from); let run: Run | null = null;
+      const p = this.runner(leg), from = leadOff(leg.from); let run: Run | null = null;
       const off = leg.how && leg.how !== 'ADVANCE' ? (pitch ? this.tRelease - 0.25 : 0.7) : pitch ? tc + 0.35 : 0.9; // a thief goes with the pitcher, the others once they see a chance
       if (leg.to > leg.from) {
         const path = basePath([from], leg.from, leg.to, leg.out ? 1.6 : 0, this.walkoff ? undefined : [V(0.75, 0, 1.2), V(0.5, 0, 4)]), free = !walks || (!!leg.how && leg.how !== 'ADVANCE');

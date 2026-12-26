@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
-import { capTexture, WHITE } from './caps';
+import { capTexture, helmetTexture, WHITE } from './headwear';
 import { FONT, letter } from './lettering';
 import { gloveLeather, lookFor, playerLook, skinMaterial } from './looks';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
@@ -54,6 +54,9 @@ function nameTag(name: string, sub: string) {
 /** A plain white picture on the lettering's coordinates, so cloth without letters shares the jersey's program. */
 const BLANK = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.channel = 1; t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; })();
 
+/** For a picture without relief of its own: it then shares a program with those that have one. */
+const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
+
 export class Player {
   root = new THREE.Group();
   tag: THREE.Sprite; tagged = true;
@@ -79,8 +82,8 @@ export class Player {
       helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
       wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
     };
-    // leather and caps, which the page colours over their own pictures, share one program
-    const overPictures = (src: THREE.MeshStandardMaterial, color: THREE.Color | string, map: THREE.Texture | null, rough: number) => new THREE.MeshStandardMaterial({ color, map, normalMap: hq ? src.normalMap : null, roughness: rough, side: THREE.DoubleSide, shadowSide: THREE.BackSide, forceSinglePass: true });
+    // leather, caps and helmets share one program
+    const overPictures = (src: THREE.MeshStandardMaterial, color: THREE.Color | string, map: THREE.Texture | null, rough: number) => new THREE.MeshStandardMaterial({ color, map, normalMap: hq ? src.normalMap ?? FLAT : null, roughness: rough, side: THREE.DoubleSide, shadowSide: THREE.BackSide, forceSinglePass: true });
     this.wood = mats.wood; const hide = new THREE.Color(gloveLeather(name));
     const look = name ? playerLook(name) : lookFor(`extra ${seed}`);
     const show = new Set([...COMMON, ...KITS[kit]]), shape = { ...look.shape, Guarded: kit === 'catch' ? 1 : 0 }; // the shirt lies flat under a chest guard
@@ -93,6 +96,7 @@ export class Player {
       else if (mats[src.name]) mesh.material = mats[src.name];
       else if (src.name.startsWith('hide ')) mesh.material = overPictures(src, hq ? hide.clone().multiplyScalar(1 / IN_PICTURE) : hide, hq ? src.map : null, 0.55);
       else if (src.name === 'cap') mesh.material = overPictures(src, '#ffffff', capTexture(team, mirror, hq ? src.map : null), 0.85);
+      else if (src.name === 'shell') mesh.material = overPictures(src, '#ffffff', helmetTexture(team, mirror, hq), 0.22);
       else mesh.material = new THREE.MeshStandardMaterial({ map: src.map, normalMap: hq ? src.normalMap : null, roughness: src.name === 'Ch38_body' ? 0.55 : src.roughness, side: THREE.DoubleSide, shadowSide: THREE.BackSide, transparent: src.transparent, alphaTest: src.alphaTest, depthWrite: src.depthWrite, forceSinglePass: true });
       if (mesh.morphTargetDictionary) for (const [k, v] of Object.entries(shape)) { const i = mesh.morphTargetDictionary[k]; if (i !== undefined) mesh.morphTargetInfluences![i] = v; }
       // Multi-material meshes load as a named group with unnamed children.
@@ -120,7 +124,8 @@ export class Player {
       if (!top.visible) return;
       top.traverse((o) => {
         const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return; const mat = m.material as THREE.MeshStandardMaterial; m.castShadow = name === 'Jersey' || name === 'BatMesh';
-        if (name === 'Body' || name === 'Jersey') { this.bake(m); return; } if (name === 'BatMesh' || name === 'Hair' || name === 'Helmet') return;
+        if (name === 'Body' || name === 'Jersey') { this.bake(m); return; } if (name === 'BatMesh' || name === 'Hair') return;
+        if (name === 'Helmet') { if (mat.map) return; m.visible = false; } // its shell stays as it is, for the gloss
         plain.push({ mesh: m, color: name === 'Shoes' ? new THREE.Color('#17181b') : mat.color, pictured: name === 'Cap' }); verts += m.geometry.attributes.position.count; tris += m.geometry.index!.count;
       });
       if (!['Body', 'Jersey', 'BatMesh', 'Hair', 'Helmet'].includes(name)) { top.visible = false; this.worn.add(name); }

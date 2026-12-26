@@ -29,6 +29,7 @@ bash blender/stadium.sh    # 球場，含光影烘焙（加 quick 可快速預�
 
 # 只有加入新球員時才需要：分配固定外觀，讓同隊球員容易分辨
 cd web && node ../pipeline/assign-looks.mjs && cd ..
+# 有人整場只跑壘、沒有打擊時，把他的打擊邊和來源補進 web/src/hands.json，否則戴右打的頭盔
 
 # 3. 播放器
 cd web && npm run dev

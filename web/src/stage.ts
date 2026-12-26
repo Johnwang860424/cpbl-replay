@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { BASES, MOUND_H, SPOTS } from './diamond.ts';
 import { moundHeight } from './field';
+import { batsLeft } from './hands';
 import { FONT } from './lettering';
 import type { Ev, Game, Leg, PA } from './plan.ts';
 import { Player, type Kit, type Team } from './player';
@@ -89,7 +90,10 @@ export abstract class Stage {
   mates: { p: Player; run: Run }[] = [];
   protected add = (p: Player) => { this.players.push(p); return p; };
 
-  constructor(protected squad: Squad, game: Game, readonly pa: PA, protected teams: Teams, readonly pitchEv: Ev, marks: Mark[], protected hq: boolean) {
+  /** A man already on base, wearing the helmet he bats in. */
+  protected runner(leg: Leg) { const n = leg.name ?? ''; return this.add(this.squad.get(this.teams.bat, n, `${'一二三'[leg.from - 1]}壘跑者`, 'run', this.bn[n] ?? '', batsLeft(this.game, this.pa, n))); }
+
+  constructor(protected squad: Squad, protected game: Game, readonly pa: PA, protected teams: Teams, readonly pitchEv: Ev, marks: Mark[], protected hq: boolean) {
     squad.on = null; squad.hideAll(); this.southpaw = (pitchEv.ph ?? pa.ph) === 'L';
     this.bn = pa.half ? game.numbers.home : game.numbers.away; const fn = pa.half ? game.numbers.away : game.numbers.home, names = pitchEv.field ?? pa.field ?? [];
     SPOTS.forEach(([role, x, z], i) => {

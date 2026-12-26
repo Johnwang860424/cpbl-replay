@@ -14,31 +14,37 @@ ABOVE_EYES = 4.9             # height of the front edge
 TALL, TILT = 9.2, 4.6        # the crown above its front edge; how much lower the edge is at the back
 ROOM = 0.45                  # between scalp and cloth
 BRIM, CORNER = 7.3, 66       # how far it stands out in front; where it meets the crown, in degrees
-PX, WIDE, HIGH = 17.25, 768, 480                      # pixels per cm and size of the picture. CAP in caps.ts paints it by the parts below
+PX, WIDE, HIGH = 17.25, 768, 480                      # pixels per cm and size of the picture. headwear.ts paints it by the parts below
 CROWN_FROM, FRONT, SIDES = 10.0, WIDE / PX / 4, WIDE / PX * 3 / 4      # the crown lies above this line, its two pieces about these ones
 BRIM_FROM, BAND, BUTTON = 0.6, (24, 41, 0.4, 2.6), (27.0, 6.2)
 ROOM_UP = HIGH / PX - CROWN_FROM - 0.4               # for a piece of the crown. The sides are 4% taller and drawn that much shorter
 ROUND, ROWS = 72, 18
 
 
-class Crown:
-    def __init__(self, head, front):
-        """`head` is searched for the scalp; `front` is the middle of the front edge's height, straight above the ears."""
-        self.front = front; ways = np.linspace(-math.pi, math.pi, 73)[:-1]; out = []
+class Ring:
+    """How far a hat's outside is from the middle of the head, all the way round."""
+    def __init__(self, head, front, edge, room):
+        """`head` is searched for the scalp from `edge` up; `front` is the middle of the front edge's height, straight above the ears."""
+        ways = np.linspace(-math.pi, math.pi, 73)[:-1]; out = []
         for a in ways:
             d = Vector((math.sin(a), -math.cos(a), 0)); far = 0
-            for z in np.arange(self.edge(a), 6.5, 0.5):
+            for z in np.arange(edge(a), 6.5, 0.5):
                 o = front + Vector((0, 0, z)) * 0.01; hit = head.ray_cast(o + d * 0.3, -d)[0]
                 far = max(far, (hit - o).length * 100 if hit else 0)
             out.append(far)
-        waves = np.stack([np.cos(k * ways) for k in range(5)], 1); fit = np.linalg.lstsq(waves, np.array(out), rcond=None)[0]
-        fit[0] += max(0, (np.array(out) - waves @ fit).max()) + ROOM; self.waves = fit
+        waves = np.stack([np.cos(k * ways) for k in range(5)], 1); self.waves = np.linalg.lstsq(waves, np.array(out), rcond=None)[0]
+        self.waves[0] += max(0, (np.array(out) - waves @ self.waves).max()) + room
+
+    def __call__(self, a):
+        return float(sum(w * math.cos(k * a) for k, w in enumerate(self.waves)))
+
+
+class Crown:
+    def __init__(self, head, front):
+        self.ring = Ring(head, front, self.edge, ROOM)
 
     def edge(self, a):
         return -TILT * (1 - math.cos(a)) / 2
-
-    def ring(self, a):
-        return float(sum(w * math.cos(k * a) for k, w in enumerate(self.waves)))
 
     def at(self, a, t):
         """A point of the cloth: t is 0 at the edge and 1 at the button."""

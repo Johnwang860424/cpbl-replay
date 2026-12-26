@@ -2,21 +2,12 @@
 import bmesh, bpy, math
 from mathutils import Vector
 from caps import build_cap
+from helmets import build_helmet
 from gloves import build_glove, catcher, first_base, infield, outfield, pitcher
-from rig import (PFX, activate, bind_world, copy_weights, material, mesh_object, scene, skin_rigid, smooth, world_bvh)
+from rig import (PFX, activate, bind_world, copy_weights, join, material, mesh_object, scene, skin_rigid, smooth, world_bvh)
 
 M_HELMET, M_DARK = material("helmet", (0.05, 0.05, 0.1), 0.25), material("dark", (0.03, 0.03, 0.03), 0.5)
 M_GUARD = material("guard", (0.05, 0.05, 0.1), 0.45)
-
-
-def join(objs, name):
-    activate(objs[0])
-    for o in objs[1:]:
-        o.select_set(True)
-    bpy.context.view_layer.objects.active = objs[0]
-    bpy.ops.object.join()
-    objs[0].name = name
-    return objs[0]
 
 
 def tube(points, r, mat, name="tube"):
@@ -80,35 +71,8 @@ def headgear(body, lashes):
         return o
 
 
-    def brim(name, grow, length, mat, z, droop):
-        bm = bmesh.new()
-        n, k = 28, 7
-        grid = []
-        for j in range(k + 1):
-            row = []
-            for i in range(n + 1):
-                a = math.radians(-68 + 136 * i / n)
-                reach = length * (j / k) * math.cos(a * 0.92) ** 0.55
-                x = (rx + grow) * math.sin(a)
-                y = cy - (ry + grow) * math.cos(a) - reach
-                row.append(bm.verts.new((x, y, z - droop * (x / rx) ** 2 - 0.16 * reach)))
-            grid.append(row)
-        for j in range(k):
-            for i in range(n):
-                bm.faces.new((grid[j][i], grid[j][i + 1], grid[j + 1][i + 1], grid[j + 1][i]))
-        me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
-        o = bpy.data.objects.new(name, me); scene.collection.objects.link(o)
-        me.materials.append(mat)
-        s = o.modifiers.new("s", "SOLIDIFY"); s.thickness = 0.004; s.offset = 0
-        activate(o); bpy.ops.object.modifier_apply(modifier="s")
-        return o
-
     build_cap(body, eye_z)
-    helm_parts = [dome("Helmet", 0.014, CROWN + 0.018, 0.075, M_HELMET, 0.72), brim("b", 0.011, 0.05, M_HELMET, base_z + 0.002, 0.01)]
-    for sx in (1, -1):
-        helm_parts.append(ellipsoid((sx * (rx + 0.012), cy + 0.022, base_z - 0.07), (0.012, 0.043, 0.055), M_HELMET))
-    helmet = join(helm_parts, "Helmet")
-    skin_rigid(helmet, "Head")
+    build_helmet(body, eye_z, M_DARK)
 
     fy = min(c.y for c in hv)
     cage = [dome("Mask", 0.015, CROWN + 0.018, 0.085, M_HELMET, 0.72)]
