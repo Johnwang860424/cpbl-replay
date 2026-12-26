@@ -215,6 +215,15 @@ export class Player {
     this.begin(); const foot = this.bones.get(side + 'Foot')!, sole = this.rot(foot).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.mirror ? -yaw : yaw));
     this.bend(side + 'UpLeg', side + 'Leg', side + 'Foot', ankle, 1, soft); this.orient(foot, sole, 1);
   }
+  /** How far his hips are too high for both legs to get to these ankles with the knees still bent. */
+  short(ankles: THREE.Vector3[]) {
+    return Math.max(...ankles.map((ankle, i) => {
+      const [hip, knee, foot] = ['UpLeg', 'Leg', 'Foot'].map((n) => this.bonePos((i ? 'Right' : 'Left') + n)), leg = 0.95 * (hip.distanceTo(knee) + knee.distanceTo(foot)), out = Math.hypot(hip.x - ankle.x, hip.z - ankle.z);
+      return hip.y - ankle.y - Math.sqrt(Math.max(0, leg * leg - out * out));
+    }));
+  }
+  /** Let the hips down by so many metres. */
+  sink(by: number) { this.model.position.y -= by; this.root.updateWorldMatrix(true, true); }
   /** Two-bone IK. */
   private bend(upper: string, lower: string, end: string, target: THREE.Vector3, w: number, soft = 0) {
     this.begin();

@@ -214,7 +214,7 @@ export class Play extends Stage {
     const F = this.fielder, { chaseStart: start, tReach: tr } = this; if (t < start) return this.poised(t);
     const turn = wrap(this.chaseYaw - this.facing);
     this.shift(F, t, start, this.tSet, tr + 1, (q) => {
-      F.unpin(); F.root.position.copy(this.chaseA).lerp(this.stand, ss(start, this.tSet, q)); F.root.rotation.y = this.facing + turn * ss(start, Math.min(this.tSet, start + Math.max(0.5, Math.abs(turn) / 3)), q);
+      F.unpin(); F.root.position.copy(this.chaseA).lerp(this.stand, ss(start, this.tSet, q)); F.root.rotation.y = this.facing + turn * ss(start, Math.min(this.tSet, start + Math.max(0.5, 0.65 * (this.tSet - start))), q);
       const idle = this.stanceFrame(q); if (F === this.pitcher && q < start + 0.4) F.pose('pitch_b', this.pitchFrame(q), 'field_idle', idle, ss(start, start + 0.4, q)); else F.pose('field_idle', idle);
       F.blendTo('scoop', 40, this.bent(q)); F.pinHips();
     });
