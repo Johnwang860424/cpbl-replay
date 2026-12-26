@@ -79,7 +79,7 @@ export class Player {
     const mats: Record<string, THREE.Material> = {
       jersey: Object.assign(std('#ffffff', 0.86, normal), { map: jerseyTexture(team, name, num, mirror, hq) }),
       pants: std(team.pants, 0.88), undershirt: std(team.trim, 0.85, normal), socks: std(team.trim, 0.9),
-      helmet: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
+      mask: std(team.cap, 0.22), guard: Object.assign(std(team.trim, 0.42), { side: THREE.DoubleSide }),
       wood: std(seed % 2 ? '#c79a62' : '#3b2417', 0.38), dark: std('#15171b', 0.5),
     };
     // leather, caps and helmets share one program

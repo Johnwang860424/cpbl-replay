@@ -4,11 +4,11 @@ import type { Team } from './player';
 
 /** The cap's picture in centimetres, as caps.py lays it out: x from the left, y from the bottom. The band is [left, right, top]. */
 const WIDE = 768 / 17.25, HIGH = 480 / 17.25, CROWN_FROM = 10, FRONT = WIDE / 4, BAND = [24, 41, 2.6];
-/** How tall the letter in front is, and how far its middle is above the edge, in centimetres. */
-const LETTER_TALL = 5.2, LETTER_UP = 4.4;
+/** How tall the letter in front of a cap is, and how far its middle is above the edge, in centimetres. */
+const CAP_LETTER = 5.2, LETTER_UP = 4.4;
 /** The square in front of a helmet that has a picture, as helmets.py lays it out, and the letter in its middle. */
 const SQUARE = 13, HELMET_LETTER = 4.9;
-/** A white spot in the picture, for whatever shares the light version's one material without a picture of its own. */
+/** A white spot in the cap's picture, for whatever shares the light version's one material without a picture of its own. */
 export const WHITE = [1022 / 1024, 639 / 640] as const;
 
 const made = new Map<string, THREE.CanvasTexture>();
@@ -21,7 +21,7 @@ const picture = (key: string, W: number, H: number, draw: (g: CanvasRenderingCon
 };
 /**
  * The first character of the team's name, in the ink of the jersey, or the jersey's own colour where the ink would not show on the cap.
- * A left-hander is a mirrored model, so his is drawn mirrored to read correctly.
+ * Whoever bats or throws left is a mirrored model, so his is drawn mirrored to read correctly.
  */
 const front = (g: CanvasRenderingContext2D, t: Team, mirror: boolean, x: number, y: number, px: number) => {
   const ink = Math.abs(shade(t.ink) - shade(t.cap)) > 0.1 ? t.ink : t.jersey;
@@ -40,7 +40,7 @@ export function capTexture(t: Team, mirror: boolean, cloth: THREE.Texture | null
     g.fillStyle = t.trim; g.fillRect(0, 0, W, H); g.fillStyle = t.cap; g.fillRect(0, 0, W, edge);
     g.fillStyle = '#17191d'; g.fillRect((BAND[0] - 0.2) * cm, (HIGH - BAND[2] - 0.2) * cm, (BAND[1] - BAND[0] + 0.4) * cm, H);
     if (cloth) { g.globalCompositeOperation = 'multiply'; g.drawImage(cloth.image as CanvasImageSource, 0, 0, W, H); g.globalCompositeOperation = 'source-over'; }
-    front(g, t, mirror, FRONT * cm, edge - LETTER_UP * cm, LETTER_TALL * cm);
+    front(g, t, mirror, FRONT * cm, edge - LETTER_UP * cm, CAP_LETTER * cm);
     g.fillStyle = '#fff'; g.fillRect(W - 4, H - 4, 4, 4);
   });
 }

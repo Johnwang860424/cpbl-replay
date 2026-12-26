@@ -8,14 +8,14 @@ import math
 from collections import Counter
 import numpy as np
 from mathutils import Vector
-from caps import Ring
+from caps import Ring, brow
 from pictures import ramp
 from rig import Mesh, join, material, mesh_object, skin_rigid, world_bvh
 
 ABOVE_EYES = 4.7                  # height of the front edge
 TALL, LOWEST = 9.8, -13.0        # the shell above its front edge, and below it before it is cut
 ROOM = 1.6                        # between the scalp and the outside
-THICK, PADDING = 0.42, 0.75
+THICK, PADDING = 0.42, 0.75       # of the shell, and of the padding at its fullest
 BRIM, CORNER = 5.6, 57            # how far the brim stands out in front; where it meets the shell
 # the lower edge all the way round, as angle and height: past his left ear it drops into the flap, over the right one it only bows
 EDGE = ((0, 0), (30, 0), (48, -0.2), (59, -1.0), (64, -2.4), (63.5, -4.2), (59, -6.0), (55.5, -7.6), (55, -9.2), (59, -10.9), (68, -12.0), (81, -12.3), (96, -11.9), (112, -10.9), (128, -10.2),
@@ -45,7 +45,7 @@ def rounded(points, steps=8):
 
 class Shell:
     def __init__(self, head, front):
-        self.ring = Ring(head, front, lambda a: 0, ROOM); line = rounded(EDGE); self.line = np.concatenate([line - (360, 0), line, line + (360, 0)]); self.degree = math.radians(self.ring(math.pi / 2))
+        self.ring = Ring(head, front, lambda a: 0, ROOM); line = rounded(EDGE); self.line = np.concatenate([line - (360, 0), line, line + (360, 0)]); self.per_degree = math.radians(self.ring(math.pi / 2))      # cm round the side
 
     def at(self, deg, z):
         """The outside, z cm above the height of the front edge."""
@@ -62,11 +62,13 @@ class Shell:
         front = self.line[(np.abs(self.line[:, 0]) < CORNER + 2) & (self.line[:, 1] > -1.5)]; return float(np.interp(deg, *front.T))
 
     def above_edge(self, deg, z):
-        q = (self.line - (deg, z)) * (self.degree, 1); d, e = q[:-1], np.diff(q, axis=0); t = np.clip(-(d * e).sum(1) / (e * e).sum(1), 0, 1); near = np.hypot(*(d + e * t[:, None]).T).min()
+        """How far a point is from the lower edge, below 0 if it lies under it."""
+        q = (self.line - (deg, z)) * (self.per_degree, 1); d, e = q[:-1], np.diff(q, axis=0); t = np.clip(-(d * e).sum(1) / (e * e).sum(1), 0, 1); near = np.hypot(*(d + e * t[:, None]).T).min()
         over = (d[:, 0] <= 0) != (q[1:, 0] <= 0); height = d[over, 1] - d[over, 0] * e[over, 1] / e[over, 0]
         return near if np.count_nonzero(height < 0) % 2 else -near          # inside if it lies above an odd number of edges
 
     def beside(self, slot, p):
+        """How far a point is from a slot, below 0 within it."""
         a, b = self.at(*slot[0]), self.at(*slot[1]); t = max(0, min(1, (p - a).dot(b - a) / (b - a).length_squared)); return (p - a - (b - a) * t).length - slot[2]
 
     def inside(self, deg, z):
@@ -112,16 +114,16 @@ def on_square(shell, p):
     return min(0.96, max(0.02, 0.5 + math.radians(turned(p)) * shell.ring(0) / SQUARE)), min(0.98, max(0.04, 0.5 + (p.z - MIDDLE) / SQUARE))
 
 
-def shell_and_padding(shell, mesh, padding):
+def shell_and_padding(shell, hard, soft):
     verts, gaps, faces = sheet(shell); ear = shell.at(*EAR); inner = []
     for p, gap in zip(verts, gaps):                            # the padding swells away from the edges and leaves room for ear and cheek
-        soft = PADDING * ramp(0.1, 1.3, gap) * ramp(2.4, 3.8, (p - ear).length) * (1 - ramp(-5, -8, p.z) * ramp(125, 100, turned(p)) * ramp(30, 45, turned(p))); way = Vector((0, 0, max(0, p.z) * 0.4)) - Vector((p.x, p.y, max(0, p.z))); inner.append(p + way.normalized() * (THICK + soft))
+        swell = PADDING * ramp(0.1, 1.3, gap) * ramp(2.4, 3.8, (p - ear).length) * (1 - ramp(-5, -8, p.z) * ramp(125, 100, turned(p)) * ramp(30, 45, turned(p))); way = Vector((0, 0, max(0, p.z) * 0.4)) - Vector((p.x, p.y, max(0, p.z))); inner.append(p + way.normalized() * (THICK + swell))
     plain = [any(abs(turned(verts[i])) > 80 for i in f) for f in faces]
-    mesh.add(verts, faces, [[PLAIN] * 3 if far else [on_square(shell, verts[i]) for i in f] for f, far in zip(faces, plain)]); used = Counter(frozenset(e) for f in faces for e in zip(f, f[1:] + f[:1])); rim = [e for f in faces for e in zip(f, f[1:] + f[:1]) if used[frozenset(e)] == 1]
-    mesh.add([q for a, b in rim for q in (verts[a], verts[b], inner[b], inner[a])], [(4 * k + 3, 4 * k + 2, 4 * k + 1, 4 * k) for k in range(len(rim))], [[PLAIN] * 4] * len(rim)); padding.add(inner, [f[::-1] for f in faces], [[PLAIN] * 3] * len(faces))
+    hard.add(verts, faces, [[PLAIN] * 3 if far else [on_square(shell, verts[i]) for i in f] for f, far in zip(faces, plain)]); used = Counter(frozenset(e) for f in faces for e in zip(f, f[1:] + f[:1])); rim = [e for f in faces for e in zip(f, f[1:] + f[:1]) if used[frozenset(e)] == 1]
+    hard.add([q for a, b in rim for q in (verts[a], verts[b], inner[b], inner[a])], [(4 * k + 3, 4 * k + 2, 4 * k + 1, 4 * k) for k in range(len(rim))], [[PLAIN] * 4] * len(rim)); soft.add(inner, [f[::-1] for f in faces], [[PLAIN] * 3] * len(faces))
 
 
-def vents(shell, dark):
+def vents(shell, soft):
     """Dark patches that follow the shell a hair above it, three points across at every step along the slot."""
     ends = [math.sin(math.pi / 8 * k) for k in range(-4, 5)]
     for (a, az), (b, bz), half in VENTS:
@@ -130,7 +132,7 @@ def vents(shell, dark):
             past = max(-step, step - long, 0); wide = math.sqrt(max(0, half * half - past * past)); rows.append([shell.at(turned(v), v.z) for v in (p + along * step + up * wide * side for side in (-1, 0, 1))])
         for side in (1, -1):
             flat = [Vector((side * v.x, v.y, v.z)) * (1 + 0.04 / v.length) for row in rows for v in row]; faces = [(3 * r + c, 3 * r + 3 + c, 3 * r + 4 + c, 3 * r + 1 + c) for r in range(len(rows) - 1) for c in (0, 1)]
-            dark.add(flat, [f if side > 0 else f[::-1] for f in faces], [[PLAIN] * 4] * len(faces))
+            soft.add(flat, [f if side > 0 else f[::-1] for f in faces], [[PLAIN] * 4] * len(faces))
 
 
 def brim(shell, mesh):
@@ -145,6 +147,6 @@ def brim(shell, mesh):
 
 def build_helmet(body, eyes, dark):
     """`eyes` is their height in metres, `dark` what the padding is made of."""
-    front = Vector((0, -0.022, eyes + ABOVE_EYES / 100)); shell = Shell(world_bvh(body), front); hard, soft = Mesh(), Mesh(); shell_and_padding(shell, hard, soft); brim(shell, hard); vents(shell, soft)
+    front = brow(eyes, ABOVE_EYES); shell = Shell(world_bvh(body), front); hard, soft = Mesh(), Mesh(); shell_and_padding(shell, hard, soft); brim(shell, hard); vents(shell, soft)
     parts = [mesh_object("Helmet", [front + v * 0.01 for v in m.verts], m.faces, mat, m.uvs) for m, mat in ((hard, material("shell", (0.05, 0.05, 0.1), 0.25)), (soft, dark))]
     print("KEY Helmet", [sum(len(f) - 2 for f in m.faces) for m in (hard, soft)], "triangles"); skin_rigid(join(parts, "Helmet"), "Head")

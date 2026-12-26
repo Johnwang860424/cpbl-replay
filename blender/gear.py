@@ -6,7 +6,7 @@ from helmets import build_helmet
 from gloves import build_glove, catcher, first_base, infield, outfield, pitcher
 from rig import (PFX, activate, bind_world, copy_weights, join, material, mesh_object, scene, skin_rigid, smooth, world_bvh)
 
-M_HELMET, M_DARK = material("helmet", (0.05, 0.05, 0.1), 0.25), material("dark", (0.03, 0.03, 0.03), 0.5)
+M_MASK, M_DARK = material("mask", (0.05, 0.05, 0.1), 0.25), material("dark", (0.03, 0.03, 0.03), 0.5)
 M_GUARD = material("guard", (0.05, 0.05, 0.1), 0.45)
 
 
@@ -47,7 +47,7 @@ def headgear(body, lashes):
     print("HEAD", top, cy, rx, ry)
 
 
-    def dome(name, grow, height, drop, mat, flat=1.0):
+    def dome(name, grow, height, drop, mat, flat):
         bm = bmesh.new()
         seg, rings = 40, 16
         rows = []
@@ -75,7 +75,7 @@ def headgear(body, lashes):
     build_helmet(body, eye_z, M_DARK)
 
     fy = min(c.y for c in hv)
-    cage = [dome("Mask", 0.015, CROWN + 0.018, 0.085, M_HELMET, 0.72)]
+    cage = [dome("Mask", 0.015, CROWN + 0.018, 0.085, M_MASK, 0.72)]
     ez = eye_z - base_z
     for dz in (0.0, ez - 0.026, ez - 0.058, ez - 0.09, ez - 0.12):      # wide gap left at eye level
         w = rx + 0.014 - 0.25 * max(0, -(dz - ez) - 0.06)

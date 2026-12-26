@@ -21,6 +21,11 @@ ROOM_UP = HIGH / PX - CROWN_FROM - 0.4               # for a piece of the crown.
 ROUND, ROWS = 72, 18
 
 
+def brow(eyes, above):
+    """The point hats are measured from, `above` cm higher than the eyes (their height in metres): over the middle of the skull, 22 mm in front of the figure's origin."""
+    return Vector((0, -0.022, eyes + above / 100))
+
+
 class Ring:
     """How far a hat's outside is from the middle of the head, all the way round."""
     def __init__(self, head, front, edge, room):
@@ -146,7 +151,7 @@ def draw(pieces, reach):
 
 def build_cap(body, eyes):
     """`eyes` is their height in metres."""
-    front = Vector((0, -0.022, eyes + ABOVE_EYES / 100)); c = Crown(world_bvh(body), front); mesh = Mesh()
+    front = brow(eyes, ABOVE_EYES); c = Crown(world_bvh(body), front); mesh = Mesh()
     pieces = crown(c, mesh); band(c, mesh); button(c, mesh); light, relief = draw(pieces, brim(c, mesh))
     put = lambda q: front + q * 0.01
     o = mesh_object("Cap", [put(v) for v in mesh.verts], mesh.faces, pictured("cap", np.repeat(light[..., None], 3, -1), leaning(relief, 1 / PX), 0.85), [[(x * PX / WIDE, y * PX / HIGH) for x, y in f] for f in mesh.uvs])
