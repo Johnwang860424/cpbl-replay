@@ -254,7 +254,7 @@ export class Player {
     const pocket = this.hollow!.position.clone().applyQuaternion(turn).multiplyScalar(size).applyMatrix4(this.root.matrixWorld.clone().setPosition(0, 0, 0)), CLEAR = 0.004, BEHIND = 0.1;
     const wrist = new THREE.Vector3(at.x - pocket.x, this.fingertips * size + CLEAR, at.z - pocket.z).addScaledVector(ahead, -BEHIND); depth ??= this.depthFor(wrist); this.stoop(depth * w); this.reach('Left', wrist, w); this.palm('Left', normal, fingers, w); return depth;
   }
-  /** How far down, 0-1, the left arm gets to a point. */
+  /** How far down, 0-1, his glove arm gets to a point. */
   private depthFor(wrist: THREE.Vector3) {
     const [s, e, h, waist] = ['LeftArm', 'LeftForeArm', 'LeftHand', 'Spine'].map((n) => this.at(this.bones.get(n)!)), arm = 0.97 * (s.distanceTo(e) + e.distanceTo(h)), goal = this.toLocal(wrist), up = s.clone().sub(waist);
     const short = (k: number) => { const c = Math.cos(BEND * k), d = Math.sin(BEND * k); return Math.hypot(s.x - goal.x, waist.y - SINK * k + up.y * c - up.z * d - goal.y, waist.z + up.y * d + up.z * c - goal.z) > arm; };

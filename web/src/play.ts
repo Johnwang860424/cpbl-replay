@@ -61,9 +61,9 @@ export class Play extends Stage {
     this.chaseStart = this.tContact + (catcher ? 0.95 : 0.35); this.chaseA.copy(f0); this.chaseDir.copy(B.pick).sub(f0).setY(0);
     const far = this.chaseDir.length(); this.chaseDir.normalize(); this.pickAnim = !B.homer && far > 3.2;
     /** Toward the side he wears his glove on. */ const gloveSide = () => V(this.chaseDir.z, 0, -this.chaseDir.x).multiplyScalar(this.fielder.mirror ? -1 : 1);
-    if (this.pickAnim) { const left = gloveSide(); if (B.fielder > 1) this.chaseA.addScaledVector(left, -0.3); this.chaseDir.copy(B.pick).addScaledVector(left, -0.3).sub(this.chaseA).setY(0).normalize(); }
+    if (this.pickAnim) { const glove = gloveSide(); if (B.fielder > 1) this.chaseA.addScaledVector(glove, -0.3); this.chaseDir.copy(B.pick).addScaledVector(glove, -0.3).sub(this.chaseA).setY(0).normalize(); }
     if (!this.pickAnim && !B.homer && far < 0.8) { // straight at him: he stays facing the plate, and shifts until it comes to his glove side
-      this.chaseDir.set(-f0.x, 0, -f0.z).normalize(); const left = gloveSide(); this.sidle.copy(left).multiplyScalar(B.pick.clone().sub(f0).dot(left) - 0.25);
+      this.chaseDir.set(-f0.x, 0, -f0.z).normalize(); const glove = gloveSide(); this.sidle.copy(glove).multiplyScalar(B.pick.clone().sub(f0).dot(glove) - 0.25);
     }
     const gap = this.pickAnim || B.homer ? Math.max(0.1, B.pick.distanceTo(this.chaseA) - 0.5) : B.pick.clone().sub(f0).setY(0).dot(this.chaseDir) - 0.8 /* backs away from one hit right at him */, span = this.tReach - this.chaseStart; this.chaseRamp = Math.min(0.8, span * 0.6); this.chaseV = Math.min(7.6, gap / Math.max(0.2, span - this.chaseRamp / 2));
     if (this.pickAnim) { // slows to the pace of the pick-up over the last steps

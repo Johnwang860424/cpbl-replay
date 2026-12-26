@@ -163,7 +163,7 @@ export abstract class Stage {
   abstract noise(t: number): number;
 
   protected pitching(t: number) { const P = this.pitcher; P.pose('pitch_b', Math.min(237, 1 + Math.max(0, t - 0.5) * 60), 'field_idle', P.loop('field_idle', t), ss(3.6, 4.3, t)); }
-  /** Catcher in his crouch: mitt up as a target, then onto the pitch. `rise` is when he stands. */
+  /** Catcher in his crouch (every one throws right-handed, and this counts on it): mitt up as a target, then onto the pitch. `rise` is when he stands. */
   protected crouch(t: number, rise: number, still: boolean) {
     const C = this.catcher, tc = this.tContact, at = this.mittAt, track = ss(this.tRelease + 0.1, tc - 0.03, t), hold = ss(0.7, 1.3, t) * (1 - ss(this.grab, this.grab + 0.35, t)), back = Math.min(this.grab + 1.1, rise - 0.05);
     const low = 1 - ss(0.38, 0.82, at.y), down = track * (1 - ss(Math.min(this.grab + 0.1, back - 0.3), back, t)); // how far he has to get down for it

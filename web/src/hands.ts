@@ -1,5 +1,5 @@
 import type { Game, PA } from './plan.ts';
-/** Players whose side the games do not tell, each with where it was looked up. The game files are made anew by every conversion, so it is kept here. */
+/** Players whose batting side or throwing hand the games do not tell, each with where it was looked up. The game files are made anew by every conversion, so it is kept here. */
 import list from './hands.json' with { type: 'json' };
 const known: Record<string, { bats?: string; throws?: string; source: string }> = list;
 
