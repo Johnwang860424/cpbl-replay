@@ -4,17 +4,17 @@
 // `leaves the box`, how far a whole foot was outside the lines, which count as inside;
 // `misses the ball`, how far the bat was from a ball it hits, less the thickness of both;
 // `moves`, how far from where he stood at the first pitch of the plate appearance he stands at this one;
-// `lets go`, how far a wrist came off the place where it holds the bat; `jumps`, the most his hips' speed changes in one frame (m/s).
+// `lets go`, how far a wrist came off the place where it holds the bat; `jumps`, the most his hips' speed changes in one frame (m/s), until he is on his way.
 // An empty `wrong` means all is well. `most` has the worst of each over everything, for swings only.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game).
 async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
   if (document.getElementById('play').textContent !== '▶') document.getElementById('play').click();
   const D = window.__dbg, V = D.camera.position.constructor, { squad, teams, hq } = D.ab.last, AtBat = D.ab.constructor, wrong = [], most = {}, DT = 1 / 60, began = performance.now(); let scenes = 0, swings = 0;
-  const BOX = { near: 0.32, far: 1.64, front: -1.18, back: 0.75 }, LIMIT = { slides: 0.16, 'leaves the box': 0, 'misses the ball': 0.01, moves: 0.05, 'lets go': 0.04, jumps: 1.5 }, SIDES = ['Left', 'Right'];
+  const BOX = { near: 0.32, far: 1.64, front: -1.18, back: 0.75 }, LIMIT = { slides: 0.16, 'leaves the box': 0, 'misses the ball': 0.01, moves: 0.05, 'lets go': 0.04, jumps: 3 /* a right-hander's single has always had up to 2.6 where it turns into a run */ }, SIDES = ['Left', 'Right'];
   const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   for (const [name, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
-    const game = await fetch(`/games/${name}.json`).then((r) => r.json());
+    const game = await fetch(`games/${name}.json`).then((r) => r.json());
     for (const i of only ?? game.pas.map((p) => p.i)) {
       let ab; try { ab = new AtBat(squad, game, game.pas[i], teams, hq); } catch { continue; } let first = null;
       for (const s of ab.scenes) {
@@ -23,14 +23,14 @@ async () => {
         const at = (t) => { s.update(t, D.camera); const p = (n) => b.bonePos(n, new V()), bat = b.bone('Bat'), size = new V().setFromMatrixScale(bat.matrixWorld).x; return { hip: p('Hips'), root: b.root.position.clone(), feet: SIDES.map((k) => ['Foot', 'ToeBase', 'Toe_End'].map((n) => p(k + n))), hands: SIDES.map((k) => bat.worldToLocal(p(k + 'Hand')).multiplyScalar(size)) }; };
         const begin = play || s.last ? 0 : shot.a, start = at(begin); first ??= start; note('moves', flat(start.root, first.root), begin);
         let was = null, speed, both = 0; const along = [0, 0];
-        for (let t = begin; t <= end; t += DT) {
+        for (let t = begin; t <= (play ? s.tCut + 0.4 : end); t += DT) {
           const now = at(t);
           if (was) {
             const step = now.feet.map((f, k) => Math.min(flat(f[0], was.feet[k][0]), flat(f[1], was.feet[k][1]))), down = now.feet.map((f, k) => Math.max(f[1].y, was.feet[k][1].y) < 0.072 /* his toes, standing: 3 to 6 cm */);
-            if (down[0] && down[1]) both += Math.max(0, Math.min(...step) - 0.001); down.forEach((d, k) => { along[k] = d ? along[k] + Math.max(0, step[k] - 0.001) : 0; note('slides', along[k], t); }); note('slides', both * 2, t);
-            const v = now.hip.clone().sub(was.hip).setY(0).divideScalar(DT); if (speed) note('jumps', v.distanceTo(speed), t); speed = v;
+            if (t > end) down.fill(false); if (down[0] && down[1]) both += Math.max(0, Math.min(...step) - 0.001); down.forEach((d, k) => { along[k] = d ? along[k] + Math.max(0, step[k] - 0.001) : 0; note('slides', along[k], t); }); note('slides', both * 2, t);
+            const v = now.hip.clone().sub(was.hip).divideScalar(DT); if (speed) note('jumps', v.distanceTo(speed), t); speed = v;
           }
-          for (const f of now.feet) { const out = (q) => Math.max(BOX.near - q.x * side, q.x * side - BOX.far, BOX.front - q.z, q.z - BOX.back); note('leaves the box', Math.min(...f.map(out)), t); }
+          if (t <= end) for (const f of now.feet) { const out = (q) => Math.max(BOX.near - q.x * side, q.x * side - BOX.far, BOX.front - q.z, q.z - BOX.back); note('leaves the box', Math.min(...f.map(out)), t); }
           was = now;
         }
         if (clip && hits) { // the ball against the middle line of the bat, a moment either side

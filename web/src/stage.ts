@@ -170,11 +170,11 @@ export abstract class Stage {
     }
     return r;
   }
-  /** Pose the batter at a frame of his swing, `w` (0-1) of the way to the ball, with the front foot `step` of the way through its stride. His feet stay where the swing has them, and in the box. Says how far that is from where they were, for each. */
+  /** Pose the batter at a frame of his swing, `w` (0-1) of the way to the ball, with the front foot `step` of the way through its stride. His feet stay where the swing has them, and in the box until he leaves it. Says how far that is from where they were, for each. */
   protected stroke(r: Swung, frame: number, w: number, step: number, idle = 1, k = 0) {
-    const b = this.batter, side = b.mirror ? 1 : -1, lifts = this.scuffs(r.clip, frame); b.unpin(); b.root.rotation.y = Math.PI; b.root.position.copy(this.stance); b.pose(r.clip, frame, 'bat_idle', idle, k);
-    const were = SIDES.map((s) => b.bonePos(s + 'Foot')), feet = were.map((q) => q.clone()), high = Math.max(0, b.short(were)); feet[0].x -= side * r.stride * step; feet[0].y += 0.25 * Math.abs(r.stride) * Math.sin(Math.PI * step); lifts.forEach((up, i) => { feet[i].y += up * (1 - k); });
-    for (const q of feet) q.x = side * THREE.MathUtils.clamp(q.x * side, ...BOX);
+    const b = this.batter, side = b.mirror ? 1 : -1, lifts = this.scuffs(r.clip, frame), stay = r.clip === 'hit_single' ? 1 - ss(74, 88, frame) : 1; /* that one walks him out of the box by itself */ b.unpin(); b.root.rotation.y = Math.PI; b.root.position.copy(this.stance); b.pose(r.clip, frame, 'bat_idle', idle, k);
+    const were = SIDES.map((s) => b.bonePos(s + 'Foot')), feet = were.map((q) => q.clone()), high = Math.max(0, b.short(were)); feet[0].x -= side * r.stride * step * stay; feet[0].y += 0.25 * Math.abs(r.stride) * Math.sin(Math.PI * step); lifts.forEach((up, i) => { feet[i].y += up * (1 - k); });
+    for (const q of feet) q.x = THREE.MathUtils.lerp(q.x, side * THREE.MathUtils.clamp(q.x * side, ...BOX), stay);
     b.root.position.x -= side * r.hips * w; b.sink(r.squat * w + THREE.MathUtils.clamp(b.short(feet) - high - r.squat * w, 0, 0.2)); SIDES.forEach((s, i) => b.place(s, feet[i], 0));
     b.lean(r.lean * w, r.dip * w); b.stretch(r.arms * w); return feet.map((q, i) => q.sub(were[i]));
   }
