@@ -31,6 +31,7 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 | Anything a viewer can see in the 3D picture | `tools/sheet.js` in the browser, at the moments that changed, for left- and right-handed batters |
 | The panels over the picture, or `web/src/style.css` | `npm run compare` in `web/`, then `tools/layout.js` in the browser. Explain every difference in the ticket, and fix every overlap and spill that is only in the new version or larger there. For what it lists as `NOT CHECKED`, look at the changed panels at a phone and a desktop size |
 | How anybody moves | `tools/motion.js` in the browser, in parts, until `NOT CHECKED` says `none` and it lists nothing that `main` does not: `npm run compare` serves `main` at `/old/?q=low&t=0` |
+| How the catcher moves | The row above, and `tools/catching.js` and `tools/gear.js` in the browser (dev server), until `wrong` is empty in both |
 | `.githooks/`, or `commit-build.mjs`, `pre-push.mjs` or `compare.mjs` in `web/` | `npm test` in `web/` |
 | `pipeline/convert.py` | Convert all games again; it validates every one and lists the plate appearances it cannot reconcile |
 | Ball, fielding or running logic (`web/src/plan.ts`, `run.ts`, `diamond.ts`), or `convert.py` | `pipeline/check-plans.mjs` over the whole season |

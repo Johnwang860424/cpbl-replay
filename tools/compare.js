@@ -13,7 +13,7 @@
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game).
 // Per item, the first shots, for poses the worst (#plate appearance.scene, counted from 1; a pitch or a play on the bases; R = its replay, /2 its
 // second shot), with the first and the last second from the ball's arrival at which they differ and what the first two values were, old -> new, or
-// for a pose or head the farthest it is off; then the numbers of the others. window.__diffs has all of them in full.
+// for a pose or head the farthest it is off; then the numbers of the others, or, past 20, only how many. window.__diffs has all of them in full.
 async () => {
   const STEP = 0.5, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now(), diffs = (window.__diffs = []), games = window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]; let samples = 0, pas = 0, shots = 0;
   const JOINTS = ['Hips', 'LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'Bat'];
@@ -65,5 +65,5 @@ async () => {
   const part = ({ old: a, new: b }) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; i = Math.max(0, i - 12); return [a, b].map((s) => (i ? '…' : '') + s.slice(i, i + 44) + (s.length > i + 44 ? '…' : '')).join(' -> '); };
   const short = (d) => d.game.replace('CPBL-2026-', ''), kinds = Object.groupBy(diffs, (d) => d.item), far = (at) => (Math.min(...at) === Math.max(...at) ? at[0].toFixed(1) : `${Math.min(...at).toFixed(1)} to ${Math.max(...at).toFixed(1)}`);
   const line = (d) => `${short(d)} #${d.shot}${d.at.length ? ` at ${far(d.at)} s` : ''}: ${d.how || part(d)}`, rest = (l) => Object.entries(Object.groupBy(l, short)).map(([g, x]) => `${g} #${x.map((d) => d.shot).join(' #')}`).join(', ');
-  return { compared: `${pas} plate appearances, ${shots} shots, ${samples} moments`, seconds: Math.round((performance.now() - began) / 1000), differences: diffs.length ? Object.fromEntries(Object.entries(kinds).map(([item, l]) => { l = l.toSorted((a, b) => b.off - a.off); return [`${item}, in ${l.length} shots`, [...l.slice(0, 5).map(line), ...(l.length > 5 ? [`and ${rest(l.slice(5))}`] : [])]]; })) : 'none' };
+  return { compared: `${pas} plate appearances, ${shots} shots, ${samples} moments`, seconds: Math.round((performance.now() - began) / 1000), differences: diffs.length ? Object.fromEntries(Object.entries(kinds).map(([item, l]) => { l = l.toSorted((a, b) => b.off - a.off); return [`${item}, in ${l.length} shots`, [...l.slice(0, 5).map(line), ...(l.length > 25 ? [`and ${l.length - 5} more`] : l.length > 5 ? [`and ${rest(l.slice(5))}`] : [])]]; })) : 'none' };
 }
