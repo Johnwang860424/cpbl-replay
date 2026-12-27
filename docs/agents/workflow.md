@@ -18,8 +18,8 @@ Starts when the user types `/implement #<number>`. For any other request to chan
 When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`, once the user confirms the summary.
 
 1. Branch `issue-<number>` from `main`.
-2. Build it, then run the checks below.
-3. Run `/code-review` in two steps. First the Standards agent: fix what it finds and commit. Then the Spec agent, a fresh one that did not write the change: have it check every acceptance criterion, in the browser too. Fix whatever breaks a criterion and have only the fix verified again; note other findings in the ticket.
+2. Build it, then run the checks below. A criterion covers old faults too: fix what it names even if `main` has it, or ask the user. Raise a checker's limit only with the reason in the ticket.
+3. Run `/code-review` in two steps. First the Standards agent, with `CODING_STANDARDS.md`: fix what it finds and commit. Next, comment on the ticket with every kind of difference `tools/compare.js` lists, its cause and the measured size. Then the Spec agent, a fresh one that did not write the change: have it check every acceptance criterion, in the browser too. Fix whatever breaks a criterion and have only the fix verified again; note other findings in the ticket.
 4. Once it passes, merge to `main`, push and close the issue. No need to ask the user, except for the cases under **Ask first**.
 
 ## Checks

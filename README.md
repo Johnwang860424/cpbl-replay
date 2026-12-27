@@ -35,8 +35,6 @@ cd web && node ../pipeline/assign-looks.mjs && cd ..
 cd web && npm run dev
 ```
 
-球場平面尺寸只定義在 `web/src/outline.ts`，網頁與 Blender 共用。
-
 `web/src/plan.ts` 只負責計算：球落在哪、誰去接、每位跑者跑到哪。`atbat.ts` 把一個打席剪成一球一景：打進場的是 `play.ts`，其餘是 `quiet.ts`，共用部分在 `stage.ts`。要檢查全季打席：
 
 ```bash
