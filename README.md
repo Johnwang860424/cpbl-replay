@@ -15,7 +15,7 @@
 
 ## 執行
 
-需要 Python 3、Node.js、Blender 5.3。
+需要 Python 3、Node.js 26、Blender 5.3。
 
 ```bash
 # 1. 比賽資料：從 rebas.tw-open-data 的 release 下載 2026 年各 zip，
