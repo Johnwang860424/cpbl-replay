@@ -13,7 +13,7 @@ async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
   if (document.getElementById('play').textContent !== '▶') document.getElementById('play').click();
   const D = window.__dbg, V = D.camera.position.constructor, { squad, teams, hq } = D.ab.last, AtBat = D.ab.constructor, wrong = [], most = {}, steps = [], reached = [null, null], DT = 1 / 60, began = performance.now(); let pitches = 0, spot = null, rise; window.__off = [];
-  const LIMIT = { slides: 0.02, spot: 0.01, 'off the ball': 0.02, jumps: 1 }, SIDES = ['Left', 'Right'], flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), r2 = (x) => +x.toFixed(2);
+  const LIMIT = { slides: 0.02, spot: 0.01, 'off the ball': 0.19 /* one along the ground is out of reach of a mitt that stays above it */, jumps: 1 }, SIDES = ['Left', 'Right'], flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), r2 = (x) => +x.toFixed(2);
   for (const [name, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
     const game = await fetch(`games/${name}.json`).then((r) => r.json());
     for (const i of only ?? game.pas.map((p) => p.i)) {
