@@ -26,7 +26,7 @@ export class Play extends Stage {
     super(squad, game, pa, teams, lastPitch(pa)!, marks, hq);
     this.ball = planBall(pa); this.walkoff = walkOff(pa); this.fielder = this.players[this.ball.fielder]; this.active = [this.fielder];
     const lefty = pa.bh === 'L', b = this.batter;
-    const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, this.southpaw)); pitch.pos(pitch.arrive + pitch.beyond(1.25), this.mittAt);
+    const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, this.southpaw)); pitch.pos(pitch.arrive + pitch.beyond(1.45), this.mittAt);
 
     // --- batter: choose the swing that needs the least adjusting to meet the ball
     const options: Swing[] = pa.result === 'HR' ? ['hit_hr', 'hit_double'] : this.pitchEv.code === 'BUNT' ? ['bunt'] : !lefty && (pa.result === '1B' || this.ball.grounder) ? ['hit_single'] /* it steps toward first, for a right-hander */ : ['hit_double'];

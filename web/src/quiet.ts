@@ -37,9 +37,9 @@ export class Quiet extends Stage {
     // --- the swing: over a low one that he misses, under a high one. A foul ball gets the swing that keeps his feet where they are
     if (deed === 'miss' || deed === 'tip') this.swings(this.fit(ev.code === 'TRY_BUNT' ? 'bunt' : 'swing_miss', pitch!, deed === 'tip' ? 0 : pitch!.end.y < 0.75 ? 0.2 : -0.2));
     else if (deed === 'foul') this.swings(this.fit(ev.code === 'FOUL_BUNT' ? 'bunt' : 'hit_double', pitch!));
-    this.tContact = this.swung?.time ?? pitch?.arrive ?? (deed === 'watch' ? 0.8 : 1.2); const tc = this.tContact, color = PITCH[ev.type ?? '']?.[1] ?? '#ffffff'; this.mittAt.set(0, 0.75, 0.9);
+    this.tContact = this.swung?.time ?? pitch?.arrive ?? (deed === 'watch' ? 0.8 : 1.2); const tc = this.tContact, color = PITCH[ev.type ?? '']?.[1] ?? '#ffffff'; this.mittAt.set(-0.05, 0.75, 1.02);
     if (pitch) {
-      if (deed !== 'hurt') { pitch.pos(pitch.arrive + pitch.beyond(1.45), this.mittAt); this.mittAt.x = THREE.MathUtils.clamp(this.mittAt.x, -0.95, 0.95); }
+      if (deed !== 'hurt') pitch.pos(pitch.arrive + pitch.beyond(1.45), this.mittAt);
       this.pitchTrail = this.tube(24, 0.017, (u) => pitch.pos(this.tRelease + u * pitch.time, V()), color, 0.75); this.dot = this.mark({ n: marks.length + 1, at: pitch.end, color }, 1);
     }
     this.grab = deed === 'foul' || deed === 'hurt' ? tc : tc + 0.5;

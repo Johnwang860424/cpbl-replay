@@ -203,10 +203,10 @@ export class Player {
   private toLocal(p: THREE.Vector3) { return p.clone().applyMatrix4(this.inv); }
   private dirLocal(d: THREE.Vector3) { return d.clone().transformDirection(this.inv); }
 
-  /** Bow the upper body forward and sideways from the waist (radians, in his own frame). */
-  bow(forward: number, side: number) {
-    if (Math.abs(forward) + Math.abs(side) < 1e-3) return;
-    this.begin(); const b = this.bones.get('Spine')!; this.keep(b); const P = this.rot(b.parent!), R = new THREE.Quaternion().setFromEuler(new THREE.Euler(forward, 0, side));
+  /** Bow the upper body forward and to his right from the waist, and turn it to his left (radians, in his own frame). */
+  bow(forward: number, side: number, turn = 0) {
+    if (Math.abs(forward) + Math.abs(side) + Math.abs(turn) < 1e-3) return;
+    this.begin(); const b = this.bones.get('Spine')!; this.keep(b); const P = this.rot(b.parent!), R = new THREE.Quaternion().setFromEuler(new THREE.Euler(forward, turn, side));
     b.quaternion.premultiply(P.clone().invert().multiply(R).multiply(P)); b.updateWorldMatrix(false, true);
   }
   /** Pull a wrist toward a world point. */
@@ -225,6 +225,8 @@ export class Player {
   }
   /** Let the hips down by so many metres. */
   sink(by: number) { this.model.position.y -= by; this.root.updateWorldMatrix(true, true); }
+  /** Bring the hips so many metres to his right. */
+  sway(by: number) { this.model.position.x -= by; this.root.updateWorldMatrix(true, true); }
   /** Two-bone IK. */
   private bend(upper: string, lower: string, end: string, target: THREE.Vector3, w: number, soft = 0) {
     this.begin();
@@ -241,11 +243,11 @@ export class Player {
   look(target: THREE.Vector3, w = 1, tilt = 0, cant = 0) {
     if (w < 0.01) return;
     this.begin();
-    const chest = new THREE.Vector3(0, 0, 1).applyQuaternion(this.rot(this.bones.get('Spine2')!)), dir = this.toLocal(target).sub(this.at(this.bones.get('Head')!)).normalize();
-    const cy = Math.atan2(chest.x, chest.z); let yaw = Math.atan2(dir.x, dir.z) - cy; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); yaw = cy + THREE.MathUtils.clamp(yaw, -1.4, 1.4);
+    const back = this.rot(this.bones.get('Spine2')!), chest = new THREE.Vector3(0, 0, 1).applyQuaternion(back), across = new THREE.Vector3(1, 0, 0).applyQuaternion(back), dir = this.toLocal(target).sub(this.at(this.bones.get('Head')!)).normalize();
+    const cy = this.glove === 'CatcherMitt' ? Math.atan2(-across.z, across.x) /* by his shoulders: bent down in his crouch, his chest points nowhere */ : Math.atan2(chest.x, chest.z); let yaw = Math.atan2(dir.x, dir.z) - cy; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); yaw = cy + THREE.MathUtils.clamp(yaw, -1.4, 1.4);
     const goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(-THREE.MathUtils.clamp(Math.asin(dir.y), -0.5, 0.6), yaw, 0, 'YXZ'));
     if (tilt || cant) { // turned about the line he looks along, so that his eyes stay where they are
-      const back = new THREE.Vector3(0, 1, 0).applyQuaternion(this.rot(this.bones.get('Spine2')!).premultiply(goal.clone().invert())); goal.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.atan2(-back.x, back.y) * tilt + cant));
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(back.premultiply(goal.clone().invert())); goal.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.atan2(-up.x, up.y) * tilt + cant));
     }
     for (const [n, k] of [['Neck', 0.45], ['Head', 1]] as const) this.orient(this.bones.get(n)!, goal, k * w);
   }
