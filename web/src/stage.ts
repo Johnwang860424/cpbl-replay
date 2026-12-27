@@ -27,7 +27,7 @@ export const SWINGS = { hit_single: [63, 118], hit_double: [83, 110], hit_hr: [8
 export type Swing = keyof typeof SWINGS;
 /** A swing made to fit a pitch: how far he leans (radians) and dips, how far he bends his knees for a low one (metres), how far he goes for the ball with his arms and back, his hips and his front foot (metres toward the plate), and where and when bat and ball meet. */
 export interface Swung { clip: Swing; lean: number; dip: number; squat: number; arms: number; hips: number; stride: number; at: THREE.Vector3; time: number }
-/** How far a batter reaches from where he stands to the middle of the barrel, and how far from the middle of the plate he may stand (metres); then how far in front of its back corner, so that his front foot is behind the line, and where he stands if he never swings. */
+/** How far a batter reaches from where he stands to the middle of the barrel, and how far from the middle of the plate he may stand (metres); then how far in front of its back corner, so that his front foot is behind the line, and where he stands if he never swings, or is hit by a pitch in the end, which has to get to him. */
 const REACH = 0.82, STAND = [0.62, 1.2] as const, STAND_Z = -0.55, WATCHES = 0.87;
 /** How much of what is missing his arms and back make up for, how far his hips go over his feet before the front one has to step, and how far they go at the most (metres). */
 const ARMS = 0.12, SHIFT = 0.12, FAR = 0.32;
@@ -36,7 +36,7 @@ const touched = (ev: Ev) => ['F', 'FT', 'FOUL_BUNT', 'BUNT', 'H'].includes(ev.co
 /** Where the batter stands for the whole of a plate appearance: where the pitches he hits, or failing that the ones he misses, are the least trouble. */
 function standFor(pa: PA) {
   const side = pa.bh === 'L' ? 1 : -1, seen = pa.events.filter((e) => e.t === 'PITCH' && e.x != null), hit = seen.filter(touched), xs = (hit.length ? hit : seen.filter(missed)).map((e) => plateSpot(e).x * side + REACH);
-  return V((xs.length ? THREE.MathUtils.clamp((Math.min(...xs) + Math.max(...xs)) / 2, ...STAND) : WATCHES) * side, 0, STAND_Z);
+  return V((xs.length && pa.result !== 'HBP' ? THREE.MathUtils.clamp((Math.min(...xs) + Math.max(...xs)) / 2, ...STAND) : WATCHES) * side, 0, STAND_Z);
 }
 export interface Teams { bat: Team; field: Team; crew: Team }
 /** What the director should show. */

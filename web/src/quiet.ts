@@ -26,7 +26,7 @@ export class Quiet extends Stage {
     super(squad, game, pa, teams, ev, marks, hq);
     const side = pa.bh === 'L' ? 1 : -1, deed = (this.deed = deedOf(ev, pa, last)), b = this.batter; this.linger = 9; this.walkoff = last && walkOff(pa); this.active = [];
     // --- the pitch
-    const body = V(Math.max(Math.abs(this.stance.x) - 0.25, Math.abs((ev.x ?? 0) * 0.005)) * side, THREE.MathUtils.clamp(0.762 + (ev.y ?? 40) * 0.005, 0.5, 1.4), this.stance.z + 0.04);
+    const body = V(Math.max(0.62, Math.abs((ev.x ?? 0) * 0.005)) * side, THREE.MathUtils.clamp(0.762 + (ev.y ?? 40) * 0.005, 0.5, 1.4), this.stance.z + 0.04);
     const pitch = (this.pitch = deed === 'pass' || deed === 'watch' ? null : new Pitch(ev, this.p0, this.tRelease, this.southpaw, deed === 'hurt' ? body : undefined));
     // --- the swing: over a low one that he misses, under a high one. A foul ball gets the swing that keeps his feet where they are
     if (deed === 'miss' || deed === 'tip') this.swings(this.fit(ev.code === 'TRY_BUNT' ? 'bunt' : 'swing_miss', pitch!, deed === 'tip' ? 0 : pitch!.end.y < 0.75 ? 0.2 : -0.2));

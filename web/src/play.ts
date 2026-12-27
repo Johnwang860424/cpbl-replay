@@ -46,11 +46,12 @@ export class Play extends Stage {
     // --- batter breaks out of the box
     const full = this.swing === 'hit_single'; // the single clip carries a right-hander out of the box by itself
     this.cutFrame = SWINGS[this.swing][1]; this.tCut = this.tSwing + (this.cutFrame - 1) / 60;
-    this.astray = this.swinging(this.tCut, this.cutFrame); const hips = b.bonePos('Hips').setY(0); this.letGo(this.tCut, V(0.75, 0, 0.45), (t) => this.swinging(t, this.cutFrame));
+    const DT = 1 / 60; this.swinging(this.tCut - DT, this.cutFrame); const pace = b.bonePos('Hips').setY(0).negate(); this.astray = this.swinging(this.tCut, this.cutFrame); const hips = b.bonePos('Hips').setY(0); this.letGo(this.tCut, V(0.75, 0, 0.45), (t) => this.swinging(t, this.cutFrame));
     const legs = legsOf(pa), mine = legs[legs.length - 1], trot = B.homer;
-    const steps = full ? [hips, hips.clone().add(V(2.2, 0, -0.9)), hips.clone().lerp(BASES[1], 0.5).add(V(0.7, 0, 0.7))] : [hips, hips.clone().add(V(0.35, 0, -1.1)), hips.clone().add(V(2.1, 0, -3.1)), hips.clone().lerp(BASES[1], 0.5).add(V(0.5, 0, 0.5))];
+    pace.add(hips).divideScalar(DT); const quick = pace.length(), back = hips.clone().addScaledVector(pace, -quick / 10); // already moving by then: his run begins as far behind him as it takes to get up to that
+    const steps = full ? [back, hips, hips.clone().add(V(2.2, 0, -0.9)), hips.clone().lerp(BASES[1], 0.5).add(V(0.7, 0, 0.7))] : [hips, hips.clone().add(V(0.35, 0, -1.1)), hips.clone().add(V(2.1, 0, -3.1)), hips.clone().lerp(BASES[1], 0.5).add(V(0.5, 0, 0.5))];
     const go = (leg: Leg, head: THREE.Vector3[], start: number, vmax: number) => { const n = legs.filter((l) => l.to === 4).indexOf(leg), path = basePath(head, leg.from, leg.to, leg.out ? 1.6 : 0, this.walkoff ? undefined : [V(0.75, 0, 1.2), V(0.5 - n * 1.3, 0, 4 + (n % 2) * 0.9)]); /* peel off behind the plate, clear of the next man */ return new Run(path.curve, start, trot ? 6 : vmax, trot ? 3 : 5, path.brake, path.touch); };
-    this.movers.push({ p: b, leg: mine, from: hips, run: B.caught ? this.giveUp(hips) : go(mine, steps, this.tCut - 0.45, mine.to > 1 ? 7.9 : 7.3) });
+    this.movers.push({ p: b, leg: mine, from: hips, run: B.caught ? this.giveUp(hips) : go(mine, steps, this.tCut - (full ? quick / 5 : 0.45), mine.to > 1 ? 7.9 : 7.3) });
     legs.slice(0, -1).forEach((leg, i) => {
       const p = this.runner(leg), tag = B.caught && leg.to > leg.from, from = tag ? BASES[leg.from].clone().lerp(leadOff(leg.from), 0.12) : leadOff(leg.from); // tags up on a fly
       this.movers.unshift({ p, leg, from, run: leg.to > leg.from ? go(leg, [from], tag ? this.tReach + 0.1 : this.tContact - 0.15 + i * 0.05, 8.1) : cutShort(pa, leg, legs) ? new Run(new THREE.CatmullRomCurve3([from, from.clone().lerp(BASES[(leg.from + 1) % 4], 0.35), from.clone().lerp(BASES[(leg.from + 1) % 4], 0.7)]), this.tContact - 0.1 + i * 0.05, 6.8, 5, 4) : null });
@@ -156,7 +157,7 @@ export class Play extends Stage {
     if (t < this.tCut) {
       this.swinging(t, this.cutFrame);
     } else if (t < br.end) {
-      const at = Math.max(br.start, t - 0.45 + 0.45 * ss(this.tCut, this.tCut + 0.8, t)), k = ss(this.tCut, this.tCut + 0.32, t); this.runPose(b, br, at);
+      const at = this.swing === 'hit_single' ? t : Math.max(br.start, t - 0.45 + 0.45 * ss(this.tCut, this.tCut + 0.8, t)), k = ss(this.tCut, this.tCut + 0.32, t); this.runPose(b, br, at);
       if (k < 1) { b.root.rotation.y = Math.PI + wrap(br.heading(at) - Math.PI) * k; b.pose('sprint', br.frame(at), this.swing, this.cutFrame, 1 - k); b.pinHips(); SIDES.forEach((side, i) => { if (this.astray[i].lengthSq() > 1e-6) b.place(side, b.bonePos(side + 'Foot').addScaledVector(this.astray[i], 1 - k), 0); }); }
     } else this.settle(bm, t);
     b.show('BatMesh', t < this.tCut);
