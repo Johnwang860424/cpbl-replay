@@ -26,11 +26,13 @@ async () => { const free = await window.hold?.(); try { // no rebuild meanwhile
   const GAMES = ['CPBL-2026-TaiwanSeries-G4', 'CPBL-2026-TaiwanSeries-G2', 'CPBL-2026-Challenge-G4' /* the longest team names and the widest captions */, 'CPBL-2026-G101' /* the tallest captions */];
   const PANELS = { scoreboard: '#bug', menu: '#pick', 'pitch panel': '#pitch', caption: '#call', controls: 'footer', 'data note': '#note', 'replay tag': '#replayTag', 'short message': '#toast', 'title card': '#card .in', 'loading bar': '#load div' };
   const sizes = window.__sizes ?? SIZES, asked = (window.__games ?? GAMES).map((g) => [g].flat()[0]) /* compare.js has them in lists */, games = [], absent = [], SIDES = ['old', 'new'], sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now();
-  for (const g of asked) ((await Promise.all(SIDES.map((s) => fetch(`/${s}/games/${g}.json`)))).every((r) => r.ok) ? games : absent).push(g);
+  for (const g of asked) ((await Promise.all(SIDES.map((s) => (window.get ?? fetch)(`/${s}/games/${g}.json`, { method: 'HEAD' })))).every((r) => r.ok) ? games : absent).push(g);
   if (!sizes.length || !games.length) throw new Error(`Nothing to look at: check window.__sizes and window.__games.${absent.length ? ` Not in both versions: ${absent.join(', ')}. Convert what is missing, then rebuild().` : ''}`);
-  const open = async (side, game) => {
-    const f = document.createElement('iframe'); f.style.cssText = 'position:absolute;left:0;top:0;width:480px;height:270px;border:0'; f.src = `/${side}/?q=low&t=0&game=${game}`; document.body.append(f); await Promise.race([new Promise((r) => { f.onload = r; }), sleep(20000)]);
-    const w = f.contentWindow, $ = (id) => w.document.getElementById(id), t0 = performance.now(); while (!$('load')?.classList.contains('off')) { if (/失敗|找不到/.test($('loadText')?.textContent) || performance.now() - t0 > 60000) throw new Error(`${side}/ did not load ${game}: ${$('loadText')?.textContent}`); await sleep(50); }
+  /** Tried again when it fails or hangs, as a local connection now and then does. */
+  const open = async (side, game) => { for (let i = 1; ; i++) { const f = document.createElement('iframe'); try { return await enter(f, side, game); } catch (e) { f.remove(); if (i === 3) throw e; } } };
+  const enter = async (f, side, game) => {
+    f.style.cssText = 'position:absolute;left:0;top:0;width:480px;height:270px;border:0'; f.src = `/${side}/?q=low&t=0&game=${game}`; document.body.append(f); await Promise.race([new Promise((r) => { f.onload = r; }), sleep(8000)]);
+    const w = f.contentWindow, $ = (id) => w.document.getElementById(id), t0 = performance.now(); while (!$('load')?.classList.contains('off')) { if (!$('load') || /失敗|找不到/.test($('loadText')?.textContent) || performance.now() - t0 > 20000) throw new Error(`${side}/ did not load ${game}: ${$('loadText')?.textContent ?? 'nothing came'}`); await sleep(50); }
     if (!w.__dbg) throw new Error(`${side}/ has no window.__dbg to read from`);
     // frames are made when asked for: from here on the page changes nothing by itself
     let next = null; w.requestAnimationFrame = (g) => { next = g; return 1; }; for (let i = 0; !next; i++) { if (i > 200) throw new Error('No frames are being drawn. Keep this page in front.'); await sleep(20); }

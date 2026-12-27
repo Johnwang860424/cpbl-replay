@@ -18,9 +18,11 @@
 async () => { const free = await window.hold?.(); try { // no rebuild meanwhile
   const STEP = 0.5, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now(), diffs = (window.__diffs = []), games = (window.__games ?? ['CPBL-2026-TaiwanSeries-G4', 'CPBL-2026-TaiwanSeries-G2']).map((g) => [g].flat()) /* layout.js takes plain ids */; let samples = 0, pas = 0, shots = 0;
   const JOINTS = ['Hips', 'LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'Bat'];
-  const open = async (side, game) => {
-    const f = document.createElement('iframe'); f.style.cssText = 'width:480px;height:270px;border:0'; f.src = `/${side}/?q=low&t=0&game=${game}`; document.body.append(f); await Promise.race([new Promise((r) => { f.onload = r; }), sleep(20000)]);
-    const w = f.contentWindow, $ = (id) => w.document.getElementById(id), t0 = performance.now(); while (!$('load')?.classList.contains('off')) { if (/失敗|找不到/.test($('loadText')?.textContent) || performance.now() - t0 > 60000) throw new Error(`${side}/ did not load ${game}: ${$('loadText')?.textContent}`); await sleep(50); }
+  /** Tried again when it fails or hangs, as a local connection now and then does. */
+  const open = async (side, game) => { for (let i = 1; ; i++) { const f = document.createElement('iframe'); try { return await enter(f, side, game); } catch (e) { f.remove(); if (i === 3) throw e; } } };
+  const enter = async (f, side, game) => {
+    f.style.cssText = 'width:480px;height:270px;border:0'; f.src = `/${side}/?q=low&t=0&game=${game}`; document.body.append(f); await Promise.race([new Promise((r) => { f.onload = r; }), sleep(8000)]);
+    const w = f.contentWindow, $ = (id) => w.document.getElementById(id), t0 = performance.now(); while (!$('load')?.classList.contains('off')) { if (!$('load') || /失敗|找不到/.test($('loadText')?.textContent) || performance.now() - t0 > 20000) throw new Error(`${side}/ did not load ${game}: ${$('loadText')?.textContent ?? 'nothing came'}`); await sleep(50); }
     if (!w.__dbg) throw new Error(`${side}/ has no window.__dbg to read from`);
     // frames are made when asked for, not when the screen is ready: faster, and the same number on both sides
     let next = null; w.requestAnimationFrame = (g) => { next = g; return 1; }; for (let i = 0; !next; i++) { if (i > 200) throw new Error('No frames are being drawn. Keep this page in front.'); await sleep(20); }

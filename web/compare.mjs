@@ -51,6 +51,7 @@ const server = createServer(async (q, r) => {
   const tool = /^\/tools\/((?:compare|layout)\.js)$/.exec(path)?.[1]; if (tool) return send(tool, readFileSync(join(HERE, '../tools', tool)));
   const [, side, rest] = /^\/(old|new)\/(.*)$/.exec(path) ?? [], file = rest === '' || rest?.endsWith('/') ? `${rest}index.html` : rest; return side ? send(file, find(side, file)) : say(404, 'There is nothing here.');
 });
+server.keepAliveTimeout = 0; // never closes an idle connection: the browser does not always notice, and what it then asks for on that one never comes
 await new Promise((done) => server.once('error', (e) => stop(e.code === 'EADDRINUSE' ? `port ${PORT} is taken, probably by another compare. Stop that one first.` : e.message)).listen(PORT, '127.0.0.1', done)); // before the work, not after
 const locked = lock();
 try {
