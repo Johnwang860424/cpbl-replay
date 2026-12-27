@@ -253,7 +253,7 @@ export abstract class Stage {
     const C = this.catcher, tc = this.tContact, at = this.mittAt, track = ss(this.tRelease + 0.1, tc - 0.03, t), back = Math.min(this.grab + 1.1, rise - 0.05), ups = Math.min(this.grab + 0.1, back - 0.3), low = 1 - ss(0.38, 0.82, at.y);
     const gone = track * (1 - ss(ups, back, t)); // how far his body has gone after it, 0-1
     const go = this.after!, side = Math.sign(go), lean = Math.min(1, Math.abs(go)), step = Math.abs(go) - lean;
-    const late = Math.max(low * (this.holds ? 0.3 : 1) /* less so with a ball in the mitt: he holds that a while as it is */, side > 0 ? 0.9 * lean : 0), hold = ss(0.7, 1.3, t) * (1 - ss(THREE.MathUtils.lerp(this.grab, ups, late), THREE.MathUtils.lerp(this.grab + 0.35, back, late), t)); // and he keeps his arm out until he is up again, or it would come by his face
+    const late = Math.max(low * (this.holds ? 0.3 : 1) /* less so with a ball in the mitt: he holds that a while as it is */, side > 0 ? 0.9 * lean : 0), leave = THREE.MathUtils.lerp(this.grab, ups, late), hold = ss(0.7, 1.3, t) * (1 - ss(leave, THREE.MathUtils.lerp(this.grab + 0.35, back, late), t)); // and he keeps his arm out until he is up again, or it would come by his face
     this.crouched = { squat: 1 - ss(rise - 0.3, rise, t), out: track * hold, high: track * hold * ss(0.9, 1.2, at.y), bowed: low * gone };
     C.unpin(); C.root.position.set(SPOTS[1][1], 0, SPOTS[1][2]); C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); this.gather(C, rise);
     const feet = SIDES.map((k) => C.bonePos(k + 'Foot', V())), lead = side > 0 ? 1 : 0;
@@ -264,12 +264,12 @@ export abstract class Stage {
     C.sink(-UP * ss(0.95, 1.4, at.y) * gone); C.sway((side * (0.22 * lean + 0.36 * step)) * gone + 0.15 * this.crouched.high * (side < 0 ? 1 - lean : 1) /* his arm clear of his face, unless he leans that way himself */); SIDES.forEach((k, i) => C.place(k, feet[i], 0));
     C.bow((0.85 * low + 0.1 * lean + (side > 0 ? 0.3 * lean * (1 - ss(0.2, 0.45, at.y)) : 0)) * gone, side * (0.45 * lean + 0.35 * step) * gone, side > 0 ? -0.8 * lean * gone : 0);
     // above the knees the mitt points up and takes the ball over the wrist; below, it turns over
-    // one at his shoe-tops he takes with the mitt sideways, clear of the ground; then he lifts it and turns it back, for his arm comes home the other way round
-    const deep = 1 - ss(0.2, 0.42, at.y), turned = ss(tc + 0.12, tc + 0.45, t), pick = at.clone().setY(at.y + 0.2 * deep * ss(tc + 0.05, tc + 0.3, t));
-    const wrist = pick.clone(), up = V(-0.25, 1, 0).lerp(V(-0.3, -1, -0.25).lerp(V(-1, -0.4, -0.25), deep * (1 - turned)), low * track); wrist.x += 0.1; wrist.y += THREE.MathUtils.lerp(-0.13, 0.13, low); wrist.lerp(V(-0.08, 0.62, 0.92), 1 - track); if (side > 0) wrist.z -= lean * (0.15 * Math.sin(Math.PI * track) + (t > tc ? 0.2 * Math.sin(Math.PI * hold) : 0)); // round his mask, not through it, there and back
-    for (let i = 0; i < 4; i++) { // then nudge the wrist until the pocket itself is where the ball will be
-      if (i) wrist.addScaledVector(C.pocket(V()).sub(pick).clampLength(0, 0.3), -track * hold); C.reach('Left', wrist, hold); C.palm('Left', V(0, 0.05, -1), up, hold); if (track * hold < 0.01) break;
-    }
+    // one at his shoe-tops he takes with the mitt sideways, clear of the ground, and then lifts; either way he turns it up again before his arm comes home, or his hand would snap round
+    const deep = 1 - ss(0.2, 0.42, at.y), righted = ss(Math.max(tc + 0.02, leave - 0.3), leave + 0.08, t), pick = at.clone().setY(at.y + 0.2 * deep * ss(tc + 0.05, tc + 0.3, t));
+    const wrist = pick.clone(), up = V(-0.25, 1, 0).lerp(V(-0.3, -1, -0.25).lerp(V(-1, -0.4, -0.25), deep), low * track * (1 - righted)); wrist.x += 0.1; wrist.y += THREE.MathUtils.lerp(-0.13, 0.13, low); wrist.lerp(V(-0.08, 0.62, 0.92), 1 - track); if (side > 0) wrist.z -= lean * (0.15 * Math.sin(Math.PI * track) + (t > tc ? 0.2 * Math.sin(Math.PI * hold) : 0)); // round his mask, not through it, there and back
+    if (hold >= 0.001) C.partly(hold, () => { for (let i = 0; i < 4; i++) { // then nudge the wrist until the pocket itself is where the ball will be
+      if (i) wrist.addScaledVector(C.pocket(V()).sub(pick).clampLength(0, 0.3), -track); C.reach('Left', wrist, 1); C.palm('Left', V(0, 0.05, -1), up, 1); if (track < 0.01) break;
+    } });
   }
 
   /** A walk-off: team-mates pour out of the dugout and ring the man who scored at `last`. */

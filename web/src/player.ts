@@ -211,6 +211,11 @@ export class Player {
   }
   /** Pull a wrist toward a world point. */
   reach(side: 'Left' | 'Right', target: THREE.Vector3, w: number) { if (w >= 0.001) this.bend(side + 'Arm', side + 'ForeArm', side + 'Hand', target, w); }
+  /** Pose his glove arm with `act`, but only `w` (0-1) of the way there from how it is now: joint by joint, so that it goes smoothly however far apart the two are. */
+  partly(w: number, act: () => void) {
+    const arm = ['LeftArm', 'LeftForeArm', 'LeftHand'].map((n) => this.bones.get(n)!), was = arm.map((b) => b.quaternion.clone()); act();
+    arm.forEach((b, i) => b.quaternion.copy(was[i].slerp(b.quaternion, w))); this.root.updateWorldMatrix(true, true);
+  }
   /** Put a foot (its ankle) at a world point, turned by `yaw` from where the pose has it pointing. `soft` (0-1) keeps the knee from snapping straight at full stretch. */
   place(side: 'Left' | 'Right', ankle: THREE.Vector3, yaw: number, soft = 0) {
     this.begin(); const foot = this.bones.get(side + 'Foot')!, sole = this.rot(foot).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.mirror ? -yaw : yaw));

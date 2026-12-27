@@ -4,6 +4,7 @@
 // `spot`, how far he crouches from where he did it for the first pitch of all, before the ball is thrown;
 // `off the ball`, how far the pocket of his mitt is from the ball as it gets there (balls nobody hits only; one that hits the batter does not count);
 // `jumps`, the most his hips' speed changes in one frame (m/s), until he is up.
+// `jerks`, the same for the wrist of his glove arm; `flips`, the most that hand turns in one frame (degrees).
 // An empty `wrong` means all is well. `most` has the worst of each. `steps` has every pitch for which a foot leaves the ground, with where the
 // mitt goes for it (metres to the side, first base is +, and up), and how far the foot went; `reached` the ones farthest to each side that he went for without.
 // Leaves how far off the ball he was for each pitch he takes in window.__off, to hold against another version's.
@@ -13,7 +14,7 @@ async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
   if (document.getElementById('play').textContent !== '▶') document.getElementById('play').click();
   const D = window.__dbg, V = D.camera.position.constructor, { squad, teams, hq } = D.ab.last, AtBat = D.ab.constructor, wrong = [], most = {}, steps = [], reached = [null, null], DT = 1 / 60, began = performance.now(); let pitches = 0, spot = null, rise; window.__off = [];
-  const LIMIT = { slides: 0.02, spot: 0.01, 'off the ball': 0.19 /* one along the ground is out of reach of a mitt that stays above it */, jumps: 1 }, SIDES = ['Left', 'Right'], flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), r2 = (x) => +x.toFixed(2);
+  const LIMIT = { slides: 0.02, spot: 0.01, 'off the ball': 0.19 /* one along the ground is out of reach of a mitt that stays above it */, jumps: 1, jerks: 4, flips: 45 }, SIDES = ['Left', 'Right'], flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), r2 = (x) => +x.toFixed(2);
   for (const [name, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
     const game = await fetch(`games/${name}.json`).then((r) => r.json());
     for (const i of only ?? game.pas.map((p) => p.i)) {
@@ -23,14 +24,15 @@ async () => {
         const C = s.catcher, play = s.ball !== undefined, code = s.pitchEv.code, shot = s.shots.find((q) => !q.replay), caught = !play && !['foul', 'hurt'].includes(s.deed), tc = s.tContact, where = `${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1} ${code} mitt to ${r2(s.mittAt.x)} ${r2(s.mittAt.y)}`;
         const crouch = s.crouch; s.crouch = function (t, up, still) { rise = up; crouch.call(this, t, up, still); }; s.update(shot.a, D.camera); // so the scene itself says when he gets up
         const up = Math.min(rise - 0.7, shot.b), end = Math.min(rise, shot.b), found = {}, note = (what, v, t) => { if (v > (found[what]?.v ?? 0)) found[what] = { v, t }; };
-        const at = (t) => { s.update(t, D.camera); return { hip: C.bonePos('Hips', new V()), feet: SIDES.map((k) => [C.bonePos(k + 'Foot', new V()), C.bonePos(k + 'ToeBase', new V())]) }; };
+        const at = (t) => { s.update(t, D.camera); const hand = C.bone('LeftHand'); return { hip: C.bonePos('Hips', new V()), wrist: C.bonePos('LeftHand', new V()), axes: [0, 1, 2].map((k) => new V().setFromMatrixColumn(hand.matrixWorld, k).normalize()), feet: SIDES.map((k) => [C.bonePos(k + 'Foot', new V()), C.bonePos(k + 'ToeBase', new V())]) }; };
         const begin = shot.a, start = at(begin), still = start.feet.map((f) => f[0].y), slid = [0, 0]; spot ??= start; note('spot', Math.max(...start.feet.map((f, k) => flat(f[0], spot.feet[k][0]))), begin);
-        let was = null, speed, went = 0;
+        let was = null, speed, pace, went = 0;
         for (let t = begin; t <= end; t += DT) {
           const now = at(t); now.feet.forEach((f, k) => { if (t <= up) went = Math.max(went, f[0].y - still[k] > 0.02 ? flat(f[0], start.feet[k][0]) : 0); });
           if (was) {
             if (t <= up) now.feet.forEach((f, k) => { if (Math.max(f[1].y, was.feet[k][1].y) < start.feet[k][1].y + 0.012) slid[k] += Math.min(flat(f[0], was.feet[k][0]), flat(f[1], was.feet[k][1])); note('slides', slid[k], t); });
             const v = now.hip.clone().sub(was.hip).divideScalar(DT); if (speed) note('jumps', v.distanceTo(speed), t); speed = v;
+            const p = now.wrist.clone().sub(was.wrist).divideScalar(DT); if (pace) note('jerks', p.distanceTo(pace), t); pace = p; note('flips', (Math.acos(Math.max(-1, Math.min(1, (now.axes.reduce((x, a, k) => x + a.dot(was.axes[k]), 0) - 1) / 2))) * 180) / Math.PI, t);
           }
           was = now;
         }

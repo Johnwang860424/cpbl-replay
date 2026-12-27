@@ -42,7 +42,7 @@ export class Quiet extends Stage {
       if (deed !== 'hurt') pitch.pos(pitch.arrive + pitch.beyond(TAKEN), this.mittAt);
       this.pitchTrail = this.tube(24, 0.017, (u) => pitch.pos(this.tRelease + u * pitch.time, V()), color, 0.75); this.dot = this.mark({ n: marks.length + 1, at: pitch.end, color }, 1);
     }
-    this.grab = deed === 'foul' || deed === 'hurt' ? tc : tc + 0.5;
+    this.grab = tc + (deed === 'hurt' ? 0 : deed === 'foul' ? 0.15 : 0.5);
     if (deed === 'foul') { const k = rand(pa.i * 31 + marks.length), s = -side; this.away.copy(k < 0.5 ? V(s * (3 + 9 * k), 11 + 8 * k, 17) : V(s * (17 + 8 * k), 5 + 16 * (k - 0.5), -12 + 10 * (k - 0.5))); }
     if (deed === 'hurt') this.away.set(-0.9 * side, 1.1, -0.9);
 
