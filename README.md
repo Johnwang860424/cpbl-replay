@@ -30,6 +30,7 @@ bash blender/stadium.sh    # 球場，含光影烘焙（加 quick 可快速預�
 # 只有加入新球員時才需要：分配固定外觀，讓同隊球員容易分辨
 cd web && node ../pipeline/assign-looks.mjs && cd ..
 # 加入新比賽時，把左投野手（throws）和整場只跑壘的人的打擊邊（bats）連同來源補進 web/src/hands.json，查不到的當右投、右打
+# 轉出的比賽預設不會進 git；要公開新比賽，在 .gitignore 加一行 !web/public/games/<檔名>.json 放行，再提交
 
 # 3. 播放器
 cd web && npm run dev
@@ -51,11 +52,13 @@ node pipeline/check-plans.mjs <暫存資料夾>
 - `result()`：隨時查進行中、結果或錯誤。
 - `await rebuild()`：改完程式後重建新版，不必重啟。建置失敗會說明原因，並保留上一個可用的版本；檢查進行中不能重建。
 
+平常用 4810 埠，被占用時會報錯，不會自動換。要用別的埠，設環境變數 `PORT`：PowerShell 是 `$env:PORT = 4820; npm run compare`，bash 是 `PORT=4820 npm run compare`。
+
 要換比賽或尺寸，先設好 `window.__games`、`window.__sizes`（見工具開頭）。同一頁第二次執行檢查時，網頁會先自己重新載入。執行時把網頁留在最前面。工具也可以照舊整份貼上執行。
 
-只在本機、不在 git 裡的比賽（`web/public/games/`），兩版都讀得到。`layout` 預設會看其中兩場字幕和隊名最長的，`CPBL-2026-Challenge-G4` 和 `CPBL-2026-G101`；本機沒有時照樣檢查其餘的，並列在 `MISSING GAMES`。要補上，用上面的 `convert.py` 加 `--write Challenge-G4`、`--write 2026-G101` 轉出，再 `await rebuild()`，不要提交。
+只在本機、不在 git 裡的比賽（`web/public/games/`），兩版都讀得到。`layout` 預設會看其中兩場字幕和隊名最長的，`CPBL-2026-Challenge-G4` 和 `CPBL-2026-G101`；本機沒有時照樣檢查其餘的，並列在 `MISSING GAMES`。要補上，用上面的 `convert.py` 加 `--write Challenge-G4`、`--write 2026-G101` 轉出，再 `await rebuild()`。`.gitignore` 會擋住它們，不會被提交。
 
-推送檢查和這個指令本身的測試是 `npm test`。
+推送檢查和這個指令本身的測試是 `npm test`，比較頁開著時也能執行。
 
 ## 授權與來源
 

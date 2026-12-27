@@ -1,4 +1,4 @@
-// For the tests: throwaway clones that push to a throwaway remote on this disk, never to the real one. They hold the scripts and tools as they are in
+// For the tests: throwaway clones that push to a throwaway remote on this disk, never to the real one. They hold the scripts, tools and .gitignore as they are in
 // the working folder, committed or not, and their own copies of the models. The packages are only linked to.
 import { execFile, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url)), PACKAGES = join(ROOT, 'web/node_modules'), top = realpathSync(mkdtempSync(join(tmpdir(), 'cpbl-test-'))), clones = [];
 writeFileSync(join(top, 'gitconfig'), '[user]\n\tname = test\n\temail = test@example.invalid\n[receive]\n\tdenyDeleteCurrent = ignore\n[init]\n\tdefaultBranch = main\n');
-const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIT_|NODE_|npm_)/i.test(k))); // nothing from a hook, a test runner or npm around us
+const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIT_|NODE_|npm_|PORT$)/i.test(k))); // nothing from a hook, a test runner, npm or a chosen port around us
 export const env = { ...clean, GIT_CONFIG_GLOBAL: join(top, 'gitconfig'), GIT_CEILING_DIRECTORIES: top, NODE_DISABLE_COMPILE_CACHE: '1' }; // npm's cache would look like something left behind
 
 /** Runs a program to its end, or for as long as anything here may take; a failure is an answer like any other. */
@@ -25,7 +25,7 @@ export const otherThree = (s) => { const j = JSON.parse(s); j.packages['node_mod
 
 const base = (async () => {
   const from = join(top, 'base'); await git(top, 'clone', '-q', '--no-hardlinks', ROOT, from); await git(from, 'switch', '-q', '-C', 'main');
-  for (const f of ['.githooks', 'tools', 'web/package.json', 'web/package-lock.json', 'web/models.json', ...readdirSync(join(ROOT, 'web')).filter((n) => /\.mjs$|^compare\.html$/.test(n)).map((n) => `web/${n}`)]) cpSync(join(ROOT, f), join(from, f), { recursive: true });
+  for (const f of ['.githooks', '.gitignore', 'tools', 'web/package.json', 'web/package-lock.json', 'web/models.json', ...readdirSync(join(ROOT, 'web')).filter((n) => /\.mjs$|^compare\.html$/.test(n)).map((n) => `web/${n}`)]) cpSync(join(ROOT, f), join(from, f), { recursive: true });
   await git(from, 'add', '-A'); await git(from, 'commit', '-q', '--allow-empty', '-m', 'as in the working folder'); return from;
 })();
 
@@ -35,7 +35,7 @@ export async function clone() {
   await git(top, 'clone', '-q', '--bare', '--single-branch', '--branch', 'main', await base, remote); await git(dir, 'clone', '-q', remote, repo); await git(repo, 'config', 'core.hooksPath', '.githooks');
   writeFileSync(join(repo, '.git/info/exclude'), 'node_modules\n'); // .gitignore means the folder, not a link to it
   symlinkSync(PACKAGES, link, 'junction'); cpSync(join(ROOT, 'web/public/models'), join(web, 'public/models'), { recursive: true });
-  const o = { env: { ...env, TEMP: temp, TMP: temp, TMPDIR: temp } }, path = (f) => join(repo, f);
+  const o = { env: { ...env, TEMP: temp, TMP: temp, TMPDIR: temp } }, path = (f) => join(repo, f), on = (port) => (port === undefined ? o : { env: { ...o.env, PORT: String(port) } });
   const c = {
     web, temp, git: (...args) => git(repo, ...args),
     write: (f, text) => writeFileSync(path(f), text), edit: (f, change) => writeFileSync(path(f), change(readFileSync(path(f), 'utf8'))), remove: (f) => rmSync(path(f)),
@@ -45,9 +45,9 @@ export async function clone() {
     state: async () => `${await git(repo, 'status', '--porcelain')}\n${list(repo, /^[\\/](\.git|web[\\/]node_modules)([\\/]|$)/)}`,
     left: () => readdirSync(temp),
     push: (...args) => run('git', ['push', 'origin', ...args], { cwd: repo, ...o }),
-    /** One of the scripts by itself. With `stop`, it is told to stop from that many milliseconds on, over and over, while its builds are told nothing. */
-    script: (name, args = [], { stop, input } = {}) => run(process.execPath, [...(stop === undefined ? [] : ['--import', `data:text/javascript,setTimeout(()=>setInterval(()=>process.emit('SIGINT'),50),${stop})`]), name, ...args], { cwd: web, input, ...o }),
-    start: (name, args = []) => spawn(process.execPath, [name, ...args], { cwd: web, stdio: ['ignore', 'pipe', 'pipe'], ...o }),
+    /** One of the scripts by itself. With `stop`, it is told to stop from that many milliseconds on, over and over, while its builds are told nothing. `port` is what PORT says; without it there is no PORT. */
+    script: (name, args = [], { stop, input, port } = {}) => run(process.execPath, [...(stop === undefined ? [] : ['--import', `data:text/javascript,setTimeout(()=>setInterval(()=>process.emit('SIGINT'),50),${stop})`]), name, ...args], { cwd: web, input, ...on(port) }),
+    start: (name, args = [], { port } = {}) => spawn(process.execPath, [name, ...args], { cwd: web, stdio: ['ignore', 'pipe', 'pipe'], ...on(port) }),
   };
   return c;
 }

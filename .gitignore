@@ -11,6 +11,11 @@ data/raw/
 assets/
 web/public/models/
 
+# Converted games stay on this disk, except the ones the site publishes: add a line for each, see README
+web/public/games/*
+!web/public/games/CPBL-2026-TaiwanSeries-G2.json
+!web/public/games/CPBL-2026-TaiwanSeries-G4.json
+
 # Installed agent skills: restore with `npx skills install`, see skills-lock.json
 .agents/skills/
 .claude/skills/

@@ -1,6 +1,7 @@
 // Serves two versions of the site side by side, to see what a change did, and runs the checks that compare them.
 //   npm run compare             main at /old/, the working folder as it is now at /new/
 //   npm run compare <commit>    another commit at /old/
+// It uses port 4810, or the one in the environment variable PORT (0: any free one), and stops when that is taken.
 // In the console of the page it names (compare.html):
 //   await start('layout')       runs tools/layout.js in the background, start('compare') tools/compare.js, each as it is in the working folder now
 //   result()                    whether it is still running, what it found, or why it failed
@@ -16,12 +17,13 @@ import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build, checkout, firstFew, otherModels, otherPackages, scratch } from './commit-build.mjs';
 
-const HERE = fileURLToPath(new URL('./', import.meta.url)), PORT = 4810, name = process.argv[2] ?? 'main';
+const HERE = fileURLToPath(new URL('./', import.meta.url)), PORT = process.env.PORT || '4810', name = process.argv[2] ?? 'main';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.glb': 'model/gltf-binary' };
 const stop = (why) => { console.error(`\ncompare: ${why}\n`); process.exit(1); };
 const load = (dir) => new Map(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => { const path = join(f.parentPath, f.name); return [path.slice(dir.length + 1).replaceAll('\\', '/'), readFileSync(path)]; }));
 const lock = () => readFileSync(join(HERE, 'package-lock.json'), 'utf8');
 
+if (!/^\d{1,5}$/.test(PORT) || PORT > 65535) stop(`PORT has to be a number from 0 to 65535, not ${PORT}.`);
 let commit; try { commit = execFileSync('git', ['rev-parse', '--verify', '--quiet', '--end-of-options', `${name}^{commit}`], { cwd: HERE, encoding: 'utf8' }).trim(); } catch { stop(`there is no commit called ${name}.`); }
 const served = { old: new Map(), new: new Map() }, checks = new Set(); let rebuilding = true; // until both are there for the first time
 /** A file of a version. The old one gets its models, and the games it does not have, from the new one. */
@@ -52,7 +54,8 @@ const server = createServer(async (q, r) => {
   const [, side, rest] = /^\/(old|new)\/(.*)$/.exec(path) ?? [], file = rest === '' || rest?.endsWith('/') ? `${rest}index.html` : rest; return side ? send(file, find(side, file)) : say(404, 'There is nothing here.');
 });
 server.keepAliveTimeout = 0; // never closes an idle connection: the browser does not always notice, and what it then asks for on that one never comes
-await new Promise((done) => server.once('error', (e) => stop(e.code === 'EADDRINUSE' ? `port ${PORT} is taken, probably by another compare. Stop that one first.` : e.message)).listen(PORT, '127.0.0.1', done)); // before the work, not after
+await new Promise((done) => server.once('error', (e) => stop(e.code === 'EADDRINUSE' ? `port ${PORT} is taken, probably by another compare. Stop that one first, or choose another port with the environment variable PORT.` : e.message)).listen(+PORT, '127.0.0.1', done)); // before the work, not after
+const AT = `http://127.0.0.1:${server.address().port}`;
 const locked = lock();
 try {
   const { web, tidy } = checkout(commit), out = join(web, '../../new'); packagesFit(name, web); packagesFit('The working folder', HERE);
@@ -64,4 +67,4 @@ try {
   served.old = load(join(web, 'dist')); served.new = load(out); tidy();
 } catch (e) { stop(e.message); }
 rebuilding = false;
-console.log(`compare: ready. Open http://127.0.0.1:${PORT}/ and run await start('layout') or await start('compare') there, then result(), and await rebuild() after a change.\n  old  http://127.0.0.1:${PORT}/old/\n  new  http://127.0.0.1:${PORT}/new/\nCtrl-C to stop.`);
+console.log(`compare: ready. Open ${AT}/ and run await start('layout') or await start('compare') there, then result(), and await rebuild() after a change.\n  old  ${AT}/old/\n  new  ${AT}/new/\nCtrl-C to stop.`);
