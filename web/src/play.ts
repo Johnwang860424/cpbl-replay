@@ -4,7 +4,7 @@ import { campSpot, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, wal
 import { clearance } from './outline';
 import { SIDES, type Player } from './player';
 import { basePath, campRun, leadOff, Run } from './run.ts';
-import { BALL_R, Pitch, PITCH, ss, Stage, SWINGS, V, wrap, type Mark, type Squad, type Swing, type Teams, type View } from './stage';
+import { BALL_R, Pitch, PITCH, ss, Stage, SWINGS, TAKEN, V, wrap, type Mark, type Squad, type Swing, type Teams, type View } from './stage';
 
 /** Pace of the running pick-up clip (m/s and metres per frame), and the seconds taken to slow down to it. */
 const SCOOP = 4.3, STEP = SCOOP / 60, SLOW = 0.4;
@@ -26,7 +26,7 @@ export class Play extends Stage {
     super(squad, game, pa, teams, lastPitch(pa)!, marks, hq);
     this.ball = planBall(pa); this.walkoff = walkOff(pa); this.fielder = this.players[this.ball.fielder]; this.active = [this.fielder];
     const lefty = pa.bh === 'L', b = this.batter;
-    const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, this.southpaw)); pitch.pos(pitch.arrive + pitch.beyond(1.45), this.mittAt);
+    const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, this.southpaw)); pitch.pos(pitch.arrive + pitch.beyond(TAKEN), this.mittAt);
 
     // --- batter: choose the swing that needs the least adjusting to meet the ball
     const options: Swing[] = pa.result === 'HR' ? ['hit_hr', 'hit_double'] : this.pitchEv.code === 'BUNT' ? ['bunt'] : !lefty && (pa.result === '1B' || this.ball.grounder) ? ['hit_single'] /* it steps toward first, for a right-hander */ : ['hit_double'];

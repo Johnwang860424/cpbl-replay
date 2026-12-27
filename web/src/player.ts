@@ -244,7 +244,7 @@ export class Player {
     if (w < 0.01) return;
     this.begin();
     const back = this.rot(this.bones.get('Spine2')!), chest = new THREE.Vector3(0, 0, 1).applyQuaternion(back), across = new THREE.Vector3(1, 0, 0).applyQuaternion(back), dir = this.toLocal(target).sub(this.at(this.bones.get('Head')!)).normalize();
-    const cy = this.glove === 'CatcherMitt' ? Math.atan2(-across.z, across.x) /* by his shoulders: bent down in his crouch, his chest points nowhere */ : Math.atan2(chest.x, chest.z); let yaw = Math.atan2(dir.x, dir.z) - cy; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); yaw = cy + THREE.MathUtils.clamp(yaw, -1.4, 1.4);
+    const cy = this.glove === 'CatcherMitt' ? Math.atan2(-across.z, across.x) /* a catcher by his shoulders: when he is bent down in his crouch, his chest points nowhere */ : Math.atan2(chest.x, chest.z); let yaw = Math.atan2(dir.x, dir.z) - cy; yaw = Math.atan2(Math.sin(yaw), Math.cos(yaw)); yaw = cy + THREE.MathUtils.clamp(yaw, -1.4, 1.4);
     const goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(-THREE.MathUtils.clamp(Math.asin(dir.y), -0.5, 0.6), yaw, 0, 'YXZ'));
     if (tilt || cant) { // turned about the line he looks along, so that his eyes stay where they are
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(back.premultiply(goal.clone().invert())); goal.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.atan2(-up.x, up.y) * tilt + cant));

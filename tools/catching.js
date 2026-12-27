@@ -1,18 +1,18 @@
 // Paste into the page (dev server, with ?q=low&t=0) to check how the catcher takes every pitch of two games, from the start of the scene until he
 // begins to get up (or, if he stays down, until the scene ends). It lists, in metres:
 // `slides`, how far a foot went along the ground while it was down, all told, in either direction;
-// `spot`, how far he crouches from where he does it for every other pitch, before the ball is thrown;
+// `spot`, how far he crouches from where he did it for the first pitch of all, before the ball is thrown;
 // `off the ball`, how far the pocket of his mitt is from the ball as it gets there (balls nobody hits only; one that hits the batter does not count);
 // `jumps`, the most his hips' speed changes in one frame (m/s), until he is up.
-// An empty `wrong` means all is well. `most` has the worst of each. `steps` has every pitch for which a foot leaves the ground, with how far to the
-// side (first base is +) and how high the ball was, and how far the foot went; `reached` the ones farthest to each side that he took without.
-// Leaves how far off the ball he was for each pitch in window.__off, to hold against another version's.
+// An empty `wrong` means all is well. `most` has the worst of each. `steps` has every pitch for which a foot leaves the ground, with where the
+// mitt goes for it (metres to the side, first base is +, and up), and how far the foot went; `reached` the ones farthest to each side that he went for without.
+// Leaves how far off the ball he was for each pitch he takes in window.__off, to hold against another version's.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game),
 // and window.__all = true to list all of `wrong` instead of the first eight of each kind.
 async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
   if (document.getElementById('play').textContent !== '▶') document.getElementById('play').click();
-  const D = window.__dbg, V = D.camera.position.constructor, { squad, teams, hq } = D.ab.last, AtBat = D.ab.constructor, wrong = [], most = {}, steps = [], reached = [null, null], DT = 1 / 60, began = performance.now(); let pitches = 0, spot = null; window.__off = [];
+  const D = window.__dbg, V = D.camera.position.constructor, { squad, teams, hq } = D.ab.last, AtBat = D.ab.constructor, wrong = [], most = {}, steps = [], reached = [null, null], DT = 1 / 60, began = performance.now(); let pitches = 0, spot = null, rise; window.__off = [];
   const LIMIT = { slides: 0.02, spot: 0.01, 'off the ball': 0.02, jumps: 1 }, SIDES = ['Left', 'Right'], flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), r2 = (x) => +x.toFixed(2);
   for (const [name, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
     const game = await fetch(`games/${name}.json`).then((r) => r.json());
@@ -20,8 +20,9 @@ async () => {
       let ab; try { ab = new AtBat(squad, game, game.pas[i], teams, hq); } catch (e) { if (only || game.pas[i].result) wrong.push(`${name.slice(-2)}#${i}: did not load: ${e.message}`); continue; }
       for (const s of ab.scenes) {
         if (!s.pitch) continue; pitches++;
-        const C = s.catcher, play = s.ball !== undefined, code = s.pitchEv.code, shot = s.shots.find((q) => !q.replay), caught = !play && !['foul', 'hurt'].includes(s.deed), tc = s.tContact, where = `${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1} ${code} ball at ${r2(s.mittAt.x)} ${r2(s.mittAt.y)}`;
-        const rise = play && s.fielder === C ? s.chaseStart : s.catchRun?.start ?? (play ? tc + 1 : s.last && s.pa.result !== 'SO' ? tc + 1.7 : 1e3) /* as in play.ts and quiet.ts */, up = Math.min(rise - 0.7, shot.b), end = Math.min(rise, shot.b), found = {}, note = (what, v, t) => { if (v > (found[what]?.v ?? 0)) found[what] = { v, t }; };
+        const C = s.catcher, play = s.ball !== undefined, code = s.pitchEv.code, shot = s.shots.find((q) => !q.replay), caught = !play && !['foul', 'hurt'].includes(s.deed), tc = s.tContact, where = `${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1} ${code} mitt to ${r2(s.mittAt.x)} ${r2(s.mittAt.y)}`;
+        const crouch = s.crouch; s.crouch = function (t, up, still) { rise = up; crouch.call(this, t, up, still); }; s.update(shot.a, D.camera); // so the scene itself says when he gets up
+        const up = Math.min(rise - 0.7, shot.b), end = Math.min(rise, shot.b), found = {}, note = (what, v, t) => { if (v > (found[what]?.v ?? 0)) found[what] = { v, t }; };
         const at = (t) => { s.update(t, D.camera); return { hip: C.bonePos('Hips', new V()), feet: SIDES.map((k) => [C.bonePos(k + 'Foot', new V()), C.bonePos(k + 'ToeBase', new V())]) }; };
         const begin = shot.a, start = at(begin), still = start.feet.map((f) => f[0].y), slid = [0, 0]; spot ??= start; note('spot', Math.max(...start.feet.map((f, k) => flat(f[0], spot.feet[k][0]))), begin);
         let was = null, speed, went = 0;

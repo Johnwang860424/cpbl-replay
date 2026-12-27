@@ -3,7 +3,7 @@ import { BASES, SPOTS } from './diamond.ts';
 import { coverSpot, legsAt, legsOf, walkOff, type Ev, type Game, type Leg, type PA } from './plan.ts';
 import { SIDES, type Player } from './player';
 import { basePath, leadOff, Run } from './run.ts';
-import { BALL_R, Pitch, PITCH, ss, Stage, V, type Mark, type Squad, type Teams, type View } from './stage';
+import { BALL_R, Pitch, PITCH, PLATE_Z, ss, Stage, TAKEN, V, type Mark, type Squad, type Teams, type View } from './stage';
 
 /** How the batter meets the pitch: watches it, misses, nicks it, fouls it off, is hit by it, or never sees one (intentional walk). */
 type Deed = 'take' | 'miss' | 'tip' | 'foul' | 'hurt' | 'pass' | 'watch';
@@ -37,9 +37,9 @@ export class Quiet extends Stage {
     // --- the swing: over a low one that he misses, under a high one. A foul ball gets the swing that keeps his feet where they are
     if (deed === 'miss' || deed === 'tip') this.swings(this.fit(ev.code === 'TRY_BUNT' ? 'bunt' : 'swing_miss', pitch!, deed === 'tip' ? 0 : pitch!.end.y < 0.75 ? 0.2 : -0.2));
     else if (deed === 'foul') this.swings(this.fit(ev.code === 'FOUL_BUNT' ? 'bunt' : 'hit_double', pitch!));
-    this.tContact = this.swung?.time ?? pitch?.arrive ?? (deed === 'watch' ? 0.8 : 1.2); const tc = this.tContact, color = PITCH[ev.type ?? '']?.[1] ?? '#ffffff'; this.mittAt.set(-0.05, 0.75, 1.02);
+    this.tContact = this.swung?.time ?? pitch?.arrive ?? (deed === 'watch' ? 0.8 : 1.2); const tc = this.tContact, color = PITCH[ev.type ?? '']?.[1] ?? '#ffffff'; this.mittAt.set(-0.05, 0.75, PLATE_Z + TAKEN);
     if (pitch) {
-      if (deed !== 'hurt') pitch.pos(pitch.arrive + pitch.beyond(1.45), this.mittAt);
+      if (deed !== 'hurt') pitch.pos(pitch.arrive + pitch.beyond(TAKEN), this.mittAt);
       this.pitchTrail = this.tube(24, 0.017, (u) => pitch.pos(this.tRelease + u * pitch.time, V()), color, 0.75); this.dot = this.mark({ n: marks.length + 1, at: pitch.end, color }, 1);
     }
     this.grab = deed === 'foul' || deed === 'hurt' ? tc : tc + 0.5;
@@ -90,7 +90,7 @@ export class Quiet extends Stage {
       if (this.deed === 'hurt') { const fall = (this.away.y + Math.sqrt(this.away.y ** 2 + 19.62 * (p.end.y - BALL_R))) / 9.81; if (u > fall) o.copy(p.end).addScaledVector(this.away, fall + 0.5 * (1 - Math.exp(-(u - fall) * 2))).setY(BALL_R); }
       return o;
     }
-    const got = p.arrive + p.beyond(1.45); if (t < got) return p.pos(t, o); // then it is in the mitt
+    const got = p.arrive + p.beyond(TAKEN); if (t < got) return p.pos(t, o); // then it is in the mitt
     this.catcher.pocket(o); const k = (t - got) / 0.07; return k < 1 ? o.lerp(p.pos(got, V()), 1 - k) : o;
   }
 
