@@ -1,6 +1,6 @@
 // Builds a commit in a temporary folder with the site's own build: only what is committed counts, and the working folder is
 // left alone. Packages and models are borrowed from this checkout instead of being downloaded again, so ask first
-// whether they are the ones the commit needs (otherPackages, otherModels).
+// whether they are the ones the commit needs (otherPackages, otherModels). compare.mjs builds the working folder with it too.
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
@@ -19,7 +19,7 @@ const running = new Set(); let ending = false;
 const end = async () => { ending = true; await Promise.allSettled(running); process.exit(1); };
 
 let watching = false;
-/** A temporary folder that goes with tidy(), or at the latest with this process. `link` is one to a folder elsewhere, if there will be any. */
+/** A temporary folder that goes with tidy(), or at the latest with this process. `link` says where in it a link to a folder elsewhere will be, if there will be one. */
 export function scratch(link = '') {
   if (!watching) for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, end); // so that 'exit' tidies up, however often Ctrl-C is pressed
   watching = true; const top = realpathSync(mkdtempSync(join(tmpdir(), 'cpbl-replay-')));

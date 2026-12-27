@@ -5,7 +5,7 @@
   // The page of `npm run compare`: see compare.mjs. A tool is a file with one function in it, so it can be pasted here as well.
   let last = null, held;
   /** Holds both versions in place until the function it returns is called, or this page goes. The tools call it, so that pasting one is as safe. */
-  window.hold = () => (held = (async () => { const c = new AbortController(), r = await fetch('/check', { signal: c.signal }); if (!r.ok) throw new Error(await r.text()); return () => c.abort(); })());
+  window.hold = () => (held = (async () => { const r = await fetch('/check'); if (!r.ok) throw new Error(await r.text()); const open = r.body.getReader(); return window.release = () => { open.cancel(); }; /* on the window too: nobody may tidy away the connection meanwhile */ })());
   window.start = async (check) => {
     if (last?.state === 'running') throw new Error(`${last.check} is still running. See result().`);
     if (last) { // the frames of a check stay in memory while a debugger looks on, some 2 GB of them, until the page is loaded again: without that the third check takes ten times as long

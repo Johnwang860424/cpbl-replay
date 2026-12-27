@@ -5,7 +5,9 @@
 //   await start('layout')       runs tools/layout.js in the background, start('compare') tools/compare.js, each as it is in the working folder now
 //   result()                    whether it is still running, what it found, or why it failed
 //   await rebuild()             builds the working folder again and serves that at /new/; when it cannot be built it says why, and /new/ stays as it was
-// No version is replaced while a check runs, and no check starts during a rebuild. Games that are only on this disk are there for both versions.
+// Both versions get the models that were here at the last build, so what a change of models does never shows.
+// No version is replaced while a check runs, and no check starts during a rebuild. Games that are only on this disk
+// at the last build are there for both versions.
 // Both versions are kept in memory: once they are served, nothing is left on disk.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -37,11 +39,11 @@ const server = createServer(async (q, r) => {
   const say = (code, text) => r.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(text), send = (path, body) => (body ? r.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'content-length': body.length, 'cache-control': 'no-store' }).end(body) : say(404, 'There is nothing here.'));
   let path; try { path = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch { return say(400, 'What is that?'); }
   if (path === '/check') { // stays open for as long as a check runs, and closes by itself with its page
-    if (rebuilding) return say(409, 'The new version is being rebuilt. Start the check when that is over.');
+    if (rebuilding) return say(409, 'The new version is being built. Start the check when that is over.');
     checks.add(r); r.on('close', () => checks.delete(r)); r.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).write('go'); return;
   }
   if (path === '/rebuild') {
-    if (q.method !== 'POST') return say(405, 'Use POST.'); if (rebuilding) return say(409, 'A rebuild is going on already.'); if (checks.size) return say(409, 'A check is running, so the new version stays until it is over. See result().');
+    if (q.method !== 'POST') return say(405, 'Use POST.'); if (rebuilding) return say(409, 'A build is going on already.'); if (checks.size) return say(409, 'A check is running, so the new version stays until it is over. See result().');
     rebuilding = true; const t0 = performance.now(); console.log('compare: building the working folder again…');
     try { await rebuild(); rebuilding = false; console.log('compare: /new/ is the working folder as it was just now.'); return say(200, `Rebuilt in ${((performance.now() - t0) / 1000).toFixed(1)} s: /new/ is the working folder as it was just now.`); } catch (e) { rebuilding = false; console.error(`compare: /new/ stays as it was. ${e.message}`); return say(500, `/new/ stays as it was. ${e.message}`); }
   }

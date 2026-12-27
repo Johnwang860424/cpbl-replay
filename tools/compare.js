@@ -11,12 +11,12 @@
 // Not compared, so look for yourself (sheet.js): how things look, the other lights, the scoreboard inside the dome, a dropped bat, how smoothly the
 // camera follows while playing (every moment is a still), the crowd's own clock, and whatever lasts less than half a second. Where the panels sit
 // on the page is for layout.js.
-// Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game).
+// Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices, or give just the id, for the whole game).
 // Per item, the first shots, for poses the worst (#plate appearance.scene, counted from 1; a pitch or a play on the bases; R = its replay, /2 its
 // second shot), with the first and the last second from the ball's arrival at which they differ and what the first two values were, old -> new, or
 // for a pose or head the farthest it is off; then the numbers of the others, or, past 20, only how many. window.__diffs has all of them in full.
 async () => { const free = await window.hold?.(); try { // no rebuild meanwhile
-  const STEP = 0.5, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now(), diffs = (window.__diffs = []), games = window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]; let samples = 0, pas = 0, shots = 0;
+  const STEP = 0.5, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now(), diffs = (window.__diffs = []), games = (window.__games ?? ['CPBL-2026-TaiwanSeries-G4', 'CPBL-2026-TaiwanSeries-G2']).map((g) => [g].flat()) /* layout.js takes plain ids */; let samples = 0, pas = 0, shots = 0;
   const JOINTS = ['Hips', 'LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'Bat'];
   const open = async (side, game) => {
     const f = document.createElement('iframe'); f.style.cssText = 'width:480px;height:270px;border:0'; f.src = `/${side}/?q=low&t=0&game=${game}`; document.body.append(f); await Promise.race([new Promise((r) => { f.onload = r; }), sleep(20000)]);

@@ -9,13 +9,13 @@
 // The pitch panel is up through the whole plate appearance, so a caption always comes with one, though below 360 px wide the style sheet hides the panel
 // meanwhile. The state with a caption but no pitch panel is there for versions of before #43, which showed it only for a while after each pitch; the one
 // with neither also finds the largest scoreboard, for the others.
-// The scores, captions, pitch panels and title cards are everything the page writes there in GAMES, one after the other, at the end of their
+// The scores, captions, pitch panels and title cards are everything the page writes there in the games it looks at (GAMES), one after the other, at the end of their
 // transitions. The edges are the farthest any of that gets, so a change that only moves what is shorter does not show. The menu and the controls are
-// taken at their fullest: the plate appearances of all the games, the longest count of plate appearances and the longer name of the two qualities. The
+// taken at their fullest: the plate appearances of all those games, the longest count of plate appearances and the longer name of the two qualities. The
 // short message (a link that cannot be copied, a change of quality) is up all the time, as it can come at any moment; the page itself hides it behind the title card.
 // Set window.__sizes = [[width, height], ...] or window.__games = [game id, ...] first to choose.
-// Two of GAMES are only on the disk of whoever converted them (README.md), not in git. The result lists the games it looked at and the MISSING ones; it goes
-// on without those, so it may then not see what only long names and captions do.
+// Two of GAMES are only on the disk of whoever converted them (README.md), not in git. The result lists the games it looked at and the MISSING ones, which
+// were not there when the versions were built (convert them, then rebuild()); it goes on without those, so it may then not see what only long names and captions do.
 // All sizes take about a minute and a half. Keep the page in front meanwhile.
 // NOT CHECKED at the end names panels that could not be measured or that this does not know, widths and heights at which the style sheet changes the
 // layout but that were not tried on both sides (each by itself: not whether a rule for both was tried at its corner), and what this never looks at.
@@ -27,7 +27,7 @@ async () => { const free = await window.hold?.(); try { // no rebuild meanwhile
   const PANELS = { scoreboard: '#bug', menu: '#pick', 'pitch panel': '#pitch', caption: '#call', controls: 'footer', 'data note': '#note', 'replay tag': '#replayTag', 'short message': '#toast', 'title card': '#card .in', 'loading bar': '#load div' };
   const sizes = window.__sizes ?? SIZES, asked = (window.__games ?? GAMES).map((g) => [g].flat()[0]) /* compare.js has them in lists */, games = [], absent = [], SIDES = ['old', 'new'], sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now();
   for (const g of asked) ((await Promise.all(SIDES.map((s) => fetch(`/${s}/games/${g}.json`)))).every((r) => r.ok) ? games : absent).push(g);
-  if (!sizes.length || !games.length) throw new Error(`Nothing to look at: check window.__sizes and window.__games.${absent.length ? ` Not on this disk: ${absent.join(', ')}.` : ''}`);
+  if (!sizes.length || !games.length) throw new Error(`Nothing to look at: check window.__sizes and window.__games.${absent.length ? ` Not in both versions: ${absent.join(', ')}. Convert what is missing, then rebuild().` : ''}`);
   const open = async (side, game) => {
     const f = document.createElement('iframe'); f.style.cssText = 'position:absolute;left:0;top:0;width:480px;height:270px;border:0'; f.src = `/${side}/?q=low&t=0&game=${game}`; document.body.append(f); await Promise.race([new Promise((r) => { f.onload = r; }), sleep(20000)]);
     const w = f.contentWindow, $ = (id) => w.document.getElementById(id), t0 = performance.now(); while (!$('load')?.classList.contains('off')) { if (/失敗|找不到/.test($('loadText')?.textContent) || performance.now() - t0 > 60000) throw new Error(`${side}/ did not load ${game}: ${$('loadText')?.textContent}`); await sleep(50); }
