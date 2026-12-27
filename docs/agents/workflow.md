@@ -19,7 +19,7 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 
 1. Branch `issue-<number>` from `main`.
 2. Build it, then run the checks below. A criterion covers old faults too: fix what it names even if `main` has it, or ask the user. Raise a checker's limit only with the reason in the ticket.
-3. Run `/code-review` in two steps. First the Standards agent, with `CODING_STANDARDS.md`: fix what it finds and commit. Next, comment on the ticket with every kind of difference `start('compare')` lists, its cause and the measured size. Then the Spec agent, a fresh one that did not write the change: have it check every acceptance criterion, in the browser too. Fix whatever breaks a criterion and have only the fix verified again; note other findings in the ticket.
+3. Run `/code-review` in two steps. First the Standards agent, with `CODING_STANDARDS.md`: fix what it finds and commit. It then checks every commit made after its review, those from the Spec review included, looking only at the new ones, until none is left unreviewed. Next, comment on the ticket with every kind of difference `start('compare')` lists, its cause and the measured size. Then the Spec agent, a fresh one that did not write the change: have it check every acceptance criterion, in the browser too. Fix whatever breaks a criterion and have only the fix verified again; note other findings in the ticket.
 4. Once it passes, tick the criteria in the ticket and correct what the checks changed, merge to `main`, and push, each as a command of its own: a chain that is refused permission leaves all of it undone. Close the issue once the site is live (**Going live**) and every criterion is ticked. When a criterion waits for the user to try something, leave the issue open until they have answered, note the answer in the ticket, tick it, and only then close. No need to ask the user, except for the cases under **Ask first** and a check whose failure nobody can explain (**Checks**).
 
 ## Checks
@@ -32,12 +32,12 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 | The panels over the picture, or `web/src/style.css` | `npm run compare` in `web/`, then `start('layout')` in its page. If it lists `MISSING GAMES`, convert them (`README.md`), `await rebuild()` and run it again. Explain every difference in the ticket, and fix every overlap and spill that is only in the new version or larger there. For what it lists as `NOT CHECKED`, look at the changed panels at a phone and a desktop size |
 | How anybody moves | `tools/motion.js` in the browser, in parts, until `NOT CHECKED` says `none` and it lists nothing that `main` does not: `npm run compare` serves `main` at `/old/?q=low&t=0` |
 | How the catcher moves | The row above, and `tools/catching.js` and `tools/gear.js` in the browser (dev server), until `wrong` is empty in both |
-| `.githooks/`, `.gitignore`, or `commit-build.mjs`, `pre-push.mjs`, `compare.mjs` or `compare.html` in `web/` | `npm test` in `web/` |
+| Anything in the list `TESTED` in `web/pre-push.mjs` | `npm test` in `web/`, before the review: the push hook runs it again only as a safety net |
 | `pipeline/convert.py` | Convert all games again; it validates every one and lists the plate appearances it cannot reconcile |
 | Ball, fielding or running logic (`web/src/plan.ts`, `run.ts`, `diamond.ts`), or `convert.py` | `pipeline/check-plans.mjs` over the whole season |
 | `blender/` | Rebuild the affected models and look at them in the browser |
 
-When a check fails or hangs, find out why before going on: that it passes when run again explains nothing. If no cause can be found, write in the ticket what happened and how often (failed runs out of all runs), and ask the user whether to merge.
+When a check fails or hangs, find the cause with `/diagnosing-bugs` before going on: that it passes when run again explains nothing. A cause counts as found once you can trigger the failure on purpose and it stops with the fix. For a failure that comes and goes, it has stopped after at least three times as many clean runs in a row as it took on average to fail once; if the fault has good and bad spells, the old version also has to fail in the same period. With anything less, write in the ticket what happened and how often (failed runs out of all runs), and ask the user whether to merge.
 
 The commands are in `README.md`. In the page of `npm run compare`, `start()` only starts a check: ask `result()` until it is no longer `running`, in calls of under two minutes. After a change, `await rebuild()` there instead of starting the command again.
 
@@ -47,7 +47,7 @@ The commands are in `README.md`. In the page of `npm run compare`, `start()` onl
 
 Pushing `main` deploys to the public site. There is no CI, so every check happens before the push.
 
-A pre-push hook builds the commit being pushed whenever a push to `main` changes `web/`, and stops the push if the build fails, the installed packages differ from the lock file, or the local models differ from `models.json`. It lives in the checked-out branch, so push from `main`. It cannot see a missing file that the page only fetches when it runs (`web/public/`): check `git status` for those. When it stops you, fix the cause and push again; only the user may skip it with `--no-verify`. `npm install` in `web/` switches the hook on: check that `git config core.hooksPath` prints `.githooks`.
+A pre-push hook builds the commit being pushed whenever a push to `main` changes `web/`, and stops the push if the build fails, the installed packages differ from the lock file, or the local models differ from `models.json`. When the push changes what `npm test` covers, it also runs that in the working folder, and stops the push if a test fails or those files are not as in the commit. It lives in the checked-out branch, so push from `main`. It cannot see a missing file that the page only fetches when it runs (`web/public/`): check `git status` for those. When it stops you, fix the cause and push again; only the user may skip it with `--no-verify`. `npm install` in `web/` switches the hook on: check that `git config core.hooksPath` prints `.githooks`.
 
 After the push, confirm that it is live, in this order:
 

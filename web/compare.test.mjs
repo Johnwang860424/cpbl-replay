@@ -15,7 +15,7 @@ const hold = async (port = 0) => { const s = createServer(); s.listen(port, '127
 const persist = async (request, wait) => { for (let i = 1; ; i++) { const c = new AbortController(), timer = setTimeout(() => c.abort(new Error(`No answer in ${wait} ms`)), wait); try { return await request(c); } catch (e) { if (i === 4) throw e; } finally { clearTimeout(timer); } } };
 /** A whole answer. A rebuild whose answer got lost on the way is asked for again too: that can fail a test, but never pass one. */
 const ask = (url, how, wait = 1000) => persist(async ({ signal }) => { const r = await fetch(url, { ...how, signal }); return { status: r.status, type: r.headers.get('content-type'), text: await r.text() }; }, wait);
-/** Holds both versions as a running check does, until the function it returns is called. Not with fetch, which may no longer end it once the answer has been garbage collected. */
+/** Holds both versions as a running check does, until the function it returns is called. Not with fetch: when nobody keeps the answer, garbage collection may end the request too early. */
 const holding = async (at) => { const [check, answer] = await persist(async ({ signal }) => { const q = get(`${at}/check`, { agent: false, signal }), [r] = await once(q, 'response'); return [q, r]; }, 1000); for (const s of [check, answer]) s.on('error', () => {}); assert.equal(answer.statusCode, 200); await once(answer, 'data'); await once(answer, 'data'); /* it goes on writing, or it would not notice an end that got lost */ return () => check.destroy(); };
 
 after(finish);

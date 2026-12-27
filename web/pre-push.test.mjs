@@ -1,6 +1,6 @@
 // What the push hook lets through and what it stops, with real pushes to a remote on this disk.
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { LOCK, RUN, clone, env, finish, otherThree, run, typeError } from './throwaway.mjs';
@@ -28,14 +28,33 @@ const stops = [
   ['a package.json without its lock file', async (c) => { c.edit('web/package.json', (s) => s.replace(/"three": "[^"]+"/, '"three": "^0.0.1"')); await c.commit(); }, /other packages[^]*three[^]*npm install/],
 ];
 
+/** Puts one short test in the place of all of them, or the hook's tests would run themselves again, and commits that: a change to what the tests cover. */
+const standIn = async (c, body) => { for (const f of readdirSync(c.web).filter((n) => n.endsWith('.test.mjs'))) c.remove(`web/${f}`); c.write(SHORT, `import { test } from 'node:test'; test('the stand-in', () => { ${body} });\n`); await c.commit(); };
+const SHORT = 'web/short.test.mjs';
+
 describe('the push hook', { concurrency: 5 }, () => {
   for (const [name, prepare, what, builds] of passes) test(`lets through: ${name}`, async () => {
     const c = await clone(); await prepare(c); const was = await c.state(), r = await c.push(what);
-    assert.equal(r.code, 0, r.said); assert.equal(/building it first/.test(r.said), builds, r.said); assert.equal(await c.state(), was); assert.deepEqual(c.left(), []);
+    assert.equal(r.code, 0, r.said); assert.equal(/building it first/.test(r.said), builds, r.said); assert.doesNotMatch(r.said, /running the tests/); assert.equal(await c.state(), was); assert.deepEqual(c.left(), []);
     if (what === 'main') assert.equal(await c.main(), await c.git('rev-parse', 'HEAD')); if (what === ':main') assert.equal(await c.main(), '');
   });
   for (const [name, prepare, says] of stops) test(`stops: ${name}`, async () => {
     const c = await clone(); await prepare(c); const was = await c.state(), live = await c.main(), r = await c.push('main');
+    assert.notEqual(r.code, 0, r.said); assert.match(r.said, says); assert.match(r.said, /Nothing was pushed/); assert.equal(await c.main(), live); assert.equal(await c.state(), was); assert.deepEqual(c.left(), []);
+  });
+  test('runs the tests when what they cover changed, in web/ or not', async () => {
+    const c = await clone(); await standIn(c, ''); let was = await c.state(), r = await c.push('main'); assert.equal(r.code, 0, r.said); assert.match(r.said, /building it first[^]*running the tests[^]*the tests are fine/); assert.equal(await c.state(), was);
+    c.edit('.gitignore', (s) => `${s}\n# more\n`); await c.commit(); was = await c.state(); r = await c.push('main'); assert.equal(r.code, 0, r.said); assert.doesNotMatch(r.said, /building it first/); assert.match(r.said, /the tests are fine/);
+    assert.equal(await c.main(), await c.git('rev-parse', 'HEAD')); assert.equal(await c.state(), was); assert.deepEqual(c.left(), []);
+  });
+  /** Name, what the short test does, what is done after the commit, what the hook has to say. */
+  const untested = [
+    ['a test that fails', "throw new Error('as it should')", () => {}, /The tests failed[^]*as it should/],
+    ['a covered file changed since the commit', '', (c) => c.edit(SHORT, comment), /not as in the commit[^]*web\/short\.test\.mjs/],
+    ['a covered file that was not committed', '', (c) => c.write('web/forgotten.mjs', ''), /not as in the commit[^]*web\/forgotten\.mjs/],
+  ];
+  for (const [name, body, then, says] of untested) test(`stops: ${name}`, async () => {
+    const c = await clone(); await standIn(c, body); then(c); const was = await c.state(), live = await c.main(), r = await c.push('main');
     assert.notEqual(r.code, 0, r.said); assert.match(r.said, says); assert.match(r.said, /Nothing was pushed/); assert.equal(await c.main(), live); assert.equal(await c.state(), was); assert.deepEqual(c.left(), []);
   });
   for (const stop of [0, 300, 700]) test(`leaves nothing behind when interrupted from ${stop} ms on`, async () => {

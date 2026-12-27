@@ -15,7 +15,7 @@ export const firstFew = (list) => `${list.slice(0, 5).join(', ')}${list.length >
 const print = (path) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
 const running = new Set(); let ending = false;
-/** Ends the process, but not before the last build is over: one that goes on would write into a folder that is already gone. */
+/** Ends the process, but not before the last build or test run is over: a build that goes on would write into a folder that is already gone. */
 const end = async () => { ending = true; await Promise.allSettled(running); process.exit(1); };
 
 let watching = false;
@@ -53,12 +53,17 @@ export function otherModels(web) {
   return [...new Set([...Object.keys(list), ...have])].filter((n) => !have.includes(n) || print(join(MODELS, n)) !== list[n]);
 }
 
-/** Type check and build, as on the server, into dist/ or another folder. Fails with everything the build had to say. */
-export function build(web, out) {
+/** Runs an npm command in a web/ folder. When it fails, so does this, with `failed` and everything it had to say. */
+function npm(web, command, failed) {
   const b = new Promise((done, fail) => {
-    const p = spawn(`npm run --silent build${out ? ` -- --emptyOutDir --outDir "${out}"` : ''}`, { cwd: web, shell: true, env: { ...process.env, NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }); let said = '';
+    const p = spawn(`npm ${command}`, { cwd: web, shell: true, env: { ...process.env, NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }); let said = '';
     for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (d) => { said += d; });
-    p.on('error', fail).on('close', (code) => (code ? fail(new Error(`The build failed:\n\n${said.trim()}`)) : done()));
+    p.on('error', fail).on('close', (code) => (code ? fail(new Error(`${failed}:\n\n${said.trim()}`)) : done()));
   });
   running.add(b); return b.finally(() => { running.delete(b); return ending ? new Promise(() => {}) : undefined; }); // once the end has come, nobody goes on from here
 }
+
+/** Type check and build, as on the server, into dist/ or another folder. */
+export const build = (web, out) => npm(web, `run --silent build${out ? ` -- --emptyOutDir --outDir "${out}"` : ''}`, 'The build failed');
+/** The tests of these scripts, which need a repository to clone: not for the folder of checkout(). */
+export const test = (web) => npm(web, 'test --silent', 'The tests failed');
