@@ -233,7 +233,7 @@ export abstract class Stage {
   private crouched = STANDING;
   /** The catcher's eyes on something: out of the way of his own shoulder when he reaches up, and, while he is down, no higher than the back of his mask lets him. */
   protected watch(at: THREE.Vector3) {
-    const C = this.catcher, { squat, out, high, bowed } = this.crouched, passing = high * (1 - ss(this.tContact - 0.1, this.tContact, this.now)) /* while his arm goes by his face */, head = C.bonePos('Head', V()), to = at.clone(), far = Math.hypot(at.x - head.x, at.z - head.z); to.x = Math.max(to.x, head.x - THREE.MathUtils.lerp(4, 0.2, out) * far) + 0.45 * far * passing; to.y = Math.min(to.y + 0.25 * far * passing, head.y + THREE.MathUtils.lerp(0.7, 0.3 - 0.53 * bowed, squat) * far); C.look(to, 0.9, 0.35 * squat * (1 - high), 0.4 * high + (this.now > this.tContact ? 0.15 * Math.sin(Math.PI * out) : 0) /* and as it comes home */); // 4 and 0.7 are as good as no limit: look() itself turns a head no farther
+    const C = this.catcher, { squat, out, high, bowed } = this.crouched, passing = high * (1 - ss(this.tContact - 0.1, this.tContact, this.now)) /* while his arm goes by his face */, head = C.bonePos('Head', V()), to = at.clone(), far = Math.hypot(at.x - head.x, at.z - head.z); to.x = Math.max(to.x, head.x - THREE.MathUtils.lerp(4, 0.2, out) * far) + 0.45 * far * passing; to.y = Math.min(to.y + 0.25 * far * passing, head.y + THREE.MathUtils.lerp(0.7, 0.3 - 0.53 * bowed, squat) * far); C.look(to, 0.9, 0.35 * squat * (1 - high), 0.4 * high + (this.now > this.grab && this.grab > this.tContact + 0.3 ? 0.15 * Math.sin(Math.PI * out) : 0) /* and as it brings a ball home */); // 4 and 0.7 are as good as no limit: look() itself turns a head no farther
   }
   /** How far the catcher goes after this pitch, with first base on the + side: up to 1 he leans, and beyond that he steps out as well. Nothing until it has been worked out. */
   private after: number | null = null;
@@ -241,8 +241,9 @@ export abstract class Stage {
   private goAfter(rise: number, still: boolean) {
     this.mittAt.y = Math.max(this.mittAt.y, LOWEST);
     const tc = this.tContact, side = this.mittAt.x > -0.1 /* in front of his mitt as he holds it */ ? 1 : -1, miss = (k: number) => { this.after = k * side; this.crouch(tc, rise, still); return this.catcher.pocket(V()).distanceTo(this.mittAt); };
-    const tried = Array.from({ length: 17 }, (_, i) => [i / 8, miss(i / 8)]), best = (l: number[][]) => Math.min(...l.map(([, off]) => off)), leaning = tried.slice(0, 9), steps = best(tried) < best(leaning) - WORTH, from = steps ? tried : leaning;
-    this.after = side * from.find(([, off]) => off < best(from) + CLOSE)![0];
+    const tries = (from: number, to: number) => { const l: [number, number][] = []; for (let k = from; k <= to; k += 0.125) { l.push([k, miss(k)]); if (l.at(-1)![1] < CLOSE) break; } return l; }, best = (l: [number, number][]) => Math.min(...l.map(([, off]) => off));
+    let all = tries(0, 1); if (best(all) > WORTH) { const steps = tries(1.125, 2); if (best(steps) < best(all) - WORTH) all = [...all, ...steps]; }
+    this.after = side * all.find(([, off]) => off < best(all) + CLOSE)![0];
   }
   /** Catcher in his crouch (every one throws right-handed, and this counts on it): mitt up as a target, then onto the pitch. His feet stay where they are, but for a step to one he cannot get to otherwise. `rise` is when he stands. */
   protected crouch(t: number, rise: number, still: boolean) {
