@@ -1,4 +1,5 @@
-:root { /* from the bottom of the window to the top of the controls */ --dock:calc(max(44px,env(safe-area-inset-bottom) + 34px) + 118px); --ink:#f4f1ea; --dim:#a9b0bb; --panel:rgba(10,14,22,.82); --gold:#f5b700; --red:#c8202f; font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; }
+/* --dock: from the bottom of the window to the top of the controls. It is the footer's bottom plus its height, so change it with either: here 8 + 64 curve + 4 gap + 36 buttons + 6 */
+:root { --dock:calc(max(44px,env(safe-area-inset-bottom) + 34px) + 118px); --ink:#f4f1ea; --dim:#a9b0bb; --panel:rgba(10,14,22,.82); --gold:#f5b700; --red:#c8202f; font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif; }
 * { box-sizing:border-box; margin:0; }
 html,body { height:100%; overflow:hidden; background:#05070b; color:var(--ink); }
 #c { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
@@ -45,28 +46,28 @@ footer,#note,#call,#pitch { z-index:2; }
 #load div { width:260px; display:grid; gap:8px; } #load b { font-size:20px; } #load span { color:var(--dim); font-size:14px; } #load button { border:1px solid rgba(255,255,255,.3); font-size:14px; } #load i { height:3px; background:#222a36; } #load em { display:block; height:100%; width:0; background:var(--gold); }
 #quality { min-width:34px; font-size:13px; color:var(--dim); padding:0 8px; white-space:nowrap; } #toast { position:fixed; top:36%; left:50%; translate:-50% 0; z-index:3; font-size:14px; padding:8px 16px; border-radius:4px; background:#151c29; border:1px solid rgba(255,255,255,.18); opacity:0; pointer-events:none; transition:opacity .3s; } #toast.on { opacity:1; }
 @media (max-width:720px) {
-  :root { --dock:188px; }
+  :root { --dock:188px; } /* 50 + 8 + 64 curve + 4 + 36 buttons + 4 + 16 slider + 6 */
   #bug { left:12px; top:12px; } #bug .team { font-size:14px; padding:5px 10px; } #bug .teams { min-width:112px; } #bug .state { padding:4px 10px; }
   #pitch { top:auto; right:12px; bottom:calc(var(--dock) + 16px); min-width:0; padding:8px 12px; } #pitch .kph { font-size:24px; } #pitch .m { display:none; } #pitch .z { width:96px; height:96px; }
   #call { left:12px; bottom:calc(var(--dock) + 16px); padding:8px 12px; } #call h1 { font-size:19px; } #call p { font-size:12px; }
   footer { left:12px; right:12px; bottom:50px; flex-wrap:wrap; gap:4px 10px; } #quality { order:-1; margin-left:auto; padding:0 6px; font-size:12px; } #we { order:-3; } #mode,.step,#play,#nth { order:-2; } #seek { flex:1 1 100%; } #we .sides { font-size:11px; }
   #card .when { font-size:32px; } #card .score { font-size:16px; gap:12px; } #card .score b { font-size:36px; } #nth { min-width:36px; }
   #pick { left:12px; top:100px; padding:4px 8px; }
-  #note { left:12px; right:12px; font-size:10.5px; bottom:8px; } #replayTag { top:150px; left:12px; transform:none; } #toast { /* left of the pitch panel */ top:190px; left:12px; translate:0; width:max-content; max-width:calc(100vw - 175px); }
+  #note { left:12px; right:12px; font-size:10.5px; bottom:8px; } #replayTag { top:150px; left:12px; transform:none; } #toast { /* left of the pitch panel: 143 wide, 12 from the edge, and 8 between */ top:190px; left:12px; translate:0; width:max-content; max-width:calc(100vw - 175px); }
 }
 @media (max-width:359px) { /* no room for caption and pitch panel side by side: one leaves before the other comes */
   #pitch,#call { transition-duration:.15s; } #pitch.on,#call.on { transition-delay:.15s; } body:has(#call.on) #pitch { opacity:0; transition-delay:0s; }
   #pick span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
-@media (max-height:520px) and (max-width:559px) { #toast { /* no room above the caption: right of the scoreboard */ top:12px; left:260px; max-width:calc(100vw - 272px); } }
+@media (max-height:520px) and (max-width:559px) { #toast { /* no room above the caption: right of the scoreboard */ top:12px; left:auto; right:12px; max-width:none; } }
 @media (max-height:520px) and (min-width:560px) { /* a phone on its side */
-  :root { --dock:120px; }
+  :root { --dock:120px; } /* 28 + 5 + 52 curve + 32 buttons + 3 */
   #bug { top:10px; left:12px; } #bug .team { font-size:13px; padding:3px 9px; } #bug .team b { font-size:16px; } #bug .teams { min-width:112px; } #bug .state { padding:2px 10px; }
   #pick { top:74px; left:12px; padding:3px 8px; } #pick select { max-width:170px; padding:3px 6px; }
   #pitch { top:10px; right:12px; bottom:auto; min-width:0; padding:7px 11px; } #pitch .kph { font-size:20px; } #pitch .t,#pitch .r { font-size:12px; } #pitch .z { width:92px; height:92px; margin-top:3px; } #pitch .m { display:none; }
   #call { left:320px; bottom:auto; top:10px; padding:7px 13px; max-width:min(330px,calc(100vw - 458px)); } #call h1 { font-size:18px; } #call p { font-size:12px; margin-top:1px; line-height:1.45; }
   footer { left:12px; right:12px; bottom:28px; padding:5px 10px 3px; gap:0 5px; } #mode button { padding:0 7px; font-size:13px; } #quality { padding:0 5px; } #seek { flex:1 1 60px; } #nth { min-width:40px; } #curve,#curve svg { height:52px; } #we .sides { padding-bottom:11px; font-size:11px; } #we .sides i { display:none; } button { min-height:32px; }
-  #note { left:12px; right:12px; bottom:7px; font-size:10px; display:flex; white-space:nowrap; } #note span:first-child { overflow:hidden; text-overflow:ellipsis; min-width:0; } #note .src { flex:none; } #replayTag { top:10px; left:max(50%,307px); /* clear of the scoreboard */ transform:translateX(-50%); } #toast { /* below the menu */ top:118px; left:12px; translate:0; max-width:296px; }
+  #note { left:12px; right:12px; bottom:7px; font-size:10px; display:flex; white-space:nowrap; } #note span:first-child { overflow:hidden; text-overflow:ellipsis; min-width:0; } #note .src { flex:none; } #replayTag { top:10px; left:max(50%,307px); /* half its 98 px, clear of the scoreboard, which ends at 246 */ transform:translateX(-50%); } #toast { /* below the menu, and no wider: the caption starts at 320 */ top:118px; left:12px; translate:0; max-width:296px; }
   #card .in { gap:7px; padding:8px 20px; } #card .when { font-size:26px; } #card .score { font-size:16px; } #card .score b { font-size:28px; } #card .sit,#card .vs { font-size:14px; } #card .sit svg { width:44px; height:32px; }
   body::after { height:170px; }
 }

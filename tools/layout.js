@@ -1,6 +1,6 @@
 // Run `npm run compare` in web/ and paste this into the page it names, to see how the panels that lie over the picture (score, menu, pitch panel,
 // caption, controls, data note, replay tag, short message, title card and loading bar) sit in the old and the new version of the site, at window sizes from a
-// small phone to a wide desktop and on both sides of every size at which web/src/style.css changes the layout. It lists, in CSS pixels:
+// small phone to a wide desktop and on both sides of every width and height at which web/src/style.css changes the layout. It lists, in CSS pixels:
 // - differences: panels whose edges or size are 1 px or more off between the versions;
 // - overlaps: two panels that lie over each other by more than 1 px in both directions when a viewer can see both;
 // - spills: panels that reach past the window, and controls that reach past the box they are in.
@@ -8,13 +8,13 @@
 // The scores, captions, pitch panels and title cards are everything the page writes there in two games, one after the other, at the end of their
 // transitions. The edges are the farthest any of that gets, so a change that only moves what is shorter does not show. The menu and the controls are
 // taken at their fullest: the plate appearances of both games, the longest count of plate appearances and the longer name of the two qualities. The
-// short message (a link that cannot be copied, a change of quality) is up all the time, as it can come at any moment.
+// short message (a link that cannot be copied, a change of quality) is up all the time, as it can come at any moment; the page itself hides it behind the title card.
 // Set window.__sizes = [[width, height], ...] or window.__games = [game id, ...] first to choose.
-// NOT CHECKED at the end names panels that could not be measured or that this does not know, sizes at which the style sheet changes the layout but
-// that were not tried on both sides, and what this never looks at.
+// NOT CHECKED at the end names panels that could not be measured or that this does not know, widths and heights at which the style sheet changes the
+// layout but that were not tried on both sides (each by itself: not whether a rule for both was tried at its corner), and what this never looks at.
 async () => {
   const SIZES = [[320, 568], [320, 640], [359, 640], [360, 560], [360, 640], [360, 740], [375, 553], [375, 667], [390, 664], [390, 844], [400, 860], [401, 860], [412, 732], [430, 932], [720, 900], [721, 900], [768, 954], [768, 1024], [820, 1106],
-    [559, 480], [560, 480], [560, 481], [568, 320], [640, 360], [667, 331], [667, 375], [740, 360], [844, 340], [844, 390], [932, 380], [932, 430], [844, 480], [844, 481], [844, 520], [844, 521],
+    [559, 480], [559, 520], [559, 521], [560, 480], [560, 481], [568, 320], [640, 360], [667, 331], [667, 375], [740, 360], [844, 340], [844, 390], [932, 380], [932, 430], [844, 480], [844, 481], [844, 520], [844, 521],
     [1024, 650], [1024, 700], [1180, 746], [1280, 600], [1366, 625], [1440, 900], [1536, 730], [1920, 950], [1920, 1080]]; // many are what a browser leaves of a phone or laptop screen
   const PANELS = { scoreboard: '#bug', menu: '#pick', 'pitch panel': '#pitch', caption: '#call', controls: 'footer', 'data note': '#note', 'replay tag': '#replayTag', 'short message': '#toast', 'title card': '#card .in', 'loading bar': '#load div' };
   const sizes = window.__sizes ?? SIZES, games = (window.__games ?? ['CPBL-2026-TaiwanSeries-G4', 'CPBL-2026-TaiwanSeries-G2']).map((g) => [g].flat()[0]) /* compare.js has them in lists */, SIDES = ['old', 'new'], sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now();
@@ -64,7 +64,7 @@ async () => {
   };
   const wrote = {}, sides = {}, pages = [], unknown = new Set(); for (const s of SIDES) wrote[s] = { bug: new Map(), call: new Map(), pitch: new Map(), both: new Map(), replay: new Map(), card: new Map(), menu: '', nth: '' };
   for (const game of games) await Promise.all(SIDES.map(async (s) => { const p = await open(s, game); await gather(p, wrote[s]); if (sides[s]) p.f.remove(); else { sides[s] = p; pages.push(p); } }));
-  for (const s of SIDES) { const { w, $ } = sides[s], still = w.document.createElement('style'); still.textContent = '*,*::before,*::after { transition:none !important; animation:none !important; }'; w.document.head.append(still); $('hits').innerHTML = wrote[s].menu; $('toast').textContent = '無法複製，請從網址列複製'; $('toast').classList.add('on'); $('nth').textContent = wrote[s].nth; $('quality').textContent = '高畫質'; }
+  for (const s of SIDES) { const { w, $ } = sides[s], still = w.document.createElement('style'); still.textContent = '*,*::before,*::after { transition:none !important; animation:none !important; }'; w.document.head.append(still); $('hits').innerHTML = wrote[s].menu; $('toast').textContent = '無法複製，請從網址列複製' /* the longest that main.ts says */; $('toast').classList.add('on'); $('nth').textContent = wrote[s].nth; $('quality').textContent = '高畫質'; }
   const moved = new Map(), faults = { overlaps: new Map(), spills: new Map() }, measured = new Set(), px = (x) => `${x > 0 ? '+' : ''}${Math.round(x)}`; let looks = 0;
   for (const [W, H] of sizes) {
     const size = `${W}x${H}`; for (const p of pages) { p.f.style.width = `${W}px`; p.f.style.height = `${H}px`; } await sleep(40);
