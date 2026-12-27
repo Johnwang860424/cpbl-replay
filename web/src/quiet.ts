@@ -121,6 +121,9 @@ export class Quiet extends Stage {
     this.heads(t); this.tags(pc);
   }
 
+  /** The catcher's name would cover the umpire's arm: it goes as the arm starts, and is back with the next pitch. */
+  protected tags(pc: THREE.PerspectiveCamera) { super.tags(pc); if (this.signals && this.now > this.tContact + SIGNAL.from) this.catcher.tag.visible = false; }
+
   private waitingYaw(m: { from: THREE.Vector3; leg: Leg }) { const to = BASES[(m.leg.from + 1) % 4]; return Math.atan2(to.x - m.from.x, to.z - m.from.z) - Math.PI / 2; }
 
   private bat(t: number) {
