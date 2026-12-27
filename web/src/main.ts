@@ -164,14 +164,14 @@ async function main() {
   for (const b of $('mode').querySelectorAll('button')) b.onclick = () => { // the full game starts from the top; the reel picks up at the next key moment
     if (b.dataset.m === mode) return; setMode(b.dataset.m as typeof mode); T = Math.min(T, until()); if (mode === 'full') go(shown[0]); else if (reel.includes(here())) { cue(); address(); } else go(beside(1, here().i) ?? reel[0]);
   };
-  $('share').onclick = async () => { const u = new URL(location.href); u.searchParams.delete('t'); let ok = true; try { await navigator.clipboard.writeText(u.href); } catch { ok = false; } $('share').textContent = ok ? '已複製' : '請複製網址列'; setTimeout(() => ($('share').textContent = '複製連結'), 1800); };
+  $('share').onclick = async () => { const u = new URL(location.href); u.searchParams.delete('t'); try { await navigator.clipboard.writeText(u.href); } catch { return say('無法複製，請從網址列複製'); } $('share').textContent = '已複製'; setTimeout(() => ($('share').textContent = '複製連結'), 1800); };
   // --- quality: chosen by hand, or brought down when the machine cannot keep up
   const switchTo = (high: boolean, why?: string) => {
     const state = JSON.stringify({ pa: here().i, mode, T: card ? 0 : T, playing: playing || !!card, why } satisfies Resume), kept = keep('localStorage', 'quality', high ? 'high' : 'low') && keep('sessionStorage', 'resume', state);
     const u = new URL(location.href); u.searchParams.delete('t'); u.searchParams.set('pa', String(here().i)); if (kept) u.searchParams.delete('q'); else { u.searchParams.set('q', high ? 'high' : 'low'); u.hash = `resume=${encodeURIComponent(state)}`; } location.replace(u); // nothing can be stored: the address carries the choice
   };
   $('quality').textContent = hq ? '高畫質' : '輕量'; $('quality').title = hq ? '改用輕量版（較順、較省電）' : '改用高畫質'; $('quality').setAttribute('aria-label', `畫質：${hq ? '高畫質' : '輕量'}，按下切換`); $('quality').onclick = () => switchTo(!hq);
-  const say = (s: string) => { $('toast').textContent = s; $('toast').classList.add('on'); setTimeout(() => $('toast').classList.remove('on'), 5000); };
+  let saying = 0; const say = (s: string) => { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(saying); saying = window.setTimeout(() => $('toast').classList.remove('on'), 5000); };
   const pace = { frames: 0, time: 0, slow: 0, scale: 1 };
   /** Watches real frame times while playing: three slow seconds in a row are no accident. */
   const watch = (ms: number) => {
