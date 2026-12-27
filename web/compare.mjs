@@ -42,7 +42,8 @@ const server = createServer(async (q, r) => {
   let path; try { path = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch { return say(400, 'What is that?'); }
   if (path === '/check') { // stays open for as long as a check runs, and closes by itself with its page
     if (rebuilding) return say(409, 'The new version is being built. Start the check when that is over.');
-    checks.add(r); r.on('close', () => checks.delete(r)); r.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).write('go'); return;
+    checks.add(r); r.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).write('go');
+    const beat = setInterval(() => r.write('.'), 1000); r.on('close', () => { clearInterval(beat); checks.delete(r); }); return; // the end of a local connection gets lost now and then (#45): only a write that nobody takes shows it, some 20 s later
   }
   if (path === '/rebuild') {
     if (q.method !== 'POST') return say(405, 'Use POST.'); if (rebuilding) return say(409, 'A build is going on already.'); if (checks.size) return say(409, 'A check is running, so the new version stays until it is over. See result().');

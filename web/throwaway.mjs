@@ -33,7 +33,7 @@ const base = (async () => {
 /** A clone of its own, on main, with a remote and a temporary folder of its own. */
 export async function clone() {
   const dir = join(top, String(clones.length)), web = join(dir, 'repo/web'), repo = join(dir, 'repo'), remote = join(dir, 'remote.git'), temp = join(dir, 'temp'), link = join(web, 'node_modules'); clones.push({ temp, link }); mkdirSync(temp, { recursive: true });
-  await git(top, 'clone', '-q', '--bare', '--single-branch', '--branch', 'main', await base, remote); await git(dir, 'clone', '-q', remote, repo); await git(repo, 'config', 'core.hooksPath', '.githooks');
+  await git(top, 'clone', '-q', '--no-hardlinks', '--bare', '--single-branch', '--branch', 'main', await base, remote); await git(dir, 'clone', '-q', '--no-hardlinks', remote, repo); await git(repo, 'config', 'core.hooksPath', '.githooks');
   writeFileSync(join(repo, '.git/info/exclude'), 'node_modules\n'); // .gitignore means the folder, not a link to it
   symlinkSync(PACKAGES, link, 'junction'); cpSync(join(ROOT, 'web/public/models'), join(web, 'public/models'), { recursive: true });
   const o = { env: { ...env, TEMP: temp, TMP: temp, TMPDIR: temp } }, path = (f) => join(repo, f), on = (port) => (port === undefined ? o : { env: { ...o.env, PORT: String(port) } });
@@ -58,5 +58,7 @@ export async function finish() {
   await new Promise((r) => setTimeout(r, 2500));
   const complaints = clones.flatMap(({ temp }) => readdirSync(temp).map((n) => `left behind: ${join(temp, n)}`)); if (list(PACKAGES, CACHE) !== packages) complaints.push('web/node_modules was changed');
   for (const { link } of clones) if (existsSync(link)) unlinkSync(link); // first, so that nothing behind it is touched
-  const gone = (dir) => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); await Promise.all(clones.map(({ temp }) => gone(dirname(temp)))); await gone(top); // side by side, as one after the other takes as long as half the tests if (complaints.length) throw new Error(complaints.join('\n'));
+  // side by side, as one after the other takes much longer
+  const gone = (dir) => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); await Promise.all(clones.map(({ temp }) => gone(dirname(temp)))); await gone(top);
+  if (complaints.length) throw new Error(complaints.join('\n'));
 }

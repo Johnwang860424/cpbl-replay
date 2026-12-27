@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
+import { get } from 'node:http';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -10,10 +11,12 @@ import { LIMIT, LOCK, RUN, clone, finish, otherThree, typeError } from './throwa
 const title = (t) => (s) => s.replace(/<title>[^<]*/, `<title>${t}`);
 /** Takes a port, a free one unless it is named, and returns which one and how to let go of it. */
 const hold = async (port = 0) => { const s = createServer(); s.listen(port, '127.0.0.1'); await once(s, 'listening'); return { port: s.address().port, free: () => new Promise((r) => s.close(r)) }; };
-/** fetch, tried again when the connection fails or gives no answer in time: a local one now and then does (#44). An answer, whatever it says, is never asked for twice. */
-const ask = async (url, how, wait = 3000) => {
-  for (let i = 1; ; i++) { const late = new AbortController(), timer = setTimeout(() => late.abort(new Error(`No answer from ${url} in ${wait} ms`)), wait); try { const r = await fetch(url, { ...how, signal: late.signal }); return { status: r.status, type: r.headers.get('content-type'), text: await r.text() }; } catch (e) { if (i === 4) throw e; } finally { clearTimeout(timer); } }
-};
+/** Makes a request, and again when it fails or hangs, as a local connection now and then does (#44). Whatever answer it gets counts, good or bad. */
+const persist = async (request, wait) => { for (let i = 1; ; i++) { const c = new AbortController(), timer = setTimeout(() => c.abort(new Error(`No answer in ${wait} ms`)), wait); try { return await request(c); } catch (e) { if (i === 4) throw e; } finally { clearTimeout(timer); } } };
+/** A whole answer. A rebuild whose answer got lost on the way is asked for again too: that can fail a test, but never pass one. */
+const ask = (url, how, wait = 1000) => persist(async ({ signal }) => { const r = await fetch(url, { ...how, signal }); return { status: r.status, type: r.headers.get('content-type'), text: await r.text() }; }, wait);
+/** Holds both versions as a running check does, until the function it returns is called. Not with fetch, which may no longer end it once the answer has been garbage collected. */
+const holding = async (at) => { const [check, answer] = await persist(async ({ signal }) => { const q = get(`${at}/check`, { agent: false, signal }), [r] = await once(q, 'response'); return [q, r]; }, 1000); for (const s of [check, answer]) s.on('error', () => {}); assert.equal(answer.statusCode, 200); await once(answer, 'data'); await once(answer, 'data'); /* it goes on writing, or it would not notice an end that got lost */ return () => check.destroy(); };
 
 after(finish);
 
@@ -22,13 +25,8 @@ const serving = async (c, args, look) => {
   const p = c.start('compare.mjs', args, { port: 0 }), over = once(p, 'exit'); let said = '', at; for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (d) => { said += d; });
   try {
     for (const t0 = Date.now(); !(at = /ready\. Open (http:\/\/127\.0\.0\.1:\d+)\/ /.exec(said)?.[1]); ) { if (p.exitCode !== null || Date.now() - t0 > LIMIT) throw new Error(`It does not serve: ${said}`); await new Promise((r) => setTimeout(r, 30)); }
-    await look({ at, page: (path) => ask(at + path), rebuild: () => ask(`${at}/rebuild`, { method: 'POST' }, LIMIT), said: () => said });
+    await look({ at, page: (path) => ask(at + path), rebuild: (wait = LIMIT) => ask(`${at}/rebuild`, { method: 'POST' }, wait), said: () => said });
   } finally { p.kill(); await over; }
-};
-
-/** Holds both versions as a running check does, until it is aborted. */
-const holding = async (at) => {
-  for (let i = 1; ; i++) { const check = new AbortController(), timer = setTimeout(() => check.abort(), 3000); try { assert.equal((await fetch(`${at}/check`, { signal: check.signal })).status, 200); return check; } catch (e) { if (i === 4 || e.code === 'ERR_ASSERTION') throw e; } finally { clearTimeout(timer); } }
 };
 
 describe('npm run compare', { concurrency: 4 }, () => {
@@ -63,11 +61,11 @@ describe('npm run compare', { concurrency: 4 }, () => {
   });
   test('replaces no version while a check runs, and starts no check during a rebuild', async () => {
     const c = await clone(); await serving(c, [], async ({ at, page, rebuild, said }) => {
-      const check = await holding(at); c.edit('web/index.html', title('second'));
+      const release = await holding(at); c.edit('web/index.html', title('second'));
       const r = await rebuild(); assert.equal(r.status, 409); assert.match(r.text, /A check is running/); assert.doesNotMatch((await page('/new/')).text, /<title>second/);
-      check.abort(); let going; const builds = () => /building the working folder again/.test(said());
-      for (const t0 = Date.now(); !builds(); await new Promise((f) => setTimeout(f, 30))) { let over = false; going = rebuild(); going.finally(() => { over = true; }).catch(() => {}); while (!over && !builds()) await new Promise((f) => setTimeout(f, 10)); if (Date.now() - t0 > LIMIT) break; } // the server hears of the end a moment later
-      assert.equal((await page('/check')).status, 409); assert.equal((await rebuild()).status, 409, 'a second one'); assert.equal((await going).status, 200); assert.match((await page('/new/')).text, /<title>second/);
+      release(); let going; const builds = () => /building the working folder again/.test(said());
+      for (const t0 = Date.now(); !builds(); await new Promise((f) => setTimeout(f, 30))) { let over = false; going = rebuild(); going.finally(() => { over = true; }).catch(() => {}); while (!over && !builds()) await new Promise((f) => setTimeout(f, 10)); assert.ok(Date.now() - t0 < 3 * LIMIT, `It never heard that the check is over: ${said()}`); } // the server hears of the end a moment later, or after some 20 s when it got lost
+      assert.equal((await page('/check')).status, 409); assert.equal((await rebuild(1000)).status, 409, 'a second one'); assert.equal((await going).status, 200); assert.match((await page('/new/')).text, /<title>second/);
     });
   });
   test('has the games that are only on this disk in both versions, and leaves them out of git', async () => {
