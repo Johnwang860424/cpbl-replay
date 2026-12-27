@@ -13,12 +13,18 @@ const deedOf = (ev: Ev, pa: PA, last: boolean): Deed => {
   if (last && pa.result === 'HBP') return 'hurt';
   switch (ev.code) { case 'SW': case 'TRY_BUNT': return 'miss'; case 'FT': return 'tip'; case 'F': case 'FOUL_BUNT': return 'foul'; default: return 'take'; }
 };
+/** Pitches the umpire calls a strike with his arm, unless one is the third: taken, missed, or tipped into the mitt. */
+const STRIKES = new Set(['S', 'SW', 'TRY_BUNT', 'FT']);
+/** His strike signal: the frame of his clip with the arm out to the side, on its way up to ring up a strikeout, and, in seconds after the pitch is in, when the arm starts, is out, comes back and is down. */
+const SIGNAL = { frame: 50, from: 0.2, out: 0.65, back: 0.85, down: 1.35 };
 const rand = (n: number) => { const s = Math.sin(n * 91.7 + 13.1) * 43758.5453; return s - Math.floor(s); };
 
 /** A pitch that is not put in play: either one on the way, or the one that ends the plate appearance. */
 export class Quiet extends Stage {
   readonly pitch: Pitch | null; readonly deed: Deed;
   private away = V(); private catchRun: Run | null = null; private umpRun: Run | null = null; private tGo = 1e9; private tDrop = 1e9;
+  /** Whether the umpire signals a strike on this pitch. */
+  private readonly signals: boolean;
   /** Runners who move on their own account: steals, pick-offs, wild pitches. */
   private ran: { leg: Leg; run: Run }[] = []; private cover: { p: Player; run: Run; base: number }[] = [];
 
@@ -67,10 +73,11 @@ export class Quiet extends Stage {
       this.umpRun = new Run(new THREE.CatmullRomCurve3([V(0.42 * side, 0, 2.5), V(-1.9, 0, 2.3), V(-3.4, 0, 0.9)], false, 'centripetal'), tc + (last ? 1.5 : 0.3), 3, 3.5, 0.9);
     }
     if (this.walkoff && this.scores.length) this.party(this.scores[0]);
+    this.signals = !!pitch && STRIKES.has(ev.code ?? '') && !(last && pa.result) && !this.scores.length; // with a man coming home he gets out of the way instead
     // --- shots
     const over = this.ran.length ? Math.max(...this.ran.map((x) => (x.leg.to === 4 ? x.run.when(BASES[0]) + 1.4 : x.run.end + 0.7))) : 0;
-    if (!last) { this.tEnd = Math.max(tc + 0.45, over); this.shots.push({ a: pitch ? this.tRelease - 0.32 : 0, b: this.tEnd, rate: 1, replay: false }); return; }
-    this.tEnd = walks ? Math.max(...this.movers.filter((m) => m.run).map((m) => m.run!.when(BASES[m.leg.to % 4]) + 0.5), (this.scores[0] ?? 0) + (this.walkoff ? 4 : 1.6)) : Math.max(pa.result ? tc + 3.7 : 0, over + 0.6);
+    if (!last) { this.tEnd = Math.max(tc + (this.signals ? SIGNAL.down + 0.05 : 0.45), over); this.shots.push({ a: pitch ? this.tRelease - 0.32 : 0, b: this.tEnd, rate: 1, replay: false }); return; }
+    this.tEnd = walks ? Math.max(...this.movers.filter((m) => m.run).map((m) => m.run!.when(BASES[m.leg.to % 4]) + 0.5), (this.scores[0] ?? 0) + (this.walkoff ? 4 : 1.6)) : Math.max(pa.result ? tc + 3.7 : this.signals ? tc + SIGNAL.down + 0.05 : 0, over + 0.6);
     this.shots.push({ a: marks.length && pitch ? this.tRelease - 1.25 : 0, b: this.tEnd, rate: 1, replay: false });
     if (pitch && pa.result && pa.result !== 'uBB') this.shots.push({ a: this.tRelease - 0.35, b: tc - 0.1, rate: 0.4, replay: true }, { a: tc - 0.1, b: tc + 0.16, rate: 0.12, replay: true }, { a: tc + 0.16, b: tc + 0.7, rate: 0.35, replay: true });
   }
@@ -95,10 +102,10 @@ export class Quiet extends Stage {
       this.readyPose(p, V(x, 0, z), Math.atan2(-x, -z), p.loop('field_idle', t * (0.8 + i * 0.05) + i * 0.7)); });
     if (!this.catchRun || t < this.catchRun.start) this.crouch(t, this.catchRun?.start ?? (this.last && this.pa.result !== 'SO' ? tc + 1.7 : 1e3), !!this.catchRun);
     else if (t < this.catchRun.end) this.runPose(this.catcher, this.catchRun, t, ['field_idle', 1], 0.35, Math.PI); else { const r = this.catchRun, h = r.heading(r.end); this.rest(this.catcher, r.end, t, h, h, (q) => this.stopPose(this.catcher, r, q, 'victory', 1)); }
-    // umpire: rings up a strikeout
-    const ur = this.umpRun, out = this.last && this.pa.result === 'SO', f = 1 + (Math.sin(t * 0.9) + 1) * 6, call = THREE.MathUtils.clamp(13 + (t - tc - 0.3) * 60, 13, 157);
+    // umpire: signals a strike, rings up a strikeout
+    const ur = this.umpRun, out = this.last && this.pa.result === 'SO', arm = this.signals ? ss(tc + SIGNAL.from, tc + SIGNAL.out, t) * (1 - ss(tc + SIGNAL.back, tc + SIGNAL.down, t)) : 0, f = THREE.MathUtils.lerp(1 + (Math.sin(t * 0.9) + 1) * 6, SIGNAL.frame, arm), up = tc + (this.signals ? SIGNAL.down : 0.8), call = THREE.MathUtils.clamp(13 + (t - tc - 0.3) * 60, 13, 157);
     if (ur && t >= ur.start) { if (t < ur.end) this.runPose(U, ur, t, this.last && !out ? ['victory', 1] : ['umpire', out ? call : f], 0.35, Math.PI); else { const h = ur.heading(ur.end); this.rest(U, ur.end, t, h, h, (q) => this.stopPose(U, ur, q, 'victory', 1)); } }
-    else { U.unpin(); U.root.position.set(b.mirror ? 0.42 : -0.42, 0, 2.5); U.root.rotation.y = Math.PI; U.pose('umpire', out && t > tc + 0.3 ? call : f, 'victory', 1, this.last && !out ? ss(tc + 0.8, tc + 1.5, t) : 0); if (ur) this.gather(U, ur.start); }
+    else { U.unpin(); U.root.position.set(b.mirror ? 0.42 : -0.42, 0, 2.5); U.root.rotation.y = Math.PI; U.pose('umpire', out && t > tc + 0.3 ? call : f, 'victory', 1, this.last && !out ? ss(up, up + 0.7, t) : 0); if (ur) this.gather(U, ur.start); }
 
     this.bat(t);
     for (const m of this.movers) {
@@ -139,8 +146,8 @@ export class Quiet extends Stage {
     const after = this.deed === 'foul' || this.deed === 'hurt'; // he goes on looking where the ball went
     if (t < this.tGo) b.look(t < tc + 0.7 ? bp : V(0, 1.3, -8), (this.swung || this.deed === 'hurt' ? 0.9 : 0.8) * (after ? 1 : 1 - ss(tc + 0.08, tc + 0.2, t)), this.deed === 'hurt' ? 0 : this.leaning(t) * (this.swung ? 1 : 0.65) /* he bends less for one he lets go */);
     if (!after) { if (out) b.look(V(b.root.position.x * 0.4, 0.3, -2.2), 0.8 * ss(tc + 0.9, tc + 1.5, t)); else if (t < this.tGo) b.look(V(10, 1.4, -10), 0.9 * ss(tc + 0.2, tc + 0.6, t)); }
-    { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.watch(t < tc + 0.7 ? c : V(0, 1.6, -18)); }
-    this.ump.look(t < tc + 0.5 ? bp : V(0, 1.3, -6), 0.85);
+    { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.watch(this.signals ? c.lerp(V(0, 1.6, -18), ss(tc + 0.55, tc + 1.2, t)) : t < tc + 0.7 ? c : V(0, 1.6, -18)); }
+    this.ump.look(this.signals ? bp.clone().lerp(V(0, 1.3, -6), ss(tc + 0.25, tc + 0.75, t)) : t < tc + 0.5 ? bp : V(0, 1.3, -6), 0.85); // his eyes come up with his arm
     this.players.slice(2, 9).forEach((p) => p.look(t < tc ? V(0, 1, 0) : bp, 0.85));
     for (const m of this.movers) if (m.p !== b || (m.run && t >= m.run.start)) this.eyes(m, t, V(0, 1.2, -4));
   }
