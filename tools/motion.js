@@ -7,7 +7,8 @@
 // appearance.scene. How fast somebody goes is measured at the hips, because the root can look smooth while the body jumps.
 // `hands` has the hands that jump: the wrist or the hand itself goes in one frame far quicker than in the frames on either side of it. A pose that
 // switches over does that, but a swing, a throw or a stride is quick for several frames on end. A wrist has to be 4.5 m/s off the middle of what it does
-// before and after (in a sprint it gets to 4.4), a hand has to turn 20 degrees farther than in either (without a jump it gets to 18), or to turn and be back in the next. Put together
+// before and after (in a sprint it gets to 4.4), a hand has to turn 20 degrees farther than in either (without a jump it gets to 18), or to turn and
+// be back in the next, within 20 degrees less than it turned. Put together
 // like `heads`; each says how much the speed changed from one frame to the next, or how far the hand turned in that one. A jump inside a clip can fall
 // half in one frame and half in the next, and then goes unseen, and so does one in the first or last frame of a shot or of somebody's stay: what is
 // listed for one man may happen to others who do the same. Left-handers are mirrored: their LeftHand is on the right.
