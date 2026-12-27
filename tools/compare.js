@@ -1,14 +1,15 @@
 // Run `npm run compare` in web/ and paste this into the page it names, to list where the old and the new version of the site differ, for every
 // plate appearance of two games. Both are put at the same moment of the same pitch, by that scene's own clock, so a pitch that lasts longer does
-// not make everything after it differ. Twice per second of screen time, replays included, it looks at: camera, crowd (how loud, for whom), caption,
-// scoreboard, pitch panel, replay tag, and of everybody on the field his pose (from 1 mm at the hips, elbows, hands, knees, feet and the bat, or
-// half a degree at the head) and his name tag (not where it hangs: it goes with his head), and the ball (from 1 mm). Shots whose length, speed or
-// start (from the ball's arrival, by 0.01 s or more) changed are listed by how much (compared for as long as both last), and so is what only one
-// version has.
+// not make everything after it differ. Twice per second of screen time, replays included, it looks at: camera, shadow (where the light that casts
+// it stands and points, and how far it reaches), crowd (how loud, for whom), what is in the caption, scoreboard, pitch panel and replay tag, and of
+// everybody on the field his pose (from 1 mm at the hips, elbows, hands, knees, feet and the bat, or half a degree at the head) and his name tag
+// (not where it hangs: it goes with his head), and the ball (from 1 mm). Shots whose length, speed or start (from the ball's arrival, by 0.01 s or
+// more) changed are listed by how much (compared for as long as both last), and so is what only one version has.
 // It only lists: whether a difference was meant is for you to say. It runs the light version, which gives the same values, and leaves out the
 // drawing.
-// Not compared, so look for yourself (sheet.js): how things look, the scoreboard inside the dome, a dropped bat, how
-// smoothly the camera follows while playing (every moment is a still), the crowd's own clock, and whatever lasts less than half a second.
+// Not compared, so look for yourself (sheet.js): how things look, the other lights, the scoreboard inside the dome, a dropped bat, how smoothly the
+// camera follows while playing (every moment is a still), the crowd's own clock, and whatever lasts less than half a second. Where the panels sit
+// on the page is for layout.js.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game).
 // Per item, the first shots, for poses the worst (#plate appearance.scene, counted from 1; a pitch or a play on the bases; R = its replay, /2 its
 // second shot), with the first and the last second from the ball's arrival at which they differ and what the first two values were, old -> new, or
@@ -22,11 +23,11 @@ async () => {
     if (!w.__dbg) throw new Error(`${side}/ has no window.__dbg to read from`);
     // frames are made when asked for, not when the screen is ready: faster, and the same number on both sides
     let next = null; w.requestAnimationFrame = (g) => { next = g; return 1; }; for (let i = 0; !next; i++) { if (i > 200) throw new Error('No frames are being drawn. Keep this page in front.'); await sleep(20); }
-    let crowd; w.__dbg.scene.traverse((o) => { if (o.material?.uniforms?.cheer) crowd = o.material.uniforms; }); $('seek').step = 'any'; w.__dbg.renderer.render = () => {}; // nobody looks at the picture
+    let crowd, sun; w.__dbg.scene.traverse((o) => { if (o.material?.uniforms?.cheer) crowd = o.material.uniforms; if (o.isDirectionalLight && o.castShadow) sun = o; }); $('seek').step = 'any'; w.__dbg.renderer.render = () => {}; // nobody looks at the picture
     const n = (...v) => v.map((x) => x.toFixed(3)).join(' '), shown = (id, on = true) => { const e = $(id); return !e ? 'missing' : on && !e.classList.contains('on') ? 'off' : e.innerHTML; };
     return { f, w, load(i) { w.__dbg.load(w.__dbg.game.pas[i]); return w.__dbg.ab; }, ids: [...$('hits').options].map((o) => Number(o.value)),
       at(T) { const s = $('seek'), c = w.__dbg.camera; s.value = String(T / w.__dbg.TOTAL); s.oninput(); const g = next; next = null; g(w.performance.now());
-        return { camera: n(...c.position, ...c.quaternion, c.fov), crowd: crowd ? n(crowd.cheer.value, crowd.side.value) : 'missing', caption: shown('call'), scoreboard: shown('bug', false), 'pitch panel': shown('pitch'), 'replay tag': shown('replayTag') }; },
+        return { camera: n(...c.position, ...c.quaternion, c.fov), shadow: sun ? n(...sun.position, ...sun.target.position, ...['left', 'right', 'top', 'bottom', 'near', 'far'].map((e) => sun.shadow.camera[e])) : 'missing', crowd: crowd ? n(crowd.cheer.value, crowd.side.value) : 'missing', caption: shown('call'), scoreboard: shown('bug', false), 'pitch panel': shown('pitch'), 'replay tag': shown('replayTag') }; },
       /** Everybody in the scene, by what he is there. */
       cast(s) { const out = new Map(), count = {}; for (const [i, p] of s.players.entries()) {
         const what = p === s.batter ? 'batter' : p === s.ump ? 'umpire' : i === 0 ? 'pitcher' : i === 1 ? 'catcher' : i < 9 ? 'fielder' : s.movers.some((m) => m.p === p) ? 'runner' : 'teammate', k = (count[what] = (count[what] ?? 0) + 1); p.root.updateWorldMatrix(true, true);

@@ -44,7 +44,7 @@ node pipeline/check-plans.mjs <暫存資料夾>
 
 `convert.py` 每次都會驗證全部比賽，並列出無法對上的打席數。
 
-要看改動影響了哪些打席，在 `web/` 執行 `npm run compare`（和 `main` 比）或 `npm run compare <commit>`，再把 `tools/compare.js` 貼到它顯示的網頁執行；它會把兩版對齊到同一球的同一刻再比。推送檢查和這個指令本身的測試是 `npm test`。
+要看改動影響了哪些打席，在 `web/` 執行 `npm run compare`（和 `main` 比）或 `npm run compare <commit>`，再把 `tools/compare.js` 貼到它顯示的網頁執行；它會把兩版對齊到同一球的同一刻再比。面板的位置改用 `tools/layout.js`，在同一個網頁執行。推送檢查和這個指令本身的測試是 `npm test`。
 
 ## 授權與來源
 

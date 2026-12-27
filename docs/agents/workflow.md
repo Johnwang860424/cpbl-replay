@@ -28,7 +28,8 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 | --- | --- |
 | Anything in `web/` | `npm run build` in `web/` (includes the type check), and watch the affected plays in the browser |
 | Anything in `web/src/` | `npm run compare` in `web/`, then `tools/compare.js` in the browser. Explain every kind of difference in the ticket: one that nobody can explain blocks the merge |
-| Anything a viewer can see | `tools/sheet.js` in the browser, at the moments that changed, for left- and right-handed batters |
+| Anything a viewer can see in the 3D picture | `tools/sheet.js` in the browser, at the moments that changed, for left- and right-handed batters |
+| The panels over the picture, or `web/src/style.css` | `npm run compare` in `web/`, then `tools/layout.js` in the browser. Explain every difference in the ticket, and fix every overlap and spill that is only in the new version |
 | How anybody moves | `tools/motion.js` in the browser, in parts, until `NOT CHECKED` says `none` and it lists nothing that `main` does not: `npm run compare` serves `main` at `/old/?q=low&t=0` |
 | `.githooks/`, or `commit-build.mjs`, `pre-push.mjs` or `compare.mjs` in `web/` | `npm test` in `web/` |
 | `pipeline/convert.py` | Convert all games again; it validates every one and lists the plate appearances it cannot reconcile |
@@ -44,6 +45,8 @@ Pushing `main` deploys to the public site. There is no CI, so every check happen
 A pre-push hook builds the commit being pushed whenever a push to `main` changes `web/`, and stops the push if the build fails, the installed packages differ from the lock file, or the local models differ from `models.json`. It lives in the checked-out branch, so push from `main`. It cannot see a missing file that the page only fetches when it runs (`web/public/`): check `git status` for those. When it stops you, fix the cause and push again; only the user may skip it with `--no-verify`. `npm install` in `web/` switches the hook on: check that `git config core.hooksPath` prints `.githooks`.
 
 After the push, wait until the live page (<https://baseball.johnwang.app>) names the same `assets/index-*.js` as `web/dist/index.html` after a build of `main`. The host's build has failed before on a commit that built here: if the names still differ after ten minutes, look at the commit's check run on GitHub and tell the user.
+
+When touch or the layout on phones changed, no check here has seen a real phone: once live, give the user one to three things to try on theirs, and note in the ticket what they find.
 
 If models were rebuilt, the order matters, or the build fails:
 
