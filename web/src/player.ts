@@ -7,6 +7,7 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 
 export type Kit = 'bat' | 'run' | 'pitch' | 'catch' | 'first' | 'infield' | 'outfield' | 'ump' | 'fan';
 export interface Team { name: string; jersey: string; trim: string; ink: string; pants: string; cap: string }
+export const SIDES = ['Left', 'Right'] as const;
 const FPS = 60;
 /** The lowest a fielder gets for a ball on the ground: hips down in metres, back forward in radians. */
 const SINK = 0.4, BEND = 0.55;
@@ -274,7 +275,7 @@ export class Player {
   }
   /** Bend the knees and the back, feet where they are. */
   private stoop(k: number) {
-    if (k < 1e-3) return; const feet = (['Left', 'Right'] as const).map((side) => [side, this.bonePos(side + 'Foot')] as const); this.model.position.y -= SINK * k; this.root.updateWorldMatrix(true, true);
+    if (k < 1e-3) return; const feet = SIDES.map((side) => [side, this.bonePos(side + 'Foot')] as const); this.model.position.y -= SINK * k; this.root.updateWorldMatrix(true, true);
     for (const [side, ankle] of feet) this.place(side, ankle, 0, 1); this.bow(BEND * k, 0);
   }
   /** How far his glove goes from the wrist in a direction, both in the hand's own space. */
@@ -300,7 +301,7 @@ export class Player {
   /** Reach with the bat so many metres farther from his body: bend over from the waist, and the arms do the rest, with both hands staying on it. */
   stretch(by: number) {
     if (Math.abs(by) < 1e-4) return;
-    this.begin(); const bat = this.bones.get('Bat')!, away = new THREE.Vector3(-by, 0, 0), hands = (['Left', 'Right'] as const).map((side) => { const h = this.bones.get(side + 'Hand')!; return { side, h, at: this.at(h).add(away).applyMatrix4(this.root.matrixWorld), turn: this.rot(h) }; });
+    this.begin(); const bat = this.bones.get('Bat')!, away = new THREE.Vector3(-by, 0, 0), hands = SIDES.map((side) => { const h = this.bones.get(side + 'Hand')!; return { side, h, at: this.at(h).add(away).applyMatrix4(this.root.matrixWorld), turn: this.rot(h) }; });
     this.keep(bat); this.rel(bat.parent!).invert().multiply(new THREE.Matrix4().makeTranslation(away)).multiply(this.rel(bat)).decompose(bat.position, bat.quaternion, bat.scale);
     this.bow(0, by * 2);
     for (const { side, h, at, turn } of hands) { this.reach(side, at, 1); this.begin(); this.orient(h, turn, 1); }

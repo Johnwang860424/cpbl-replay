@@ -3,6 +3,9 @@ import * as THREE from 'three';
 /** Shared ground plan of the ballpark. Used by the web app and, through blender/export-plan.mjs, by Blender. */
 const Q = Math.PI / 4, S = Math.SQRT1_2;
 
+/** The batter's boxes: from the middle of the plate to the lines beside it, and from its back corner to the ones in front of and behind him (z, metres). */
+export const BOX = { near: 0.37, far: 1.59, front: -1.13, back: 0.7 };
+
 /** Outfield fence distance: 99 m lines, 122 m centre. */
 export function fenceR(a: number) { return 99 + 23 * Math.pow(Math.max(0, Math.cos(a * 2)), 0.8 + 0.4 * Math.abs(a)); }
 

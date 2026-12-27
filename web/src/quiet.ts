@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { BASES, SPOTS } from './diamond.ts';
 import { coverSpot, legsAt, legsOf, walkOff, type Ev, type Game, type Leg, type PA } from './plan.ts';
-import type { Player } from './player';
+import { SIDES, type Player } from './player';
 import { basePath, leadOff, Run } from './run.ts';
-import { BALL_R, Pitch, PITCH, ss, Stage, SIDES, SWINGS, V, type Mark, type Squad, type Swung, type Teams, type View } from './stage';
+import { BALL_R, Pitch, PITCH, ss, Stage, V, type Mark, type Squad, type Teams, type View } from './stage';
 
 /** How the batter meets the pitch: watches it, misses, nicks it, fouls it off, is hit by it, or never sees one (intentional walk). */
 type Deed = 'take' | 'miss' | 'tip' | 'foul' | 'hurt' | 'pass' | 'watch';
@@ -17,7 +17,7 @@ const rand = (n: number) => { const s = Math.sin(n * 91.7 + 13.1) * 43758.5453; 
 
 /** A pitch that is not put in play: either one on the way, or the one that ends the plate appearance. */
 export class Quiet extends Stage {
-  readonly pitch: Pitch | null; readonly deed: Deed; private swing: Swung | null = null; private tSwing = 0;
+  readonly pitch: Pitch | null; readonly deed: Deed;
   private away = V(); private catchRun: Run | null = null; private umpRun: Run | null = null; private tGo = 1e9; private tDrop = 1e9;
   /** Runners who move on their own account: steals, pick-offs, wild pitches. */
   private ran: { leg: Leg; run: Run }[] = []; private cover: { p: Player; run: Run; base: number }[] = [];
@@ -29,15 +29,14 @@ export class Quiet extends Stage {
     const body = V(Math.max(Math.abs(this.stance.x) - 0.25, Math.abs((ev.x ?? 0) * 0.005)) * side, THREE.MathUtils.clamp(0.762 + (ev.y ?? 40) * 0.005, 0.5, 1.4), this.stance.z + 0.04);
     const pitch = (this.pitch = deed === 'pass' || deed === 'watch' ? null : new Pitch(ev, this.p0, this.tRelease, this.southpaw, deed === 'hurt' ? body : undefined));
     // --- the swing: over a low one that he misses, under a high one. A foul ball gets the swing that keeps his feet where they are
-    if (deed === 'miss' || deed === 'tip') this.swing = this.fit(ev.code === 'TRY_BUNT' ? 'bunt' : 'swing_miss', pitch!, deed === 'tip' ? 0 : pitch!.end.y < 0.75 ? 0.2 : -0.2);
-    else if (deed === 'foul') this.swing = this.fit(ev.code === 'FOUL_BUNT' ? 'bunt' : 'hit_double', pitch!);
-    this.tContact = this.swing?.time ?? pitch?.arrive ?? (deed === 'watch' ? 0.8 : 1.2); const tc = this.tContact, color = PITCH[ev.type ?? '']?.[1] ?? '#ffffff'; this.mittAt.set(0, 0.75, 0.9);
+    if (deed === 'miss' || deed === 'tip') this.swings(this.fit(ev.code === 'TRY_BUNT' ? 'bunt' : 'swing_miss', pitch!, deed === 'tip' ? 0 : pitch!.end.y < 0.75 ? 0.2 : -0.2));
+    else if (deed === 'foul') this.swings(this.fit(ev.code === 'FOUL_BUNT' ? 'bunt' : 'hit_double', pitch!));
+    this.tContact = this.swung?.time ?? pitch?.arrive ?? (deed === 'watch' ? 0.8 : 1.2); const tc = this.tContact, color = PITCH[ev.type ?? '']?.[1] ?? '#ffffff'; this.mittAt.set(0, 0.75, 0.9);
     if (pitch) {
       if (deed !== 'hurt') { pitch.pos(pitch.arrive + pitch.beyond(1.45), this.mittAt); this.mittAt.x = THREE.MathUtils.clamp(this.mittAt.x, -0.95, 0.95); }
       this.pitchTrail = this.tube(24, 0.017, (u) => pitch.pos(this.tRelease + u * pitch.time, V()), color, 0.75); this.dot = this.mark({ n: marks.length + 1, at: pitch.end, color }, 1);
     }
     this.grab = deed === 'foul' || deed === 'hurt' ? tc : tc + 0.5;
-    if (this.swing) this.tSwing = tc - (SWINGS[this.swing.clip][0] - 1) / 60;
     if (deed === 'foul') { const k = rand(pa.i * 31 + marks.length), s = -side; this.away.copy(k < 0.5 ? V(s * (3 + 9 * k), 11 + 8 * k, 17) : V(s * (17 + 8 * k), 5 + 16 * (k - 0.5), -12 + 10 * (k - 0.5))); }
     if (deed === 'hurt') this.away.set(-0.9 * side, 1.1, -0.9);
 
@@ -80,7 +79,7 @@ export class Quiet extends Stage {
     const p = this.pitch, tc = this.tContact; if (!p) return this.pitcher.pocket(o);
     if (t < this.tRelease) return this.pitcher.bonePos('RightHandMiddle3', o);
     if (this.deed === 'foul' || this.deed === 'hurt') {
-      if (t < tc) return p.pos(t, o); const u = t - tc; o.copy(this.swing?.at ?? p.end).addScaledVector(this.away, u); o.y -= 4.905 * u * u;
+      if (t < tc) return p.pos(t, o); const u = t - tc; o.copy(this.swung?.at ?? p.end).addScaledVector(this.away, u); o.y -= 4.905 * u * u;
       if (this.deed === 'hurt') { const fall = (this.away.y + Math.sqrt(this.away.y ** 2 + 19.62 * (p.end.y - BALL_R))) / 9.81; if (u > fall) o.copy(p.end).addScaledVector(this.away, fall + 0.5 * (1 - Math.exp(-(u - fall) * 2))).setY(BALL_R); }
       return o;
     }
@@ -121,10 +120,7 @@ export class Quiet extends Stage {
     const b = this.batter, tc = this.tContact, idle = b.loop('bat_idle', t), run = this.movers.find((m) => m.p === b)?.run; b.show('BatMesh', t < this.tDrop);
     if (run && t >= run.start) { if (t < run.end) this.runPose(b, run, t, ['victory', 1], 0.45, Math.PI); else this.settle(this.movers.find((m) => m.p === b)!, t); return; }
     const aside = () => { if (this.scores.length && !run && !b.mirror) b.root.position.lerp(V(-2.6, 0, 0), ss(tc + 0.45, tc + 1.5, t)); }; // out of the way of a man coming home
-    if (this.swing) { // a stride he took to reach the ball he takes back at his leisure
-      const { clip } = this.swing, cf = SWINGS[clip][0], sf = 1 + (t - this.tSwing) * 60, w = ss(cf - 21, cf - 3, sf) * (1 - ss(cf + 7, cf + 27, sf));
-      this.stroke(this.swing, THREE.MathUtils.clamp(sf, 1, clip === 'swing_miss' ? 330 : clip === 'bunt' ? 96 : 118), w, ss(cf - 24, cf - 6, sf) * (1 - ss(cf + 50, cf + 80, sf)), idle, 1 - ss(this.tSwing - 0.05, this.tSwing + 0.2, t)); aside(); return;
-    }
+    if (this.swung) { const { clip } = this.swung; this.swinging(t, clip === 'swing_miss' ? 330 : clip === 'bunt' ? 96 : 118, true); aside(); return; }
     b.unpin(); b.root.rotation.y = Math.PI; b.root.position.copy(this.stance); aside();
     if (!this.pitch) { b.pose('bat_idle', idle); if (this.tGo < 1e8) this.easeOff(t); return; }
     // takes a short stride as the ball comes, then settles back; any longer, and his hands and bat come up to the helmet of a man looking down at a low pitch
@@ -141,7 +137,7 @@ export class Quiet extends Stage {
     const tc = this.tContact, bp = this.ballPos(t, V()), out = this.last && this.pa.result === 'SO', b = this.batter;
     this.pitcher.look(t < tc ? V(0, 1.1, 0) : bp, t < this.tRelease ? 0.9 : ss(this.tRelease + 0.25, this.tRelease + 0.6, t) * 0.9);
     const after = this.deed === 'foul' || this.deed === 'hurt'; // he goes on looking where the ball went
-    if (t < this.tGo) b.look(t < tc + 0.7 ? bp : V(0, 1.3, -8), (this.swing || this.deed === 'hurt' ? 0.9 : 0.8) * (after ? 1 : 1 - ss(tc + 0.08, tc + 0.2, t)), this.deed === 'hurt' ? 0 : this.leaning(t) * (this.swing ? 1 : 0.65) /* he bends less for one he lets go */);
+    if (t < this.tGo) b.look(t < tc + 0.7 ? bp : V(0, 1.3, -8), (this.swung || this.deed === 'hurt' ? 0.9 : 0.8) * (after ? 1 : 1 - ss(tc + 0.08, tc + 0.2, t)), this.deed === 'hurt' ? 0 : this.leaning(t) * (this.swung ? 1 : 0.65) /* he bends less for one he lets go */);
     if (!after) { if (out) b.look(V(b.root.position.x * 0.4, 0.3, -2.2), 0.8 * ss(tc + 0.9, tc + 1.5, t)); else if (t < this.tGo) b.look(V(10, 1.4, -10), 0.9 * ss(tc + 0.2, tc + 0.6, t)); }
     { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.watch(t < tc + 0.7 ? c : V(0, 1.6, -18)); }
     this.ump.look(t < tc + 0.5 ? bp : V(0, 1.3, -6), 0.85);

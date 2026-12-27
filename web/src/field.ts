@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BASE, BASES, MOUND_H, MOUND_Z } from './diamond';
-import { edge } from './outline';
+import { BOX, edge } from './outline';
 
 export const moundHeight = (x: number, z: number) => {
   const d = Math.hypot(x, z - MOUND_Z), t = Math.min(1, Math.max(0, (d - 0.75) / 2.05));
@@ -59,7 +59,7 @@ function fieldTexture(size: number, x0 = -75, z0 = -130, span = 150) {
   g.strokeStyle = g.fillStyle = '#d8d5ca'; g.lineWidth = Math.max(1.5, 0.1 * k);
   for (const s of [-1, 1]) {
     g.beginPath(); g.moveTo(X(s * 1.1), Z(-1.1)); g.lineTo(X(s * 70), Z(-70)); g.stroke();
-    g.strokeRect(X(s * 0.98) - 0.61 * k, Z(-1.13), 1.22 * k, 1.83 * k);
+    g.strokeRect(X((s * (BOX.near + BOX.far)) / 2) - ((BOX.far - BOX.near) / 2) * k, Z(BOX.front), (BOX.far - BOX.near) * k, (BOX.back - BOX.front) * k);
   }
   t.needsUpdate = true;
   });
