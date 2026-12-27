@@ -101,7 +101,7 @@ export interface Mark { n: number; at: THREE.Vector3; color: string }
 export abstract class Stage {
   group = new THREE.Group(); players: Player[] = []; movers: Mover[] = [];
   readonly tRelease = 0.5 + (RELEASE_F - 1) / 60; tContact = 0; tEnd = 0;
-  /** When each run crosses the plate, in order. */
+  /** When each man who comes home gets there, in order: on a pitch nobody hits (`Quiet`) also one who is put out at the plate. */
   scores: number[] = [];
   shots: Shot[] = []; walkoff = false; protected southpaw: boolean;
   /** How long the camera stays with a runner after he scores. */
