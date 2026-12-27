@@ -29,7 +29,7 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 | Anything in `web/` | `npm run build` in `web/` (includes the type check), and watch the affected plays in the browser |
 | Anything in `web/src/` | `npm run compare` in `web/`, then `tools/compare.js` in the browser. Explain every kind of difference in the ticket: one that nobody can explain blocks the merge |
 | Anything a viewer can see in the 3D picture | `tools/sheet.js` in the browser, at the moments that changed, for left- and right-handed batters |
-| The panels over the picture, or `web/src/style.css` | `npm run compare` in `web/`, then `tools/layout.js` in the browser. Explain every difference in the ticket, and fix every overlap and spill that is only in the new version |
+| The panels over the picture, or `web/src/style.css` | `npm run compare` in `web/`, then `tools/layout.js` in the browser. Explain every difference in the ticket, and fix every overlap and spill that is only in the new version or larger there. For what it lists as `NOT CHECKED`, look at the changed panels at a phone and a desktop size |
 | How anybody moves | `tools/motion.js` in the browser, in parts, until `NOT CHECKED` says `none` and it lists nothing that `main` does not: `npm run compare` serves `main` at `/old/?q=low&t=0` |
 | `.githooks/`, or `commit-build.mjs`, `pre-push.mjs` or `compare.mjs` in `web/` | `npm test` in `web/` |
 | `pipeline/convert.py` | Convert all games again; it validates every one and lists the plate appearances it cannot reconcile |

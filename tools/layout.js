@@ -4,16 +4,18 @@
 // - differences: panels whose edges or size are 1 px or more off between the versions;
 // - overlaps: two panels that lie over each other by more than 1 px in both directions when a viewer can see both;
 // - spills: panels that reach past the window, and controls that reach past the box they are in.
-// Overlaps and spills say whether they are in both versions, only in the new one or only in the old one.
-// Every panel is filled with everything the page writes into it in two games, one after the other, and stands at the end of its transition. Its
-// edges are the farthest any of that gets, so a change that only moves what is shorter does not show. The controls are taken at their fullest:
-// the longest count of plate appearances and the longer name of the two qualities.
+// Overlaps and spills say whether they are in both versions, larger in the new one, only in the new one or only in the old one.
+// The scores, captions, pitch panels and title cards are everything the page writes there in two games, one after the other, at the end of their
+// transitions. The edges are the farthest any of that gets, so a change that only moves what is shorter does not show. The menu and the controls are
+// taken at their fullest: the plate appearances of both games, the longest message on the button that copies the link, the longest count of
+// plate appearances and the longer name of the two qualities.
 // Set window.__sizes = [[width, height], ...] or window.__games = [game id, ...] first to choose.
-// NOT CHECKED at the end names the panels that could not be measured, and what this never looks at.
+// NOT CHECKED at the end names panels that could not be measured or that this does not know, sizes at which the style sheet changes the layout but
+// that were not tried on both sides, and what this never looks at.
 async () => {
   const SIZES = [[320, 640], [360, 740], [390, 844], [400, 860], [401, 860], [430, 932], [720, 900], [721, 900], [768, 1024], [559, 480], [560, 480], [560, 481], [667, 375], [844, 390], [932, 430], [844, 480], [844, 481], [1024, 700], [1440, 900], [1920, 1080]];
   const PANELS = { scoreboard: '#bug', menu: '#pick', 'pitch panel': '#pitch', caption: '#call', controls: 'footer', 'data note': '#note', 'replay tag': '#replayTag', 'title card': '#card .in', 'loading bar': '#load div' };
-  const sizes = window.__sizes ?? SIZES, games = window.__games ?? ['CPBL-2026-TaiwanSeries-G4', 'CPBL-2026-TaiwanSeries-G2'], SIDES = ['old', 'new'], sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now();
+  const sizes = window.__sizes ?? SIZES, games = (window.__games ?? ['CPBL-2026-TaiwanSeries-G4', 'CPBL-2026-TaiwanSeries-G2']).map((g) => [g].flat()[0]) /* compare.js has them in lists */, SIDES = ['old', 'new'], sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now();
   if (!sizes.length || !games.length) throw new Error('Nothing to look at: check window.__sizes and window.__games.');
   const open = async (side, game) => {
     const f = document.createElement('iframe'); f.style.cssText = 'position:absolute;left:0;top:0;width:480px;height:270px;border:0'; f.src = `/${side}/?q=low&t=0&game=${game}`; document.body.append(f); await Promise.race([new Promise((r) => { f.onload = r; }), sleep(20000)]);
@@ -26,7 +28,7 @@ async () => {
   /** Everything the page writes into its panels in a game. What differs only in its digits takes the same room. */
   const gather = async ({ w, $, frame }, all) => {
     const put = (kind, ...ids) => all[kind].set(ids.map((id) => $(id).textContent.replace(/\d/g, '0')).join('|'), Object.fromEntries(ids.map((id) => [id, $(id).innerHTML]))), on = (id) => $(id).classList.contains('on'), options = [...$('hits').options].map((o) => o.value);
-    for (const i of options) { w.__dbg.load(w.__dbg.game.pas[i]); const { ab } = w.__dbg;
+    all.menu += $('hits').innerHTML; for (const i of options) { w.__dbg.load(w.__dbg.game.pas[i]); const { ab } = w.__dbg;
       for (const c of ab.cuts) { const times = c.shot.replay ? [0.5] : [0.25, 0.5, 0.75, 1].map((k) => k - 1e-3), told = (c.scene.told + 0.1 - c.shot.a) / (c.shot.b - c.shot.a); if (!c.shot.replay && told > 0 && told < 1) times.push(told);
         for (const k of times) { frame(c.at + c.len * k); put('bug', 'bug'); if (on('call') && on('pitch')) put('both', 'call', 'pitch'); else if (on('call')) put('call', 'call'); else if (on('pitch')) put(on('replayTag') ? 'replay' : 'pitch', 'pitch'); } }
       await sleep(0); }
@@ -36,9 +38,11 @@ async () => {
   const STATES = [['scoreboard', 'bug', ['scoreboard', 'menu', 'controls', 'data note']], ['caption', 'call', ['scoreboard', 'menu', 'caption', 'controls', 'data note']], ['pitch', 'pitch', ['scoreboard', 'menu', 'pitch panel', 'controls', 'data note']],
     ['caption and pitch', 'both', ['scoreboard', 'menu', 'pitch panel', 'caption', 'controls', 'data note']], ['replay', 'replay', ['scoreboard', 'menu', 'pitch panel', 'replay tag', 'controls', 'data note']],
     ['title card', 'card', ['title card', 'controls', 'data note']], ['loading', 'card', ['title card', 'loading bar', 'data note']]];
+  /** How bad a fault is: an overlap by its area, a spill by how far it goes. */
+  const extent = (k, [x, y]) => (k.startsWith('overlaps') ? x * y : Math.max(x, y));
   /** One version at one size: the farthest edges [left, top, right, bottom, width, height] of the panels in each state, and what is in the way of what. */
   const measure = ({ w, $ }, all, [W, H]) => {
-    const edges = new Map(), faults = new Map(), box = (e) => { const b = e.getBoundingClientRect(); return b.width && b.height ? [b.left, b.top, b.right, b.bottom, b.width, b.height] : null; }, fault = (k, x, y) => { const f = faults.get(k); if (!f || x * y > f[0] * f[1]) faults.set(k, [x, y]); };
+    const edges = new Map(), faults = new Map(), box = (e) => { if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null; const b = e.getBoundingClientRect(); return b.width && b.height ? [b.left, b.top, b.right, b.bottom, b.width, b.height] : null; }, fault = (k, x, y) => { const f = faults.get(k); if (!f || extent(k, [x, y]) > extent(k, f)) faults.set(k, [x, y]); };
     const past = (b, [l, t, r, d]) => [Math.max(l - b[0], b[2] - r, 0), Math.max(t - b[1], b[3] - d, 0)]; let fullest = ['', 0];
     for (const [state, kind, names] of STATES) {
       const is = (id, c, v) => $(id)?.classList.toggle(c, v); is('call', 'on', names.includes('caption')); is('pitch', 'on', names.includes('pitch panel')); is('replayTag', 'on', state === 'replay'); is('card', 'on', kind === 'card'); is('load', 'mini', state === 'loading'); is('load', 'off', state !== 'loading');
@@ -51,13 +55,14 @@ async () => {
           for (const [o, , q] of seen.slice(i + 1)) { const x = Math.min(b[2], q[2]) - Math.max(b[0], q[0]), y = Math.min(b[3], q[3]) - Math.max(b[1], q[1]); if (x > 1 && y > 1) fault(`overlaps|${n} and ${o}|${state}`, x, y); }
           if (state === 'scoreboard' && n === 'scoreboard' && b[4] * b[5] > fullest[1]) fullest = [fill.bug, b[4] * b[5]];
         } }
+      for (const e of w.document.body.children) if (!Object.values(PANELS).some((q) => e.matches(q) || e.querySelector(q)) && e.id !== 'c' && box(e)) unknown.add(e.id ? `#${e.id}` : e.localName);
       if (state === 'scoreboard') $('bug').innerHTML = fullest[0]; // the largest score stays up for the others
     }
     return { edges, faults };
   };
-  const wrote = {}, sides = {}, pages = []; for (const s of SIDES) wrote[s] = { bug: new Map(), call: new Map(), pitch: new Map(), both: new Map(), replay: new Map(), card: new Map(), nth: '' };
+  const wrote = {}, sides = {}, pages = [], unknown = new Set(); for (const s of SIDES) wrote[s] = { bug: new Map(), call: new Map(), pitch: new Map(), both: new Map(), replay: new Map(), card: new Map(), menu: '', nth: '' };
   for (const game of games) await Promise.all(SIDES.map(async (s) => { const p = await open(s, game); await gather(p, wrote[s]); if (sides[s]) p.f.remove(); else { sides[s] = p; pages.push(p); } }));
-  for (const s of SIDES) { const { w, $ } = sides[s], still = w.document.createElement('style'); still.textContent = '*,*::before,*::after { transition:none !important; animation:none !important; }'; w.document.head.append(still); $('nth').textContent = wrote[s].nth; $('quality').textContent = '高畫質'; }
+  for (const s of SIDES) { const { w, $ } = sides[s], still = w.document.createElement('style'); still.textContent = '*,*::before,*::after { transition:none !important; animation:none !important; }'; w.document.head.append(still); $('hits').innerHTML = wrote[s].menu; $('share').textContent = '請複製網址列'; $('nth').textContent = wrote[s].nth; $('quality').textContent = '高畫質'; }
   const moved = new Map(), faults = { overlaps: new Map(), spills: new Map() }, measured = new Set(), px = (x) => `${x > 0 ? '+' : ''}${Math.round(x)}`; let looks = 0;
   for (const [W, H] of sizes) {
     const size = `${W}x${H}`; for (const p of pages) { p.f.style.width = `${W}px`; p.f.style.height = `${H}px`; } await sleep(40);
@@ -68,13 +73,16 @@ async () => {
       const what = !p || !q ? `only in the ${p ? 'old' : 'new'} version` : parts.map((x) => `${x[0]} ${px(x[1])}`).join(', '); if (!what) continue;
       const g = `${panel}: ${what}`, d = moved.get(g) ?? { at: new Set(), states: new Set(), first: parts.map((x) => `${x[0]} ${Math.round(x[2])} -> ${Math.round(x[3])}`).join(', ') }; d.at.add(size); d.states.add(state); moved.set(g, d); }
     for (const k of new Set([...a.faults.keys(), ...b.faults.keys()])) {
-      const [kind, what, state] = k.split('|'), p = a.faults.get(k), q = b.faults.get(k), g = `${p && q ? 'in both' : p ? 'ONLY IN THE OLD' : 'ONLY IN THE NEW'}: ${what}`, by = (f) => `${Math.round(f[0])} x ${Math.round(f[1])}`, at = faults[kind].get(g) ?? new Map();
+      const [kind, what, state] = k.split('|'), p = a.faults.get(k), q = b.faults.get(k), g = `${p && q ? (extent(k, q) > extent(k, p) && (q[0] - p[0] >= 1 || q[1] - p[1] >= 1) ? 'LARGER IN THE NEW' : 'in both') : p ? 'ONLY IN THE OLD' : 'ONLY IN THE NEW'}: ${what}`, by = (f) => `${Math.round(f[0])} x ${Math.round(f[1])}`, at = faults[kind].get(g) ?? new Map();
       const text = p && q && by(p) !== by(q) ? `${by(p)} -> ${by(q)}` : by(q ?? p); at.set(size, [...(at.get(size) ?? []), [text, state]]); faults[kind].set(g, at); }
   }
+  /** Where the style sheets change the layout, and whether there was a size on each side of it. */
+  const untried = new Set(); for (const p of pages) for (const sheet of p.w.document.styleSheets) for (const r of sheet.cssRules) for (const [, rule] of (r.media?.mediaText ?? '').matchAll(/\(([^()]*(?:width|height)[^()]*)\)/g)) { // (max-width: 720px) is (width <= 720px) once built
+    const i = /width/.test(rule) ? 0 : 1, edges = [...rule.matchAll(/([\d.]+)px/g)].map((m) => Number(m[1])), tried = (v) => sizes.some((s) => s[i] === v); if (!edges.length || !edges.every((v) => tried(v) && (tried(v - 1) || tried(v + 1)))) untried.add(`(${rule})`); }
   for (const p of pages) p.f.remove();
   if (!measured.size) throw new Error('No panel was measured in both versions, so nothing was compared.');
   const list = (m) => (m.size ? Object.fromEntries([...m].sort(([a], [b]) => (a < b ? 1 : -1)).map(([g, at]) => [g, [...at].map(([size, l]) => `${size}: ${[...Map.groupBy(l, (x) => x[0])].map(([t, x]) => `${t} px (${x.map((y) => y[1]).join(', ')})`).join('; ')}`)])) : 'none'), missing = Object.keys(PANELS).filter((n) => !measured.has(n)), n = wrote.new;
   return { looked: `${sizes.length} sizes, ${measured.size} panels, ${looks} places; new version: ${n.bug.size} scores, ${n.call.size} captions, ${n.pitch.size} pitch panels, ${n.both.size} times caption and pitch panel together, ${n.replay.size} replays, ${n.card.size} title cards`, seconds: Math.round((performance.now() - began) / 1000),
     differences: moved.size ? Object.fromEntries([...moved].map(([g, d]) => [g, `at ${[...d.at].join(' ')} (${[...d.states].join(', ')})${d.first ? `; at ${[...d.at][0]}: ${d.first}` : ''}`])) : 'none', overlaps: list(faults.overlaps), spills: list(faults.spills),
-    'NOT CHECKED': [...(missing.length ? [`panels not found in both versions: ${missing.join(', ')}`] : []), 'colours and fonts', 'text cut off inside a panel', 'the short message after an automatic change of quality', 'the first loading screen and its errors', 'the tip over the win probability curve', 'transitions', 'notches (safe areas), browser bars and real phones'] };
+    'NOT CHECKED': [...(missing.length ? [`panels not found in both versions: ${missing.join(', ')}`] : []), ...(unknown.size ? [`panels this does not know: ${[...unknown].join(', ')}`] : []), ...(untried.size ? [`both sides of ${[...untried].join(', ')}`] : []), 'colours and fonts', 'text cut off inside a panel', 'the short message after an automatic change of quality', 'the first loading screen and its errors', 'the tip over the win probability curve', 'transitions', 'notches (safe areas), browser bars and real phones'] };
 }

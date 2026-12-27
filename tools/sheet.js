@@ -1,6 +1,6 @@
 // Paste into the page (dev server or live, opened with &t=0) to see moments of play side by side, as a viewer gets them: each picture is the frame
 // the page itself drew at that place on its timeline, with its own camera, name tags and all. It is a still: where the camera follows somebody it
-// may be a little ahead of real playback, in which it lags. Look at this whenever a change can be seen.
+// may be a little ahead of real playback, in which it lags. Look at this whenever a change can be seen in the picture.
 // Set window.__sheet = [[plate appearance, pitch, [seconds after the ball gets there, ...]], ...] first: a row each, pitches counted from 1 (plays
 // on the bases between them do not count, unlike in motion.js and compare.js).
 // window.__who = 'ump', 'catcher', 'batter' or 'pitcher' cuts out the part of the picture round him, a third of its height; without it you get all
