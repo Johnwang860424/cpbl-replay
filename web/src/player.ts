@@ -297,4 +297,13 @@ export class Player {
     for (const b of [spine, bat]) { this.keep(b); this.rel(b.parent!).invert().multiply(R).multiply(this.rel(b)).decompose(b.position, b.quaternion, b.scale); }
     this.root.updateWorldMatrix(true, true);
   }
+  /** Reach with the bat so many metres farther from his body: bend over from the waist, and the arms do the rest, with both hands staying on it. */
+  stretch(by: number) {
+    if (Math.abs(by) < 1e-4) return;
+    this.begin(); const bat = this.bones.get('Bat')!, away = new THREE.Vector3(-by, 0, 0), hands = (['Left', 'Right'] as const).map((side) => { const h = this.bones.get(side + 'Hand')!; return { side, h, at: this.at(h).add(away).applyMatrix4(this.root.matrixWorld), turn: this.rot(h) }; });
+    this.keep(bat); this.rel(bat.parent!).invert().multiply(new THREE.Matrix4().makeTranslation(away)).multiply(this.rel(bat)).decompose(bat.position, bat.quaternion, bat.scale);
+    this.bow(0, by * 2);
+    for (const { side, h, at, turn } of hands) { this.reach(side, at, 1); this.begin(); this.orient(h, turn, 1); }
+    this.root.updateWorldMatrix(true, true);
+  }
 }

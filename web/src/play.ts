@@ -4,7 +4,7 @@ import { campSpot, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, wal
 import { clearance } from './outline';
 import type { Player } from './player';
 import { basePath, campRun, leadOff, Run } from './run.ts';
-import { BALL_R, Pitch, PITCH, ss, Stage, SWINGS, V, wrap, type Mark, type Squad, type Swing, type Teams, type View } from './stage';
+import { BALL_R, Pitch, PITCH, SIDES, ss, Stage, SWINGS, V, wrap, type Mark, type Squad, type Swing, type Swung, type Teams, type View } from './stage';
 
 /** Pace of the running pick-up clip (m/s and metres per frame), and the seconds taken to slow down to it. */
 const SCOOP = 4.3, STEP = SCOOP / 60, SLOW = 0.4;
@@ -14,7 +14,7 @@ export class Play extends Stage {
   tLand = 0; tReach = 0;
   readonly ball: BallPlan; readonly pitch: Pitch; contact = V();
   private fielder: Player; private hitV = V();
-  private swing: Swing; private lean = 0; private dip = 0; private tSwing = 0; private tCut = 0; private home0 = V(); private cutFrame = 0;
+  private swing: Swing; private swung: Swung; private tSwing = 0; private tCut = 0; private cutFrame = 0; private astray: THREE.Vector3[];
   private chaseA = V(); private chaseDir = V(); private chaseV = 0; private chaseStart = 0; private pickAnim = true; private chaseRamp = 0.8; private room = 9; private tStop = 1e9; private trot: Run | null = null;
   private cover: { p: Player; run: Run; base: number }[] = []; private catchRun: Run | null = null; private umpRun: Run | null = null;
   private glide: Run | null = null; private stand = V(); private tSet = 0; private catchAt = V(); private catchYaw = 0;
@@ -24,13 +24,12 @@ export class Play extends Stage {
     super(squad, game, pa, teams, lastPitch(pa)!, marks, hq);
     this.ball = planBall(pa); this.walkoff = walkOff(pa); this.fielder = this.players[this.ball.fielder]; this.active = [this.fielder];
     const lefty = pa.bh === 'L', b = this.batter;
-    const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, this.southpaw)); this.tContact = pitch.arrive; this.grab = this.tContact + 0.15; this.contact.copy(pitch.end);
-    pitch.pos(this.tContact + pitch.beyond(1.25), this.mittAt);
+    const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, this.southpaw)); pitch.pos(pitch.arrive + pitch.beyond(1.25), this.mittAt);
 
-    // --- batter: choose the swing that needs the least adjusting, then stand him so the barrel meets the ball
-    const options: Swing[] = pa.result === 'HR' ? ['hit_hr', 'hit_double'] : this.pitchEv.code === 'BUNT' ? ['bunt'] : pa.result === '1B' || this.ball.grounder ? ['hit_single'] : ['hit_double'];
-    const best = options.map((c) => this.fit(c, this.contact)).sort((x, y) => Math.abs(x.lean) - Math.abs(y.lean))[0], { home } = this.fit(best.clip, this.contact);
-    this.swing = best.clip; this.lean = best.lean; this.dip = best.dip; this.home0.copy(home); this.tSwing = this.tContact - (SWINGS[this.swing][0] - 1) / 60;
+    // --- batter: choose the swing that needs the least adjusting to meet the ball
+    const options: Swing[] = pa.result === 'HR' ? ['hit_hr', 'hit_double'] : this.pitchEv.code === 'BUNT' ? ['bunt'] : !lefty && (pa.result === '1B' || this.ball.grounder) ? ['hit_single'] /* it steps toward first, for a right-hander */ : ['hit_double'];
+    const best = (this.swung = options.map((c) => this.fit(c, pitch)).sort((x, y) => Math.abs(x.lean) - Math.abs(y.lean))[0]);
+    this.swing = best.clip; this.contact.copy(best.at); this.tContact = best.time; this.grab = this.tContact + 0.15; this.tSwing = this.tContact - (SWINGS[this.swing][0] - 1) / 60;
 
     // --- batted ball
     const B = this.ball, catcher = B.fielder === 1; this.tLand = this.tContact + B.hang; this.tReach = this.tContact + B.reach;
@@ -45,7 +44,7 @@ export class Play extends Stage {
     // --- batter breaks out of the box
     const full = this.swing === 'hit_single' && !lefty; // the single clip carries a right-hander out of the box by itself
     this.cutFrame = full ? 118 : SWINGS[this.swing][1]; this.tCut = this.tSwing + (this.cutFrame - 1) / 60;
-    b.pose(this.swing, this.cutFrame); const hips = b.bonePos('Hips').setY(0); this.letGo(this.tCut, V(0.75, 0, 0.45), (t) => this.swinging(t));
+    this.astray = this.swinging(this.tCut); const hips = b.bonePos('Hips').setY(0); this.letGo(this.tCut, V(0.75, 0, 0.45), (t) => this.swinging(t));
     const legs = legsOf(pa), mine = legs[legs.length - 1], trot = B.homer;
     const steps = full ? [hips, hips.clone().add(V(2.2, 0, -0.9)), hips.clone().lerp(BASES[1], 0.5).add(V(0.7, 0, 0.7))] : [hips, hips.clone().add(V(0.35, 0, -1.1)), hips.clone().add(V(2.1, 0, -3.1)), hips.clone().lerp(BASES[1], 0.5).add(V(0.5, 0, 0.5))];
     const go = (leg: Leg, head: THREE.Vector3[], start: number, vmax: number) => { const n = legs.filter((l) => l.to === 4).indexOf(leg), path = basePath(head, leg.from, leg.to, leg.out ? 1.6 : 0, this.walkoff ? undefined : [V(0.75, 0, 1.2), V(0.5 - n * 1.3, 0, 4 + (n % 2) * 0.9)]); /* peel off behind the plate, clear of the next man */ return new Run(path.curve, start, trot ? 6 : vmax, trot ? 3 : 5, path.brake, path.touch); };
@@ -156,7 +155,7 @@ export class Play extends Stage {
       this.swinging(t);
     } else if (t < br.end) {
       const at = Math.max(br.start, t - 0.45 + 0.45 * ss(this.tCut, this.tCut + 0.8, t)), k = ss(this.tCut, this.tCut + 0.32, t); this.runPose(b, br, at);
-      if (k < 1) { b.root.rotation.y = Math.PI + wrap(br.heading(at) - Math.PI) * k; b.pose('sprint', br.frame(at), this.swing, this.cutFrame, 1 - k); b.pinHips(); }
+      if (k < 1) { b.root.rotation.y = Math.PI + wrap(br.heading(at) - Math.PI) * k; b.pose('sprint', br.frame(at), this.swing, this.cutFrame, 1 - k); b.pinHips(); SIDES.forEach((side, i) => { if (this.astray[i].lengthSq() > 1e-6) b.place(side, b.bonePos(side + 'Foot').addScaledVector(this.astray[i], 1 - k), 0); }); }
     } else this.settle(bm, t);
     b.show('BatMesh', t < this.tCut);
     // other runners
@@ -172,7 +171,7 @@ export class Play extends Stage {
   /** The batter from his stance through the swing. */
   private swinging(t: number) {
     const b = this.batter, sf = 1 + (t - this.tSwing) * 60, cf = SWINGS[this.swing][0], w = ss(cf - 21, cf - 3, sf) * (1 - ss(cf + 7, Math.min(cf + 27, this.cutFrame), sf));
-    b.unpin(); b.root.rotation.y = Math.PI; b.root.position.copy(this.home0); b.pose(this.swing, Math.max(1, sf), 'bat_idle', b.loop('bat_idle', t), 1 - ss(this.tSwing - 0.05, this.tSwing + 0.2, t)); b.lean(this.lean * w, this.dip * w);
+    return this.stroke(this.swung, Math.max(1, sf), w, ss(cf - 24, cf - 6, sf), b.loop('bat_idle', t), 1 - ss(this.tSwing - 0.05, this.tSwing + 0.2, t));
   }
 
   /** When he is set after a step or two over `far` metres: `spare` seconds before he has the ball, sooner if that is a stroll, a little later if he has to be quick. */

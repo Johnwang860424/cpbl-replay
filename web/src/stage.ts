@@ -19,11 +19,27 @@ export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const ss = (a: number, b: number, x: number) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** Angle folded into -PI..PI. */
 export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+export const SIDES = ['Left', 'Right'] as const;
 export const PLATE_Z = -0.432, BALL_R = 0.0368;
 const RELEASE_F = 97;
 /** Swing clips: frame the barrel meets the ball, and frame the batter breaks into a run. */
-export const SWINGS = { hit_single: [63, 90], hit_double: [83, 110], hit_hr: [85, 150], swing_miss: [68, 400], bunt: [78, 100] } as const;
+export const SWINGS = { hit_single: [63, 90], hit_double: [83, 110], hit_hr: [85, 150], swing_miss: [71, 400], bunt: [78, 100] } as const;
 export type Swing = keyof typeof SWINGS;
+/** A swing made to fit a pitch: how far he leans and dips, how far he bends his knees for a low one (metres), how far he goes for the ball with his arms and back, his hips and his front foot (metres toward the plate), and where and when bat and ball meet. */
+export interface Swung { clip: Swing; lean: number; dip: number; squat: number; arms: number; hips: number; stride: number; at: THREE.Vector3; time: number }
+/** How far a batter reaches from where he stands to the middle of the barrel, and how far from the middle of the plate he may stand (metres). */
+const REACH = 0.82, STAND = [0.62, 1.2] as const, STAND_Z = -0.55;
+/** The box, for his ankles: metres from the middle of the plate to the lines beside it, inside which a foot is still on them. */
+const BOX = [0.37, 1.58] as const;
+/** How much of what is missing his arms and back make up for, then his hips over his feet before the front one has to step, then all of him (metres). */
+const ARMS = 0.12, SHIFT = 0.12, FAR = 0.32;
+/** Whether the bat touches a pitch. */
+const touched = (ev: Ev) => ['F', 'FT', 'FOUL_BUNT', 'BUNT', 'H'].includes(ev.code ?? '');
+/** Where the batter stands for the whole of a plate appearance: where the pitches he hits, or failing that the ones he misses, are the least trouble. */
+function standFor(pa: PA) {
+  const side = pa.bh === 'L' ? 1 : -1, seen = pa.events.filter((e) => e.t === 'PITCH' && e.x != null), hit = seen.filter(touched), xs = (hit.length ? hit : seen.filter((e) => e.code === 'SW' || e.code === 'TRY_BUNT')).map((e) => plateSpot(e).x * side + REACH);
+  return V((xs.length ? THREE.MathUtils.clamp((Math.min(...xs) + Math.max(...xs)) / 2, ...STAND) : 0.87) * side, 0, STAND_Z);
+}
 export interface Teams { bat: Team; field: Team; crew: Team }
 /** What the director should show. */
 export type View = 'tv' | 'fly' | 'field' | 'home' | 'base' | 'plate' | 'side';
@@ -105,7 +121,7 @@ export abstract class Stage {
 
   constructor(protected squad: Squad, protected game: Game, readonly pa: PA, protected teams: Teams, readonly pitchEv: Ev, marks: Mark[], protected hq: boolean) {
     squad.on = null; squad.hideAll(); this.southpaw = (pitchEv.ph ?? pa.ph) === 'L';
-    this.bn = pa.half ? game.numbers.home : game.numbers.away; const fn = pa.half ? game.numbers.away : game.numbers.home, names = pitchEv.field ?? pa.field ?? [];
+    this.stance = standFor(pa); this.bn = pa.half ? game.numbers.home : game.numbers.away; const fn = pa.half ? game.numbers.away : game.numbers.home, names = pitchEv.field ?? pa.field ?? [];
     SPOTS.forEach(([role, x, z], i) => {
       const n = (i === 0 ? pitchEv.pitcher || pa.pitcher : names[i]) ?? '', p = this.add(squad.get(teams.field, n, role, KIT_AT[i], fn[n] ?? '', i ? throwsLeft(n) : this.southpaw));
       p.root.position.set(x, i ? 0 : MOUND_H, z); p.root.rotation.y = i === 1 ? Math.PI : i === 0 ? 0 : Math.atan2(-x, -z);
@@ -139,15 +155,40 @@ export abstract class Stage {
   protected leaning(t: number, end = this.tContact + 0.6) { return 1.05 * ss(this.tContact - 0.2, this.tContact - 0.06, t) * (1 - ss(Math.min(this.tContact + 0.25, end - 0.17), end, t)); }
   /** To be called first of all at every moment. */
   protected begin(t: number) { this.now = t; this.enter(); this.crouched = STANDING; }
+  /** Where the batter stands, at every pitch. */
+  protected readonly stance: THREE.Vector3;
   /** World position of the barrel's sweet spot in the batter's current pose. */
   protected sweet() { const o = this.batter.bone('Bat'), at = o.getWorldPosition(V()), up = V().setFromMatrixColumn(o.matrixWorld, 1).normalize(); return at.addScaledVector(up, 0.7); }
-  /** Lean, dip and footing that put the barrel on `at` with the given swing. Leaves the batter posed there. */
-  protected fit(clip: Swing, at: THREE.Vector3) {
-    const b = this.batter, f = SWINGS[clip][0], start = V(b.mirror ? 1 : -1, 0, 0); b.unpin(); b.root.rotation.y = Math.PI; b.root.position.copy(start);
-    b.pose(clip, f); b.lean(0.1); const y1 = this.sweet().y; b.pose(clip, f); b.lean(-0.1); const rises = y1 > this.sweet().y;
-    let lo = -0.42, hi = 0.42; for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; b.pose(clip, f); b.lean(m); if (this.sweet().y < at.y === rises) lo = m; else hi = m; } const lean = (lo + hi) / 2;
-    b.pose(clip, f); b.lean(lean); const dip = THREE.MathUtils.clamp(at.y - this.sweet().y, -0.2, 0.16); b.pose(clip, f); b.lean(lean, dip);
-    const s = this.sweet(); b.root.position.x += at.x - s.x; b.root.position.z += at.z - s.z; return { clip, lean, dip, home: b.root.position.clone() };
+  /** Fit a swing to a pitch from where he stands: the bat meets it where it crosses the way of the ball, `over` metres above it. Leaves the batter posed there. */
+  protected fit(clip: Swing, pitch: Pitch, over = 0): Swung {
+    const b = this.batter, f = SWINGS[clip][0], side = b.mirror ? 1 : -1, r: Swung = { clip, lean: 0, dip: 0, squat: 0, arms: 0, hips: 0, stride: 0, at: V(), time: 0 }, pose = (lean: number, dip = 0) => { r.lean = lean; r.dip = dip; this.stroke(r, f, 1, 1); return this.sweet(); };
+    r.time = pitch.arrive + pitch.beyond(pose(0).z - PLATE_Z); pitch.pos(r.time, r.at); const want = r.at.y + over, rises = pose(0.1).y > pose(-0.1).y;
+    for (let k = 0; k < 4; k++) {
+      let lo = -0.42, hi = 0.42; for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (pose(m).y < want === rises) lo = m; else hi = m; } const lean = (lo + hi) / 2;
+      const short = want - pose(lean).y, s = pose(lean, THREE.MathUtils.clamp(short, -0.2, 0.16)); if (k === 3) break; r.squat = THREE.MathUtils.clamp(r.squat - short - 0.2, 0, 0.3);
+      const far = THREE.MathUtils.clamp(r.arms + r.hips + (s.x - r.at.x) * side, -ARMS - FAR, ARMS + FAR); r.arms = THREE.MathUtils.clamp(far, -ARMS / 2, ARMS); r.hips = far - r.arms; r.stride = Math.sign(r.hips) * Math.max(0, Math.abs(r.hips) - SHIFT);
+    }
+    return r;
+  }
+  /** Pose the batter at a frame of his swing, `w` (0-1) of the way to the ball, with the front foot `step` of the way through its stride. His feet stay where the swing has them, and in the box. Says how far that is from where they were, for each. */
+  protected stroke(r: Swung, frame: number, w: number, step: number, idle = 1, k = 0) {
+    const b = this.batter, side = b.mirror ? 1 : -1, lifts = this.scuffs(r.clip, frame); b.unpin(); b.root.rotation.y = Math.PI; b.root.position.copy(this.stance); b.pose(r.clip, frame, 'bat_idle', idle, k);
+    const were = SIDES.map((s) => b.bonePos(s + 'Foot')), feet = were.map((q) => q.clone()), high = Math.max(0, b.short(were)); feet[0].x -= side * r.stride * step; feet[0].y += 0.25 * Math.abs(r.stride) * Math.sin(Math.PI * step); lifts.forEach((up, i) => { feet[i].y += up * (1 - k); });
+    for (const q of feet) q.x = side * THREE.MathUtils.clamp(q.x * side, ...BOX);
+    b.root.position.x -= side * r.hips * w; b.sink(r.squat * w + THREE.MathUtils.clamp(b.short(feet) - high - r.squat * w, 0, 0.2)); SIDES.forEach((s, i) => b.place(s, feet[i], 0));
+    b.lean(r.lean * w, r.dip * w); b.stretch(r.arms * w); return feet.map((q, i) => q.sub(were[i]));
+  }
+
+  private static skims = new Map<Swing, number[][]>();
+  /** How far to lift each foot at a frame of a swing (metres): the recorded ones have him skim the ground with a foot on its way. To be asked before he is posed. */
+  private scuffs(clip: Swing, frame: number) {
+    const b = this.batter, EVERY = 4, WIDE = 6, all = Stage.skims; let up = all.get(clip);
+    if (!up) { // worked out once for each swing, with him anywhere: only how fast a foot goes counts
+      const at = Array.from({ length: Math.ceil(b.frames(clip) / EVERY) + 1 }, (_, i) => { b.pose(clip, 1 + i * EVERY); return SIDES.map((s) => [b.bonePos(s + 'Foot'), b.bonePos(s + 'ToeBase')]); }), end = at.length - 1, near = WIDE / EVERY;
+      const pace = at.map((_, i) => SIDES.map((_, j) => { const a = at[Math.max(0, Math.floor(i - near))][j], c = at[Math.min(end, Math.ceil(i + near))][j]; return Math.min(...a.map((q, n) => Math.hypot(q.x - c[n].x, q.z - c[n].z))) / (2 * Math.ceil(near) * EVERY); })); // a foot that only turns on its toes stays down
+      all.set(clip, (up = pace.map((p) => p.map((v) => 0.04 * ss(0.001, 0.004, v)))));
+    }
+    const i = THREE.MathUtils.clamp((frame - 1) / EVERY, 0, up.length - 1), a = up[Math.floor(i)], c = up[Math.ceil(i)]; return a.map((v, j) => THREE.MathUtils.lerp(v, c[j], i % 1));
   }
 
   private drop: { mesh: THREE.Mesh; at: number; from: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; drift: THREE.Vector3; axis: THREE.Vector3; spin: number; v: THREE.Vector3 } | null = null;
@@ -265,7 +306,7 @@ export abstract class Stage {
    */
   private onFeet(p: Player, t: number, at: number, until: number, going: boolean, plan: (far: number, turn: number) => Step[], pose: (t: number) => void) {
     if (t >= until) return pose(t);
-    const SIDES = ['Left', 'Right'] as const; let s = this.steps.get(p);
+    let s = this.steps.get(p);
     if (!s || s.at !== at) {
       const stand = (q: number) => { pose(q); return { c: p.root.position.clone(), yaw: p.root.rotation.y, feet: SIDES.map((k) => p.bonePos(k + 'Foot', V())) }; };
       const from = stand(at), end = stand(until), go = end.c.clone().sub(from.c).setY(0), ahead = V(Math.sin(end.yaw), 0, Math.cos(end.yaw));
