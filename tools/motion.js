@@ -1,15 +1,22 @@
 // Paste into the page (dev server) to sample every scene of every plate appearance at 60 Hz and list jumps, overlaps and slips.
-// Set window.__only = [indices] first to limit it (window.__lastOnly = true skips the lead-up pitches). Measures the hips, because the root can look smooth while the body jumps.
+// `heads` has the heads that turn 10 degrees or more in one frame: 600 a second is about as fast as anybody can turn his head, so these look like a
+// snap. They are put together by who it is and, for pitcher, catcher, batter and umpire, by the tenth of a second counted from the ball's arrival: what
+// happens on every pitch takes one line, and something new gets a line of its own. Each says how often, and the worst three with degrees and plate
+// appearance.scene. The other checks for jumps measure the hips, because the root can look smooth while the body jumps.
+// `NOT CHECKED` comes first in the result: it has to say `none`, or time ran out (50 s) before all plate appearances had their turn.
+// To cut a game into parts, run it in several tabs at once with window.__part = [1, 3], [2, 3] and [3, 3]: every third plate appearance each.
+// Set window.__only = [indices] first to limit it, and run it again with those that are not checked. window.__lastOnly = true skips the lead-up pitches.
 async () => { const t0=Date.now(); while(!document.getElementById('load').classList.contains('off')){ if(Date.now()-t0>40000) return 'LOADFAIL '+document.getElementById('loadText').textContent; await new Promise(r=>setTimeout(r,100)); }
- const d=window.__dbg, want=window.__only??[...document.querySelectorAll('#hits option')].map(o=>+o.value), out=[]; const started=Date.now(); const r2=x=>+x.toFixed(2);
+ const d=window.__dbg, part=window.__part??[1,1], want=(window.__only??[...document.querySelectorAll('#hits option')].map(o=>+o.value)).filter((_,k)=>k%part[1]===part[0]-1), left=new Set(want), out=[], heads=(window.__heads={}); const started=Date.now(); const r2=x=>+x.toFixed(2);
  const Vec=d.camera.position.constructor; const B=27.432/Math.SQRT2, BS=[[0,-.22],[B,-B],[0,-2*B],[-B,-B]];
  for(const id of want){ const pa=d.game.pas[id]; d.load(pa); const ab=window.__dbg.ab; for(const p of (window.__lastOnly?[ab.last]:ab.scenes)){ const live=p.shots.filter(s=>!s.replay); const dt=1/60, n0=ab.scenes.indexOf(p)+1;
   const names=new Map(); p.players.forEach((q,i)=>names.set(q,(q===p.batter?'BAT ':p.movers.some(m=>m.p===q)?'RUN ':i<9?'F'+(i+1)+' ':q===p.ump?'UMP ':'MATE ')+q.name));
   const ev={}; const note=(k,n,t,v,bigger=true)=>{const K=k+' '+n; const e=ev[K]??={n:0,first:r2(t),v,at:r2(t)}; e.n++; if(bigger?v>e.v:v<e.v){e.v=v;e.at=r2(t);} };
   const feet={}; p.movers.forEach(m=>feet[m.p.name]=[0,1,2,3].map(()=>[9,0]));
   for(const s of live){ let prev=null, pb=null; for(let t=s.a;t<=s.b+1e-6;t+=dt){ p.update(t,d.camera); const now=new Map();
-    for(const q of p.players){ if(!q.root.visible) continue; const h=q.bonePos('Hips',new Vec()), l=q.bonePos('LeftToeBase',new Vec()), r=q.bonePos('RightToeBase',new Vec()), rt=q.root.position.clone(), hd=q.root.rotation.y, lu=q.bonePos('LeftUpLeg',new Vec()), ru=q.bonePos('RightUpLeg',new Vec()), hh=q.bonePos('Head',new Vec()); now.set(q,{h,l,r,rt,hd,lu,ru,hh}); }
+    for(const q of p.players){ if(!q.root.visible) continue; q.root.updateWorldMatrix(true,true); const at=n=>new Vec().setFromMatrixPosition(q.bone(n).matrixWorld), h=at('Hips'), l=at('LeftToeBase'), r=at('RightToeBase'), rt=q.root.position.clone(), hd=q.root.rotation.y, lu=at('LeftUpLeg'), ru=at('RightUpLeg'), hh=at('Head'), ax=[0,1,2].map(k=>new Vec().setFromMatrixColumn(q.bone('Head').matrixWorld,k).normalize()); now.set(q,{h,l,r,rt,hd,lu,ru,hh,ax}); }
     if(prev) for(const [q,a] of now){ const o=prev.get(q); if(!o) continue; const n=names.get(q); const hs=Math.hypot(a.h.x-o.h.x,a.h.z-o.h.z)/dt, rs=Math.hypot(a.rt.x-o.rt.x,a.rt.z-o.rt.z)/dt;
+      const turn=Math.acos(Math.max(-1,Math.min(1,(a.ax.reduce((x,v,k)=>x+v.dot(o.ax[k]),0)-1)/2)))*180/Math.PI; if(turn>=10){ const i=p.players.indexOf(q), at=(t-p.tContact).toFixed(1).replace('-0.0','0.0'), who=q===p.batter?`batter at ${at} s`:q===p.ump?`umpire at ${at} s`:i===0?`pitcher at ${at} s`:i===1?`catcher at ${at} s`:p.movers.some(m=>m.p===q)?'runners':i<9?'fielders':'teammates', where=`#${id}.${n0}`, l=heads[who]??=[], e=l.at(-1); if(e?.where===where&&e.q===i&&t-e.t<.05){ e.t=t; e.v=Math.max(e.v,turn); } else l.push({where,q:i,t,v:turn}); }
       if(hs>9.5) note('hipFast',n,t,r2(hs)); if(rs>9.5) note('rootFast',n,t,r2(rs));
       let dh=Math.abs(Math.atan2(Math.sin(a.hd-o.hd),Math.cos(a.hd-o.hd))); if(dh/dt>12) note('spin rad/s',n,t,r2(dh/dt));
       if(o.vh!==undefined && Math.abs(hs-o.vh)>2.5) note('hipJerk',n,t,r2(Math.abs(hs-o.vh))); a.vh=hs;
@@ -25,5 +32,5 @@ async () => { const t0=Date.now(); while(!document.getElementById('load').classL
     for(const m of p.movers){ const a=now.get(m.p); if(!a) continue; BS.forEach(([x,z],k)=>{ for(const f of ['l','r']){ const D=Math.hypot(a[f].x-x,a[f].z-z); if(D<feet[m.p.name][k][0]) feet[m.p.name][k]=[r2(D),r2(t)]; } }); }
     const b=p.ballPos(t,new Vec()); if(pb){ const v=b.distanceTo(pb)/dt; if(v>(t<p.tContact+.05?48:58)) note('ballFast','ball',t,r2(v)); if(t>p.tRelease+.02 && t<(p.tReach??p.tContact)+0.02 && b.y<0) note('ballUnder','ball',t,r2(b.y),false);} pb=b.clone(); prev=now; } }
   const list=Object.entries(ev).map(([k,e])=>`${k} n${e.n} from${e.first} worst ${e.v}@${e.at}`).filter(x=>!x.startsWith('footSlide')&&!x.startsWith('rootFast')); if(list.length||p===ab.last) out.push({id,pitch:n0,b:pa.batter,res:pa.result,code:p.pitchEv.code,tc:r2(p.tContact),end:r2(p.tEnd),ev:list,feet:p===ab.last?p.movers.filter(m=>m.run).map(m=>`${m.p.name} ${m.leg.from}>${m.leg.to} ${feet[m.p.name].map((x,k)=>k===m.leg.to%4||(k>m.leg.from&&k<m.leg.to)?k+'='+x[0]:'').filter(Boolean)}`):undefined}); }
-  if(Date.now()-started>40000){ out.push('STOPPED at '+id); break; } await new Promise(r=>setTimeout(r)); }
- return out; }
+  left.delete(id); if(Date.now()-started>50000) break; await new Promise(r=>{ const c=new MessageChannel(); c.port1.onmessage=()=>{ c.port1.close(); r(); }; c.port2.postMessage(0); }); /* a timer would be held up in a tab that is not in front */ }
+ return {'NOT CHECKED':left.size?[...left].join(' '):'none',checked:want.length-left.size,seconds:Math.round((Date.now()-started)/1000),heads:Object.fromEntries(Object.entries(heads).sort((a,b)=>b[1].length-a[1].length).map(([k,l])=>[k,`${l.length} times, worst ${l.toSorted((a,b)=>b.v-a.v).slice(0,3).map(e=>`${e.v.toFixed(0)} in ${e.where}`).join(', ')}`])),found:out}; }

@@ -20,7 +20,7 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 1. Branch `issue-<number>` from `main`.
 2. Build it, then run the checks below. A criterion covers old faults too: fix what it names even if `main` has it, or ask the user. Raise a checker's limit only with the reason in the ticket.
 3. Run `/code-review` in two steps. First the Standards agent, with `CODING_STANDARDS.md`: fix what it finds and commit. Next, comment on the ticket with every kind of difference `tools/compare.js` lists, its cause and the measured size. Then the Spec agent, a fresh one that did not write the change: have it check every acceptance criterion, in the browser too. Fix whatever breaks a criterion and have only the fix verified again; note other findings in the ticket.
-4. Once it passes, merge to `main`, push and close the issue. No need to ask the user, except for the cases under **Ask first**.
+4. Once it passes, update the ticket, merge to `main` and push, each as a command of its own: a chain that is refused permission leaves all of it undone. Close the issue once the site is live (**Going live**). No need to ask the user, except for the cases under **Ask first**.
 
 ## Checks
 
@@ -28,18 +28,22 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 | --- | --- |
 | Anything in `web/` | `npm run build` in `web/` (includes the type check), and watch the affected plays in the browser |
 | Anything in `web/src/` | `npm run compare` in `web/`, then `tools/compare.js` in the browser. Explain every kind of difference in the ticket: one that nobody can explain blocks the merge |
+| Anything a viewer can see | `tools/sheet.js` in the browser, at the moments that changed, for left- and right-handed batters: it takes the page's own frames, name tags included |
+| How anybody moves | `tools/motion.js` in the browser, in parts, until `NOT CHECKED` says `none` and it lists nothing that `main` does not |
 | `.githooks/`, or `commit-build.mjs`, `pre-push.mjs` or `compare.mjs` in `web/` | `npm test` in `web/` |
 | `pipeline/convert.py` | Convert all games again; it validates every one and lists the plate appearances it cannot reconcile |
 | Ball, fielding or running logic (`web/src/plan.ts`, `run.ts`, `diamond.ts`), or `convert.py` | `pipeline/check-plans.mjs` over the whole season |
 | `blender/` | Rebuild the affected models and look at them in the browser |
 
-The commands are in `README.md`. `tools/` has more scripts to paste into the page, for motion, how batters stand and swing (`batting.js`), blocked views, the scoreboard, who wears what and on which hand, how caps, helmets, masks and guards sit, what they read, which ear a helmet guards, what goes through it at bat and in a celebration, what goes through the catcher's mask, and where a caught ball sits (`gear.js`) and drawing cost: the top of each says what it checks.
+The commands are in `README.md`. `tools/` has more scripts to paste into the page, for how runners and fielders come to rest (`settle.js`), how batters stand and swing (`batting.js`), blocked views, the scoreboard, who wears what and on which hand, how caps, helmets, masks and guards sit, what they read, which ear a helmet guards, what goes through it at bat and in a celebration, what goes through the catcher's mask, and where a caught ball sits (`gear.js`) and drawing cost: the top of each says what it checks.
 
 ## Going live
 
 Pushing `main` deploys to the public site. There is no CI, so every check happens before the push.
 
 A pre-push hook builds the commit being pushed whenever a push to `main` changes `web/`, and stops the push if the build fails, the installed packages differ from the lock file, or the local models differ from `models.json`. It lives in the checked-out branch, so push from `main`. It cannot see a missing file that the page only fetches when it runs (`web/public/`): check `git status` for those. When it stops you, fix the cause and push again; only the user may skip it with `--no-verify`. `npm install` in `web/` switches the hook on: check that `git config core.hooksPath` prints `.githooks`.
+
+After the push, wait until the live page names the same `assets/index-*.js` as `web/dist/index.html` after a build of `main`. The host's build has failed before on a commit that built here: if the page does not change within ten minutes, look at the commit's check run on GitHub and tell the user.
 
 If models were rebuilt, the order matters, or the build fails:
 
