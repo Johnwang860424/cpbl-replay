@@ -118,7 +118,7 @@ async function main() {
   let callKey = -1, calls: string[] = [], bugKey = '', shot = '', pitchKey = '';
   /** The panel for the latest pitch thrown, or for none yet. */
   const drawPitch = (sc: Stage | undefined, landed: boolean) => {
-    // the zone from the pitcher's side, as the broadcast camera sees it; 100 units = half the plate width plus a ball
+    // the zone from the pitcher's side, as the broadcast camera sees it; 100 units = 0.5 m, about the plate width plus a ball
     const all = ab.scenes.filter((x) => x.pitchEv.t === 'PITCH'), n = sc ? all.indexOf(sc) + 1 : 0, upto = n - (landed || !n ? 0 : 1), dots = all.slice(0, upto).map((x, i) => ({ e: x.pitchEv, i })).filter(({ e }) => e.x != null && e.y != null && e.t === 'PITCH');
     const cl = (v: number, m: number) => Math.max(-m, Math.min(m, v)), dot = ({ e, i }: { e: Stage['pitchEv']; i: number }) => { const x = cl(e.x!, 118), y = -cl(e.y!, 118), now = i === upto - 1 && landed; return `<g opacity="${now || !landed ? 1 : 0.72}"><circle cx="${x}" cy="${y}" r="${now ? 15 : 12}" fill="${PITCH[e.type ?? '']?.[1] ?? '#fff'}" stroke="${now ? '#fff' : 'rgba(0,0,0,.5)'}" stroke-width="${now ? 3.5 : 1.5}"/><text x="${x}" y="${y + 5.5}" text-anchor="middle" font-size="16" font-weight="800" fill="#10141c">${i + 1}</text></g>`; };
     const zone = `<svg class="z" viewBox="-135 -135 270 270" role="img" aria-label="進壘點"><rect x="-50.8" y="-61" width="101.6" height="122" fill="rgba(255,255,255,.06)" stroke="#fff" stroke-width="3"/><path d="M-17-61V61M17-61V61M-50.8-20.3H50.8M-50.8 20.3H50.8" stroke="rgba(255,255,255,.28)" stroke-width="1.5"/>${dots.map(dot).join('')}</svg>`;
@@ -244,7 +244,7 @@ async function main() {
     { // the caption is written when it is shown, not before: screen readers announce it the moment it is in the page
       const show = !replay && t > told && !secret(), k = show ? i : -1; if (k !== callKey) { callKey = k; if (show && calls[i]) $('call').innerHTML = calls[i]; } $('call').classList.toggle('on', show); } $('replayTag').classList.toggle('on', replay); spill(last && (replay || t > told));
     $('pitch').classList.toggle('on', !secret()); if (!secret()) { // the last pitch stays up until the next one is on its way; a replay shows it as it ended
-      const own = replay || (thrown && t > play.tRelease + 0.1), of = own ? play : earlier, done = !own || replay || landed, pk = `${of ? ab.scenes.indexOf(of) : -1}|${done}`; if (pk !== pitchKey) { pitchKey = pk; drawPitch(of, done); } }
+      const own = replay || (thrown && t > play.tRelease + 0.1), latest = own ? play : earlier, there = !own || replay || landed, pk = `${latest ? ab.scenes.indexOf(latest) : -1}|${there}`; if (pk !== pitchKey) { pitchKey = pk; drawPitch(latest, there); } }
     const st = ab.states[i], moved = !replay && t > (play instanceof Play ? play.still : last && !!pa.result ? Math.max(play.tContact + 1.5, told) : told), out = !replay && t > play.outAt, count = quiet && landed && thrown ? ev : before;
     const now: Now = { base: st.runs, runs: n, on: moved ? st.on1 : replay ? st.on0 : play.bases(t), b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: out ? st.outs1 : st.outs0, done: last && !replay && t > (quiet ? Math.min(told, play.tContact + 0.3) : isHit(pa) ? play.tContact + 1.5 : play.outAt) };
     const k = JSON.stringify(now); if (k !== bugKey) { bugKey = k; drawBug(now); }

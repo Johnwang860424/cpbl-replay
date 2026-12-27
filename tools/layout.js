@@ -5,8 +5,8 @@
 // - overlaps: two panels that lie over each other by more than 1 px in both directions when a viewer can see both;
 // - spills: panels that reach past the window, and controls that reach past the box they are in.
 // Overlaps and spills say whether they are in both versions, larger in the new one, only in the new one or only in the old one.
-// The pitch panel is up through the whole plate appearance, so a caption always comes with one. A caption without one, and a score without one, are
-// only there for versions of before #43, which showed the panel for each pitch and took it away before the outcome.
+// The pitch panel is up through the whole plate appearance, so a caption always comes with one, though below 360 px wide the style sheet hides the panel
+// meanwhile. The states with a caption or a score but no pitch panel are there for versions of before #43, which showed it only for a while after each pitch.
 // The scores, captions, pitch panels and title cards are everything the page writes there in two games, one after the other, at the end of their
 // transitions. The edges are the farthest any of that gets, so a change that only moves what is shorter does not show. The menu and the controls are
 // taken at their fullest: the plate appearances of both games, the longest count of plate appearances and the longer name of the two qualities. The
