@@ -2,8 +2,9 @@
 // the working folder, committed or not, and their own copies of the models. The packages are only linked to.
 import { execFile, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url)), PACKAGES = join(ROOT, 'web/node_modules'), top = realpathSync(mkdtempSync(join(tmpdir(), 'cpbl-test-'))), clones = [];
@@ -57,5 +58,5 @@ export async function finish() {
   await new Promise((r) => setTimeout(r, 2500));
   const complaints = clones.flatMap(({ temp }) => readdirSync(temp).map((n) => `left behind: ${join(temp, n)}`)); if (list(PACKAGES, CACHE) !== packages) complaints.push('web/node_modules was changed');
   for (const { link } of clones) if (existsSync(link)) unlinkSync(link); // first, so that nothing behind it is touched
-  rmSync(top, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); if (complaints.length) throw new Error(complaints.join('\n'));
+  const gone = (dir) => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); await Promise.all(clones.map(({ temp }) => gone(dirname(temp)))); await gone(top); // side by side, as one after the other takes as long as half the tests if (complaints.length) throw new Error(complaints.join('\n'));
 }
