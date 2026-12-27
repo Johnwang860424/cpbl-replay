@@ -36,7 +36,7 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 | Ball, fielding or running logic (`web/src/plan.ts`, `run.ts`, `diamond.ts`), or `convert.py` | `pipeline/check-plans.mjs` over the whole season |
 | `blender/` | Rebuild the affected models and look at them in the browser |
 
-The commands are in `README.md`. `tools/` has more scripts to paste into the page, for how runners and fielders come to rest (`settle.js`), how batters stand and swing (`batting.js`), blocked views, the scoreboard, who wears what and on which hand, how caps, helmets, masks and guards sit, what they read, which ear a helmet guards, what goes through it at bat and in a celebration, what goes through the catcher's mask, and where a caught ball sits (`gear.js`) and drawing cost: the top of each says what it checks.
+The commands are in `README.md`. `tools/` has more scripts to paste into the page, for how runners and fielders come to rest (`settle.js`), how batters stand and swing (`batting.js`), how the catcher keeps his feet and gets to each pitch (`catching.js`), blocked views, the scoreboard, who wears what and on which hand, how caps, helmets, masks and guards sit, what they read, which ear a helmet guards, what goes through it at bat and in a celebration, what goes through the catcher's mask, and where a caught ball sits (`gear.js`) and drawing cost: the top of each says what it checks.
 
 ## Going live
 

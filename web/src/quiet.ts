@@ -149,7 +149,7 @@ export class Quiet extends Stage {
     const after = this.deed === 'foul' || this.deed === 'hurt'; // he goes on looking where the ball went
     if (t < this.tGo) b.look(t < tc + 0.7 ? bp : V(0, 1.3, -8), (this.swung || this.deed === 'hurt' ? 0.9 : 0.8) * (after ? 1 : 1 - ss(tc + 0.08, tc + 0.2, t)), this.deed === 'hurt' ? 0 : this.leaning(t) * (this.swung ? 1 : 0.65) /* he bends less for one he lets go */);
     if (!after) { if (out) b.look(V(b.root.position.x * 0.4, 0.3, -2.2), 0.8 * ss(tc + 0.9, tc + 1.5, t)); else if (t < this.tGo) b.look(V(10, 1.4, -10), 0.9 * ss(tc + 0.2, tc + 0.6, t)); }
-    { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.watch(this.signals ? c.lerp(V(0, 1.6, -18), ss(tc + 0.55, tc + 1.2, t) /* not at once: the scene goes on long enough to see it */) : t < tc + 0.7 ? c : V(0, 1.6, -18)); }
+    { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.watch(c.lerp(V(0, 1.6, -18), ss(tc + 0.55, tc + 1.2, t) /* not at once, or his head would snap round */)); }
     this.ump.look(this.signals ? bp.clone().lerp(V(0, 1.3, -6), ss(tc + SIGNAL.from, tc + SIGNAL.out, t)) : t < tc + 0.5 ? bp : V(0, 1.3, -6), 0.85); // his eyes come up with his arm
     this.players.slice(2, 9).forEach((p) => p.look(t < tc ? V(0, 1, 0) : bp, 0.85));
     for (const m of this.movers) if (m.p !== b || (m.run && t >= m.run.start)) this.eyes(m, t, V(0, 1.2, -4));
