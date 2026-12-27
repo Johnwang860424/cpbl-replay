@@ -5,12 +5,13 @@
 // snap. They are put together by who it is and, for pitcher, catcher, batter and umpire, by the tenth of a second counted from the ball's arrival: what
 // happens on every pitch takes one line, and something new gets a line of its own. Each says how often, and the worst three with degrees and plate
 // appearance.scene. Speed is measured at the hips, because the root can look smooth while the body jumps.
+// `pitch` counts scenes, plays on the bases between pitches included, as in compare.js; sheet.js counts pitches only.
 // `NOT CHECKED` comes first in the result: it has to say `none`, or time ran out (50 s) before all plate appearances had their turn.
 // To cut a game into parts, run it in several tabs at once with window.__part = [1, 3], [2, 3] and [3, 3]: every third plate appearance each.
 // Set window.__only = [indices] first to look at just those, whatever the part, for instance what was not checked.
 // window.__lastOnly = true skips the lead-up pitches.
 async () => { const t0=Date.now(); while(!document.getElementById('load').classList.contains('off')){ if(Date.now()-t0>40000) return 'LOADFAIL '+document.getElementById('loadText').textContent; await new Promise(r=>setTimeout(r,100)); }
- const d=window.__dbg, part=window.__part??[1,1], want=window.__only??[...document.querySelectorAll('#hits option')].map(o=>+o.value).filter((_,k)=>k%part[1]===part[0]-1), left=new Set(want), out=[], heads=(window.__heads={}); const started=Date.now(); const r2=x=>+x.toFixed(2);
+ const d=window.__dbg, part=window.__part??[1,1], want=window.__only??[...document.querySelectorAll('#hits option')].map(o=>+o.value).filter((_,k)=>k%part[1]===part[0]-1), left=new Set(want), out=[], heads=(window.__heads={}); if(!want.length) throw new Error('Nothing to check: look at window.__only and window.__part.'); const started=Date.now(); const r2=x=>+x.toFixed(2);
  const Vec=d.camera.position.constructor; const B=27.432/Math.SQRT2, BS=[[0,-.22],[B,-B],[0,-2*B],[-B,-B]];
  for(const id of want){ const pa=d.game.pas[id]; d.load(pa); const ab=window.__dbg.ab; for(const p of (window.__lastOnly?[ab.last]:ab.scenes)){ const live=p.shots.filter(s=>!s.replay); const dt=1/60, n0=ab.scenes.indexOf(p)+1;
   const names=new Map(), turning=new Map(); p.players.forEach((q,i)=>names.set(q,(q===p.batter?'BAT ':p.movers.some(m=>m.p===q)?'RUN ':i<9?'F'+(i+1)+' ':q===p.ump?'UMP ':'MATE ')+q.name));

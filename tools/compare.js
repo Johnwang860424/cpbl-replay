@@ -1,17 +1,18 @@
 // Run `npm run compare` in web/ and paste this into the page it names, to list where the old and the new version of the site differ, for every
 // plate appearance of two games. Both are put at the same moment of the same pitch, by that scene's own clock, so a pitch that lasts longer does
 // not make everything after it differ. Twice per second of screen time, replays included, it looks at: camera, crowd (how loud, for whom), caption,
-// scoreboard, pitch panel, replay tag, and of everybody on the field his pose (from 1 mm at the hips, elbows, hands, knees,
-// feet and the bat, or half a degree at the head) and his name tag (not where it hangs: it goes with his head), and the ball (from 1 mm). Shots whose length or speed changed are listed by how much (compared for as long as
-// both last), and so is what only one version has.
+// scoreboard, pitch panel, replay tag, and of everybody on the field his pose (from 1 mm at the hips, elbows, hands, knees, feet and the bat, or
+// half a degree at the head) and his name tag (not where it hangs: it goes with his head), and the ball (from 1 mm). Shots whose length, speed or
+// start (from the ball's arrival, by 0.01 s or more) changed are listed by how much (compared for as long as both last), and so is what only one
+// version has.
 // It only lists: whether a difference was meant is for you to say. It runs the light version, which gives the same values, and leaves out the
 // drawing.
-// Not compared, so look for yourself (sheet.js): how things look, the scoreboard inside the dome, the cameras chosen by hand, a dropped bat, how smoothly the
-// camera follows while playing (every moment is a still), the crowd's own clock, and whatever lasts less than half a second.
+// Not compared, so look for yourself (sheet.js): how things look, the scoreboard inside the dome, the cameras chosen by hand, a dropped bat, how
+// smoothly the camera follows while playing (every moment is a still), the crowd's own clock, and whatever lasts less than half a second.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game).
 // Per item, the first shots, for poses the worst (#plate appearance.scene, counted from 1; a pitch or a play on the bases; R = its replay, /2 its
-// second shot), with the first and the last second from the ball's arrival at which they differ and what the first two values were, old -> new, or for a pose or head the farthest it is
-// off; then the numbers of the others. window.__diffs has all of them in full.
+// second shot), with the first and the last second from the ball's arrival at which they differ and what the first two values were, old -> new, or
+// for a pose or head the farthest it is off; then the numbers of the others. window.__diffs has all of them in full.
 async () => {
   const STEP = 0.5, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now(), diffs = (window.__diffs = []), games = window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]; let samples = 0, pas = 0, shots = 0;
   const JOINTS = ['Hips', 'LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'Bat'];
@@ -48,7 +49,7 @@ async () => {
       const [a, b] = sides.map((s) => shotsOf(s.load(i))); pas++;
       for (const [j, k] of [...new Set([...a.keys(), ...b.keys()])].entries()) {
         const x = a.get(k), y = b.get(k), where = { game, pa: i, shot: `${i}.${k.replace('|1', '').replace('|', '/')}` }; if (!x || !y) { note(where, 'shot', null, there(x), there(y)); continue; }
-        shots++; const more = y.len - x.len, s = x.shot, z = y.shot; if (Math.abs(more) > 5e-4) note(where, `length of a shot, ${Math.abs(more) < 0.01 ? 'by less than 0.01' : (more > 0 ? '+' : '') + more.toFixed(2)} s`, null, `${x.len.toFixed(3)} s`, `${y.len.toFixed(3)} s`); if (s.rate !== z.rate) note(where, 'speed of a shot', null, `${s.rate}`, `${z.rate}`);
+        shots++; const more = y.len - x.len, s = x.shot, z = y.shot; if (Math.abs(more) > 5e-4) note(where, `length of a shot, ${Math.abs(more) < 0.01 ? 'by less than 0.01' : (more > 0 ? '+' : '') + more.toFixed(2)} s`, null, `${x.len.toFixed(3)} s`, `${y.len.toFixed(3)} s`); const late = z.a - y.scene.tContact - (s.a - x.scene.tContact); if (Math.abs(late) >= 0.01) note(where, `start of a shot, ${late > 0 ? '+' : ''}${late.toFixed(2)} s`, null, `${(s.a - x.scene.tContact).toFixed(3)} s`, `${(z.a - y.scene.tContact).toFixed(3)} s`); if (s.rate !== z.rate) note(where, 'speed of a shot', null, `${s.rate}`, `${z.rate}`);
         const begin = Math.max(s.a, z.a), end = Math.min(s.b, z.b), step = STEP * s.rate; // on the scene's clock
         for (let t = begin + 0.002 + ((i * 0.618 + j * 0.382) % 1) * Math.min(step, end - begin - 0.004); t < end - 0.001; t += step) { // a different start each time: what is brief but regular shows somewhere
           const p = old.at(x.at + (t - s.a) / s.rate), q = now.at(y.at + (t - z.a) / z.rate), u = t - x.scene.tContact; samples++; for (const item in p) if (p[item] !== q[item]) note(where, item, u, p[item], q[item]); compareCast(where, u, old.cast(x.scene), now.cast(y.scene));
@@ -58,6 +59,7 @@ async () => {
     }
     sides.forEach((s) => s.f.remove());
   }
+  if (!samples) throw new Error('Nothing was compared: check window.__games.');
   /** Both values from a little before the first character on which they part, cut to fit a line. */
   const part = ({ old: a, new: b }) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; i = Math.max(0, i - 12); return [a, b].map((s) => (i ? '…' : '') + s.slice(i, i + 44) + (s.length > i + 44 ? '…' : '')).join(' -> '); };
   const short = (d) => d.game.replace('CPBL-2026-', ''), kinds = Object.groupBy(diffs, (d) => d.item), far = (at) => (Math.min(...at) === Math.max(...at) ? at[0].toFixed(1) : `${Math.min(...at).toFixed(1)} to ${Math.max(...at).toFixed(1)}`);

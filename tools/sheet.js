@@ -1,10 +1,14 @@
-// Paste into the page (dev server or live, opened with &t=0) to see moments of play side by side, as a viewer gets them: each picture is the very
-// frame the page drew at that place on its own timeline, with its own camera, name tags and all. Look at this whenever a change can be seen.
-// Set window.__sheet = [[plate appearance, pitch, [seconds after the ball gets there, ...]], ...] first: a row each, pitches counted from 1.
-// window.__who = 'ump', 'catcher', 'batter' or 'pitcher' cuts out the part of the picture round him, a third of its height; without it you get all of it.
+// Paste into the page (dev server or live, opened with &t=0) to see moments of play side by side, as a viewer gets them: each picture is the frame
+// the page itself drew at that place on its timeline, with its own camera, name tags and all. It is a still: where the camera follows somebody it
+// may be a little ahead of real playback, in which it lags. Look at this whenever a change can be seen.
+// Set window.__sheet = [[plate appearance, pitch, [seconds after the ball gets there, ...]], ...] first: a row each, pitches counted from 1 (plays
+// on the bases between them do not count, unlike in motion.js and compare.js).
+// window.__who = 'ump', 'catcher', 'batter' or 'pitcher' cuts out the part of the picture round him, a third of its height; without it you get all
+// of it.
 // Panels of the page itself (score, pitch, caption) are not in the picture: a yellow frame shows where one lies over it.
-// Only live play, no replays; a moment the page never shows is left black. Keep the page in front. The sheet lies over the page: take a
-// screenshot. Paste again for another one, or window.__sheetOff() to be rid of it. Returns the camera of each picture and whose names it shows.
+// Only live play, no replays; a moment the page never shows is left black. Keep the page in front. The sheet lies over the page: take a screenshot.
+// Paste again for another one, or window.__sheetOff() to be rid of it. Returns the camera of each picture and the names in it (some may be hidden
+// behind something).
 async () => {
   const $ = (id) => document.getElementById(id), t0 = performance.now(); while (!$('load').classList.contains('off')) { if (performance.now() - t0 > 60000) throw new Error(`The page did not load: ${$('loadText').textContent}`); await new Promise((r) => setTimeout(r, 100)); }
   if ($('card').classList.contains('on')) throw new Error('A title card is up. Open the page with &t=0.');
@@ -23,7 +27,8 @@ async () => {
         if (who) { const v = s[who].bonePos('Spine2', new V()).project(D.camera); cx = ((v.x + 1) / 2) * src.width; cy = ((1 - v.y) / 2) * src.height; sh = src.height / 3; sw = (sh * w) / h; }
         const z = Math.min(w / sw, h / sh), dx = x + (w - sw * z) / 2, dy = y + (h - sh * z) / 2, sx = cx - sw / 2, sy = cy - sh / 2; g.save(); g.beginPath(); g.rect(dx, dy, sw * z, sh * z); g.clip(); g.drawImage(src, sx, sy, sw, sh, dx, dy, sw * z, sh * z);
         g.strokeStyle = '#ff0'; for (const id of ['bug', 'pitch', 'call']) { const e = $(id), b = e.getBoundingClientRect(); if (id !== 'bug' && !e.classList.contains('on')) continue; g.strokeRect(dx + ((b.x - box.x) * px - sx) * z, dy + ((b.y - box.y) * px - sy) * z, b.width * px * z, b.height * px * z); } g.restore(); label(name);
-        said.push(`${name}: camera ${D.camera.position.toArray().map((q) => q.toFixed(1)).join(' ')}, names ${s.players.filter((p) => p.root.visible && p.tag.visible).map((p) => p.name).join(' ') || 'none'}`); done();
+        const inside = (p) => { const v = p.tag.getWorldPosition(new V()).project(D.camera), X = ((v.x + 1) / 2) * src.width, Y = ((1 - v.y) / 2) * src.height; return v.z < 1 && X > Math.max(0, sx) && X < Math.min(src.width, sx + sw) && Y > Math.max(0, sy) && Y < Math.min(src.height, sy + sh); };
+        said.push(`${name}: camera ${D.camera.position.toArray().map((q) => q.toFixed(1)).join(' ')}, names ${s.players.filter((p) => p.root.visible && p.tag.visible && inside(p)).map((p) => p.name).join(' ') || 'none'}`); done();
       })); });
     }
   }
