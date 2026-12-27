@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -26,7 +25,7 @@ const hq = (window as unknown as { HIGH: boolean }).HIGH; // decided in index.ht
 const recall = (s: 'localStorage' | 'sessionStorage', k: string) => { try { return window[s].getItem(k); } catch { return null; } };
 const keep = (s: 'localStorage' | 'sessionStorage', k: string, v: string) => { try { window[s].setItem(k, v); return window[s].getItem(k) === v; } catch { return false; } };
 /** Where to pick up after changing quality, which takes a reload. */
-interface Resume { pa: number; mode: string; T: number; playing: boolean; cam: string; why?: string }
+interface Resume { pa: number; mode: string; T: number; playing: boolean; why?: string }
 const resume = ((): Resume | null => { try { const r = JSON.parse(location.hash.startsWith('#resume=') ? decodeURIComponent(location.hash.slice(8)) : recall('sessionStorage', 'resume') ?? 'null'); return r && Number.isFinite(r.pa) && Number.isFinite(r.T) ? r : null; } catch { return null; } })(); if (location.hash.startsWith('#resume=')) history.replaceState(null, '', location.pathname + location.search); try { sessionStorage.removeItem('resume'); } catch { /* blocked */ }
 const TEAMS: Record<string, Team> = {
   crew: { name: '  ', jersey: '#1d2128', trim: '#0e1014', ink: '#1d2128', pants: '#5d6269', cap: '#0e1014' },
@@ -49,7 +48,6 @@ const key = new THREE.DirectionalLight('#fff4e2', 2.9); key.castShadow = true; k
 scene.add(key, key.target);
 for (const [x, z, i] of hq ? [[70, -20, 0.35], [-60, 40, 0.3], [0, -130, 0.55]] : [[10, -110, 0.85]]) { const l = new THREE.DirectionalLight('#e8f0ff', i); l.position.set(x, 55, z); scene.add(l); }
 const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 600);
-const orbit = new OrbitControls(camera, renderer.domElement); orbit.enableDamping = true; orbit.maxPolarAngle = 1.53; orbit.maxDistance = 90; orbit.enabled = true;
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera)); const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.6, 1.6); composer.addPass(bloom); composer.addPass(new OutputPass());
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
@@ -59,8 +57,6 @@ const FIELD: Record<string, string> = { '7': '左外野', '8': '中外野', '9':
 const where = (pa: PA) => pa.loc?.endsWith('F') ? '界外' : FIELD[/^\d+/.exec(pa.loc ?? '')?.[0] ?? ''] ?? '', how = (pa: PA) => ({ G: '滾地', L: '平飛', F: '高飛', P: '內野高飛' })[pa.traj ?? ''] ?? '';
 /** Team colours stepped to read as lines on the dark panel. */
 const LINES: Record<string, string> = { 中信兄弟: '#c89200', 味全龍: '#e0484c', '統一7-ELEVEn獅': '#f07a35', 樂天桃猿: '#d98aa2', 富邦悍將: '#5b97e6', 台鋼雄鷹: '#2fa68c' };
-type Cam = 'auto' | 'tv' | 'catcher' | 'side' | 'free';
-const CAMS: [Cam, string][] = [['auto', '導播'], ['tv', '中外野'], ['catcher', '捕手後方'], ['side', '打擊區'], ['free', '自由']];
 
 class NoGame extends Error {}
 async function main() {
@@ -108,7 +104,7 @@ async function main() {
     Object.assign(window, { __dbg: { play: last, ab, scene, camera, renderer, LIVE, TOTAL, game, load } });
   };
 
-  let T = resume?.T ?? Number(q.get('t') ?? 0), playing = resume?.playing ?? !q.has('t'), cam = CAMS.map((c) => c[0]).find((c) => c === (resume?.cam ?? q.get('cam'))) ?? 'auto';
+  let T = resume?.T ?? Number(q.get('t') ?? 0), playing = resume?.playing ?? !q.has('t');
   /** Count, outs, runs and bases as they stand on screen. */
   interface Now { /** Batting side's runs when the scene opened. */ base: number; runs: number; on: number; b: number; s: number; outs: number; done: boolean }
   const drawBug = ({ base, runs: n, on, b, s: st, outs, done: over }: Now) => {
@@ -129,11 +125,6 @@ async function main() {
     const e = sc.pitchEv, n = all.indexOf(sc) + 1; $('pitch').innerHTML = `<div class="kph">${e.kph ?? '–'}<small>km/h</small></div><div class="t">${PITCH[e.type ?? '']?.[0] ?? ''}</div><div class="r">第 ${n} 球${landed ? ` · ${sc === ab.last && pa.result === 'HBP' ? '觸身球' : CALLS[e.code ?? ''] ?? ''}` : ''}</div>${zone}<div class="m">投手 ${e.pitcher}<br>打者 ${pa.batter}</div>`;
   };
 
-  const camsEl = $('cams');
-  const setCam = (c: Cam) => { cam = c; camsEl.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.c === c))); };
-  for (const [c, label] of CAMS) { const b = document.createElement('button'); b.textContent = label; b.dataset.c = c; b.onclick = () => setCam(c); camsEl.append(b); }
-  setCam(cam);
-  orbit.addEventListener('start', () => { if (cam !== 'free') setCam('free'); });
   const playBtn = $('play'), seek = $<HTMLInputElement>('seek');
   const setPlaying = (p: boolean) => { playing = p; playBtn.textContent = p ? '❚❚' : '▶'; };
   // --- the reel: the game's key plate appearances in order, joined by a card that also hides the loading
@@ -176,7 +167,7 @@ async function main() {
   $('share').onclick = async () => { const u = new URL(location.href); u.searchParams.delete('t'); let ok = true; try { await navigator.clipboard.writeText(u.href); } catch { ok = false; } $('share').textContent = ok ? '已複製' : '請複製網址列'; setTimeout(() => ($('share').textContent = '複製連結'), 1800); };
   // --- quality: chosen by hand, or brought down when the machine cannot keep up
   const switchTo = (high: boolean, why?: string) => {
-    const state = JSON.stringify({ pa: here().i, mode, T: card ? 0 : T, playing: playing || !!card, cam, why } satisfies Resume), kept = keep('localStorage', 'quality', high ? 'high' : 'low') && keep('sessionStorage', 'resume', state);
+    const state = JSON.stringify({ pa: here().i, mode, T: card ? 0 : T, playing: playing || !!card, why } satisfies Resume), kept = keep('localStorage', 'quality', high ? 'high' : 'low') && keep('sessionStorage', 'resume', state);
     const u = new URL(location.href); u.searchParams.delete('t'); u.searchParams.set('pa', String(here().i)); if (kept) u.searchParams.delete('q'); else { u.searchParams.set('q', high ? 'high' : 'low'); u.hash = `resume=${encodeURIComponent(state)}`; } location.replace(u); // nothing can be stored: the address carries the choice
   };
   $('quality').textContent = hq ? '高畫質' : '輕量'; $('quality').title = hq ? '改用輕量版（較順、較省電）' : '改用高畫質'; $('quality').setAttribute('aria-label', `畫質：${hq ? '高畫質' : '輕量'}，按下切換`); $('quality').onclick = () => switchTo(!hq);
@@ -208,11 +199,10 @@ async function main() {
   const portrait = () => Math.max(1, 1.25 / camera.aspect);
   function direct(play: Stage, t: number, replay: boolean, dt: number) {
     play.ballPos(t, bp); let fov = 30, name = '', follow = 0;
-    const star = play.star(t), mode = cam === 'auto' ? play.view(t, replay) : cam;
+    const star = play.star(t), mode = play.view(t, replay);
     const dbg = (window as unknown as { __cam?: number[] }).__cam;
-    if (import.meta.env.DEV && dbg) { camera.position.fromArray(dbg); camera.fov = dbg[6]; camera.updateProjectionMatrix(); camera.lookAt(dbg[3], dbg[4], dbg[5]); orbit.target.set(dbg[3], dbg[4], dbg[5]); return; }
-    if (mode === 'free') { orbit.enabled = true; orbit.update(); return; }
-    if (mode === 'tv') { const k = ss(0, play.tRelease, t); pos.set(7.6, 5.4, -66 + 2 * k); look.set(-0.15, 1.12, -4); fov = 7.6 - 0.7 * k; name = 'tv'; if (cam === 'tv' && t > play.tContact + 0.3) fov = play instanceof Play ? 24 : play.movers.some((m) => m.p === play.batter) ? 16 : fov; }
+    if (import.meta.env.DEV && dbg) { camera.position.fromArray(dbg); camera.fov = dbg[6]; camera.updateProjectionMatrix(); camera.lookAt(dbg[3], dbg[4], dbg[5]); smooth.set(dbg[3], dbg[4], dbg[5]); return; }
+    if (mode === 'tv') { const k = ss(0, play.tRelease, t); pos.set(7.6, 5.4, -66 + 2 * k); look.set(-0.15, 1.12, -4); fov = 7.6 - 0.7 * k; name = 'tv'; }
     else if (mode === 'fly' && play instanceof Play) {
       const k = play.follow(t), far = play.ball.pick.length(), sx = play.ball.pick.x > 6 ? -1 : 1, z = Math.min(1, far / 70);
       pos.set((4 - 5 * k) * sx, 5.5 + (play.ball.homer ? 3 : 5) * k, 11 - 16 * k * z); look.copy(bp).setY(bp.y * (play.ball.homer ? 0.55 : play.ball.caught ? 0.34 : 0.6) + 0.6); fov = play.ball.homer ? 50 - 22 * ss(0.45, 1, k) : 40 - 20 * k * z; name = 'fly'; follow = 9;
@@ -228,10 +218,9 @@ async function main() {
     else if (mode === 'plate') { // batter, catcher and umpire from the infield grass
       const sx = pa.bh === 'L' ? 1 : -1, k = ss(play.tContact + 0.8, play.tEnd, t); pos.set(-1.5 * sx, 1.55, -6.6 + k * 0.7); look.set(0.2 * sx, 1.12, 0.4); fov = 27; name = 'plate';
     }
-    else if (mode === 'catcher') { pos.set(0.55, 2.15, 6.6); look.set(0, 1.25, -12); fov = 34; name = 'catcher'; if (t > play.tContact) { look.lerp(bp, ss(play.tContact, play.tContact + 0.6, t)); } }
     else { const k = replay ? ss(play.tRelease, play.tContact + 0.6, t) : 0.5; const sx = pa.bh === 'L' ? -1 : 1; pos.set((4.9 - k * 0.5) * sx, 1.25, -3.1 + k * 0.7); look.set(-0.25 * sx, 1.08, -0.4); fov = 29; name = 'side'; }
     if (name !== shot || !follow || dt === 0) smooth.copy(look); else smooth.lerp(look, 1 - Math.exp(-follow * dt)); shot = name;
-    camera.position.copy(pos); camera.fov = Math.min(75, fov * portrait()); camera.updateProjectionMatrix(); camera.lookAt(smooth); orbit.target.copy(smooth);
+    camera.position.copy(pos); camera.fov = Math.min(75, fov * portrait()); camera.updateProjectionMatrix(); camera.lookAt(smooth);
   }
 
   /** Behind a card or the loading screen, frames are drawn only to warm up: nothing may be read out from them. */
@@ -244,7 +233,7 @@ async function main() {
     play.setTags(shot.startsWith('base') || shot === 'home' ? 'run' : shot); if (replay || shot === 'side' || shot === 'plate') play.hideTags();
     const last = play === ab.last, n = replay ? 0 : play.scores.filter((x) => t > x).length, big = 0.3 + Math.min(0.7, Math.abs(pa.wpa) * 2.4);
     stadium.update(replay || !last ? T : t, replay ? 0 : Math.min(1, big * play.noise(t)), (pa.wpa >= 0) === (pa.half === 1));
-    const f = orbit.target; const near = shot === 'side'; const s = near ? 4.5 : shot === 'tv' ? 13 : 26;
+    const f = smooth; const near = shot === 'side'; const s = near ? 4.5 : shot === 'tv' ? 13 : 26;
     const c = key.shadow.camera; if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 160; c.updateProjectionMatrix(); }
     const fx = shot === 'tv' ? 0 : f.x, fz = shot === 'tv' ? -9 : f.z; key.target.position.set(fx, 0, fz); key.position.set(fx + 22, 62, fz + 26);
     seek.value = String(Math.min(1, T / until())); if (!hidden) curve.move(card ? (card.loaded || card.to.i === pa.i ? card.to.i : pa.i + 0.999) : pa.i + Math.min(1, T / Math.max(LIVE, 0.1)) * 0.999);

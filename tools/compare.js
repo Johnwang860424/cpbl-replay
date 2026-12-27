@@ -7,7 +7,7 @@
 // version has.
 // It only lists: whether a difference was meant is for you to say. It runs the light version, which gives the same values, and leaves out the
 // drawing.
-// Not compared, so look for yourself (sheet.js): how things look, the scoreboard inside the dome, the cameras chosen by hand, a dropped bat, how
+// Not compared, so look for yourself (sheet.js): how things look, the scoreboard inside the dome, a dropped bat, how
 // smoothly the camera follows while playing (every moment is a still), the crowd's own clock, and whatever lasts less than half a second.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game).
 // Per item, the first shots, for poses the worst (#plate appearance.scene, counted from 1; a pitch or a play on the bases; R = its replay, /2 its
