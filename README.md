@@ -44,7 +44,18 @@ node pipeline/check-plans.mjs <暫存資料夾>
 
 `convert.py` 每次都會驗證全部比賽，並列出無法對上的打席數。
 
-要看改動影響了哪些打席，在 `web/` 執行 `npm run compare`（和 `main` 比）或 `npm run compare <commit>`，再把 `tools/compare.js` 貼到它顯示的網頁執行；它會把兩版對齊到同一球的同一刻再比。面板的位置改用 `tools/layout.js`，在同一個網頁執行。推送檢查和這個指令本身的測試是 `npm test`。
+要看改動影響了哪些打席，在 `web/` 執行 `npm run compare`（和 `main` 比）或 `npm run compare <commit>`，再打開它顯示的網頁，在主控台輸入：
+
+- `await start('compare')`：在背景執行 `tools/compare.js`，把兩版對齊到同一球的同一刻再比。
+- `await start('layout')`：在背景執行 `tools/layout.js`，比較面板的位置，約一分半鐘。
+- `result()`：隨時查進行中、結果或錯誤。
+- `await rebuild()`：改完程式後重建新版，不必重啟。建置失敗會說明原因，並保留上一個可用的版本；檢查進行中不能重建。
+
+要換比賽或尺寸，先設好 `window.__games`、`window.__sizes`（見工具開頭）。同一頁第二次執行檢查時，網頁會先自己重新載入。執行時把網頁留在最前面。工具也可以照舊整份貼上執行。
+
+只在本機、不在 git 裡的比賽（`web/public/games/`），兩版都讀得到。`layout` 預設會看其中兩場字幕和隊名最長的，`CPBL-2026-Challenge-G4` 和 `CPBL-2026-G101`；本機沒有時照樣檢查其餘的，並列在 `MISSING GAMES`。要補上，用上面的 `convert.py` 加 `--write Challenge-G4`、`--write 2026-G101` 轉出，不要提交。
+
+推送檢查和這個指令本身的測試是 `npm test`。
 
 ## 授權與來源
 

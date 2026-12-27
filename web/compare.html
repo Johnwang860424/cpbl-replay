@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>compare</title>
+<p>In the console: <code>await start('layout')</code> or <code>await start('compare')</code>, then <code>result()</code> at any time. <code>await rebuild()</code> after a change.</p>
+<p><a href="old/">old</a>: {{old}}</p><p><a href="new/">new</a>: the working folder</p>
+<script>
+  // The page of `npm run compare`: see compare.mjs. A tool is a file with one function in it, so it can be pasted here as well.
+  let last = null, held;
+  /** Holds both versions in place until the function it returns is called, or this page goes. The tools call it, so that pasting one is as safe. */
+  window.hold = () => (held = (async () => { const c = new AbortController(), r = await fetch('/check', { signal: c.signal }); if (!r.ok) throw new Error(await r.text()); return () => c.abort(); })());
+  window.start = async (check) => {
+    if (last?.state === 'running') throw new Error(`${last.check} is still running. See result().`);
+    if (last) { // the frames of a check stay in memory while a debugger looks on, some 2 GB of them, until the page is loaded again: without that the third check takes ten times as long
+      sessionStorage.setItem('next', JSON.stringify({ check, games: window.__games, sizes: window.__sizes })); last = { check, state: 'running', began: performance.now() }; setTimeout(() => location.reload(), 200); return `${check} starts in a moment, once this page has loaded itself again. See result().`;
+    }
+    const mine = last = { check, state: 'running', began: performance.now() }, end = (more) => { Object.assign(mine, more, { took: performance.now() - mine.began }); document.querySelectorAll('iframe').forEach((f) => f.remove()); }; // a check that fails leaves its frames
+    let run; try { const r = await fetch(`/tools/${check}.js`); if (!r.ok) throw new Error(`There is no check called ${check}: use layout or compare.`); run = (0, eval)(`(${await r.text()}\n)`); } catch (e) { end({ state: 'failed', error: e.message }); throw e; }
+    run().then((found) => end({ state: 'done', found }), (e) => end({ state: 'failed', error: e?.message ?? String(e) }));
+    await held; /* or a rebuild asked for right after this could still come first */ return `${check} is running. See result().`;
+  };
+  window.result = () => { if (!last) return { state: 'nothing was started since this page was loaded' }; const { began, took, ...r } = last; return { ...r, seconds: Math.round((took ?? performance.now() - began) / 1000) }; };
+  window.rebuild = async () => { const r = await fetch('/rebuild', { method: 'POST' }), text = await r.text(); if (!r.ok) throw new Error(text); return text; };
+  const next = JSON.parse(sessionStorage.getItem('next')); sessionStorage.removeItem('next'); if (next) { if (next.games) window.__games = next.games; if (next.sizes) window.__sizes = next.sizes; window.start(next.check).catch(() => {}); /* result() tells */ }
+</script>

@@ -25,7 +25,7 @@ export const otherThree = (s) => { const j = JSON.parse(s); j.packages['node_mod
 
 const base = (async () => {
   const from = join(top, 'base'); await git(top, 'clone', '-q', '--no-hardlinks', ROOT, from); await git(from, 'switch', '-q', '-C', 'main');
-  for (const f of ['.githooks', 'web/package.json', 'web/package-lock.json', 'web/models.json', ...readdirSync(join(ROOT, 'web')).filter((n) => n.endsWith('.mjs')).map((n) => `web/${n}`)]) cpSync(join(ROOT, f), join(from, f), { recursive: true });
+  for (const f of ['.githooks', 'web/package.json', 'web/package-lock.json', 'web/models.json', ...readdirSync(join(ROOT, 'web')).filter((n) => /\.mjs$|^compare\.html$/.test(n)).map((n) => `web/${n}`)]) cpSync(join(ROOT, f), join(from, f), { recursive: true });
   await git(from, 'add', '-A'); await git(from, 'commit', '-q', '--allow-empty', '-m', 'as in the working folder'); return from;
 })();
 

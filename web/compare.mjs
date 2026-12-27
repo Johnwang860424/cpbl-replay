@@ -1,34 +1,64 @@
-// Serves two versions of the site side by side, to see what a change did to the plays.
+// Serves two versions of the site side by side, to see what a change did, and runs the checks that compare them.
 //   npm run compare             main at /old/, the working folder as it is now at /new/
 //   npm run compare <commit>    another commit at /old/
-// Then paste tools/compare.js into the page. Both versions are kept in memory: once they are served, nothing is left on disk.
+// In the console of the page it names (compare.html):
+//   await start('layout')       runs tools/layout.js in the background, start('compare') tools/compare.js, each as it is in the working folder now
+//   result()                    whether it is still running, what it found, or why it failed
+//   await rebuild()             builds the working folder again and serves that at /new/; when it cannot be built it says why, and /new/ stays as it was
+// No version is replaced while a check runs, and no check starts during a rebuild. Games that are only on this disk are there for both versions.
+// Both versions are kept in memory: once they are served, nothing is left on disk.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, checkout, firstFew, otherModels, otherPackages } from './commit-build.mjs';
+import { build, checkout, firstFew, otherModels, otherPackages, scratch } from './commit-build.mjs';
 
 const HERE = fileURLToPath(new URL('./', import.meta.url)), PORT = 4810, name = process.argv[2] ?? 'main';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.glb': 'model/gltf-binary' };
 const stop = (why) => { console.error(`\ncompare: ${why}\n`); process.exit(1); };
-const load = (dir, at) => readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => { const path = join(f.parentPath, f.name); return [at + path.slice(dir.length + 1).replaceAll('\\', '/'), readFileSync(path)]; });
+const load = (dir) => new Map(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => { const path = join(f.parentPath, f.name); return [path.slice(dir.length + 1).replaceAll('\\', '/'), readFileSync(path)]; }));
+const lock = () => readFileSync(join(HERE, 'package-lock.json'), 'utf8');
 
 let commit; try { commit = execFileSync('git', ['rev-parse', '--verify', '--quiet', '--end-of-options', `${name}^{commit}`], { cwd: HERE, encoding: 'utf8' }).trim(); } catch { stop(`there is no commit called ${name}.`); }
-const files = new Map(), server = createServer((q, r) => {
-  const path = decodeURIComponent(new URL(q.url, 'http://x').pathname), body = files.get(path.endsWith('/') ? `${path}index.html` : path);
-  if (body) r.writeHead(200, { 'content-type': TYPES[extname(path) || '.html'] ?? 'application/octet-stream', 'content-length': body.length, 'cache-control': 'no-store' }).end(body); else r.writeHead(404).end();
+const served = { old: new Map(), new: new Map() }, checks = new Set(); let rebuilding = true; // until both are there for the first time
+/** A file of a version. The old one gets its models, and the games it does not have, from the new one. */
+const find = (side, path) => (side === 'old' && path.startsWith('models/') ? served.new.get(path) : served[side].get(path) ?? (path.startsWith('games/') ? served.new.get(path) : undefined));
+const packagesFit = (who, dir) => { const p = otherPackages(dir); if (p.length) throw new Error(`${who} needs other packages than the ones installed here (${firstFew(p)}), so the two cannot be built alike. Run "npm install" if yours are out of date; otherwise compare with a commit that uses the same ones.`); };
+const modelsAreHere = (names) => { const gone = [...new Set(names)].filter((n) => !existsSync(join(HERE, 'public/models', n))); if (gone.length) throw new Error(`Models are missing here (${firstFew(gone)}). Get them with "npm run models" first.`); };
+
+/** Puts the working folder as it is now at /new/, all at once, or throws and leaves /new/ alone. */
+const rebuild = async () => {
+  if (lock() !== locked) throw new Error('package-lock.json has changed since the old version was built. Stop this and run "npm run compare" again.');
+  packagesFit('The working folder', HERE); modelsAreHere(otherModels(HERE)); const { top, tidy } = scratch(), out = join(top, 'new');
+  let next; try { await build(HERE, out); next = load(out); } finally { tidy(); } served.new = next;
+};
+const server = createServer(async (q, r) => {
+  const say = (code, text) => r.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(text), send = (path, body) => (body ? r.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'content-length': body.length, 'cache-control': 'no-store' }).end(body) : say(404, 'There is nothing here.'));
+  let path; try { path = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch { return say(400, 'What is that?'); }
+  if (path === '/check') { // stays open for as long as a check runs, and closes by itself with its page
+    if (rebuilding) return say(409, 'The new version is being rebuilt. Start the check when that is over.');
+    checks.add(r); r.on('close', () => checks.delete(r)); r.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).write('go'); return;
+  }
+  if (path === '/rebuild') {
+    if (q.method !== 'POST') return say(405, 'Use POST.'); if (rebuilding) return say(409, 'A rebuild is going on already.'); if (checks.size) return say(409, 'A check is running, so the new version stays until it is over. See result().');
+    rebuilding = true; const t0 = performance.now(); console.log('compare: building the working folder again…');
+    try { await rebuild(); rebuilding = false; console.log('compare: /new/ is the working folder as it was just now.'); return say(200, `Rebuilt in ${((performance.now() - t0) / 1000).toFixed(1)} s: /new/ is the working folder as it was just now.`); } catch (e) { rebuilding = false; console.error(`compare: /new/ stays as it was. ${e.message}`); return say(500, `/new/ stays as it was. ${e.message}`); }
+  }
+  if (path === '/') return send('index.html', Buffer.from(readFileSync(join(HERE, 'compare.html'), 'utf8').replace('{{old}}', () => `${name.replace(/[&<]/g, '')} (${commit.slice(0, 7)})`)));
+  const tool = /^\/tools\/((?:compare|layout)\.js)$/.exec(path)?.[1]; if (tool) return send(tool, readFileSync(join(HERE, '../tools', tool)));
+  const [, side, rest] = /^\/(old|new)\/(.*)$/.exec(path) ?? [], file = rest === '' || rest?.endsWith('/') ? `${rest}index.html` : rest; return side ? send(file, find(side, file)) : say(404, 'There is nothing here.');
 });
 await new Promise((done) => server.once('error', (e) => stop(e.code === 'EADDRINUSE' ? `port ${PORT} is taken, probably by another compare. Stop that one first.` : e.message)).listen(PORT, '127.0.0.1', done)); // before the work, not after
+const locked = lock();
 try {
-  const { web, tidy } = checkout(commit), out = join(web, '../../new');
-  for (const [who, dir] of [[name, web], ['The working folder', HERE]]) { const p = otherPackages(dir); if (p.length) throw new Error(`${who} needs other packages than the ones installed here (${firstFew(p)}), so the two cannot be built alike. Run "npm install" if yours are out of date; otherwise compare with a commit that uses the same ones.`); }
-  const models = otherModels(web), gone = [...new Set([...models, ...otherModels(HERE)])].filter((n) => !existsSync(join(HERE, 'public/models', n))); if (gone.length) throw new Error(`Models are missing here (${firstFew(gone)}). Get them with "npm run models" first.`);
+  const { web, tidy } = checkout(commit), out = join(web, '../../new'); packagesFit(name, web); packagesFit('The working folder', HERE);
+  const models = otherModels(web); modelsAreHere([...models, ...otherModels(HERE)]);
   if (models.length) console.log(`compare: ${name} was made for other models than the ones here (${firstFew(models)}). Both versions get the ones here, so what the models changed does not show.`);
   console.log(`compare: building ${name} (${commit.slice(0, 7)}) and the working folder…`);
   const built = await Promise.allSettled([build(web), build(HERE, out)]), bad = built.findIndex((b) => b.reason); // both have to be over before the folder can go
   if (bad >= 0) throw new Error(`${[name, 'The working folder'][bad]}: ${built[bad].reason.message}`);
-  for (const f of [...load(join(web, 'dist'), '/old/'), ...load(out, '/new/')]) files.set(...f); tidy();
+  served.old = load(join(web, 'dist')); served.new = load(out); tidy();
 } catch (e) { stop(e.message); }
-files.set('/index.html', Buffer.from(`<!doctype html><meta charset="utf-8"><title>compare</title><p>Paste tools/compare.js here.</p><p><a href="old/">old</a>: ${name.replace(/[&<]/g, '')} (${commit.slice(0, 7)})</p><p><a href="new/">new</a>: the working folder</p>`));
-console.log(`compare: ready. Paste tools/compare.js into http://127.0.0.1:${PORT}/\n  old  http://127.0.0.1:${PORT}/old/\n  new  http://127.0.0.1:${PORT}/new/\nCtrl-C to stop.`);
+rebuilding = false;
+console.log(`compare: ready. Open http://127.0.0.1:${PORT}/ and run await start('layout') or await start('compare') there, then result(), and await rebuild() after a change.\n  old  http://127.0.0.1:${PORT}/old/\n  new  http://127.0.0.1:${PORT}/new/\nCtrl-C to stop.`);

@@ -18,14 +18,20 @@ const running = new Set(); let ending = false;
 /** Ends the process, but not before the last build is over: one that goes on would write into a folder that is already gone. */
 const end = async () => { ending = true; await Promise.allSettled(running); process.exit(1); };
 
-/** Lays out a commit in a temporary folder and returns its web/ folder. The folder goes with tidy(), or at the latest with this process. */
-export function checkout(commit) {
-  for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, end); // so that 'exit' tidies up, however often Ctrl-C is pressed
-  const top = realpathSync(mkdtempSync(join(tmpdir(), 'cpbl-replay-'))), web = join(top, 'repo/web'), link = join(web, 'node_modules'), git = (...args) => execFileSync('git', args, { cwd: ROOT, env: { ...process.env, GIT_INDEX_FILE: join(top, 'index') } });
+let watching = false;
+/** A temporary folder that goes with tidy(), or at the latest with this process. `link` is one to a folder elsewhere, if there will be any. */
+export function scratch(link = '') {
+  if (!watching) for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, end); // so that 'exit' tidies up, however often Ctrl-C is pressed
+  watching = true; const top = realpathSync(mkdtempSync(join(tmpdir(), 'cpbl-replay-')));
   const tidy = () => { // the link goes first, so that nothing behind it is touched; whatever has just let go of the folder may need a moment
-    for (let i = 0; ; i++) try { if (existsSync(link)) unlinkSync(link); return rmSync(top, { recursive: true, force: true }); } catch (e) { if (i === 100) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); }
+    for (let i = 0; ; i++) try { if (link && existsSync(join(top, link))) unlinkSync(join(top, link)); rmSync(top, { recursive: true, force: true }); return void process.off('exit', tidy); } catch (e) { if (i === 100) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); }
   };
-  process.on('exit', tidy);
+  process.on('exit', tidy); return { top, tidy };
+}
+
+/** Lays out a commit in a temporary folder and returns its web/ folder. The folder goes as in scratch(). */
+export function checkout(commit) {
+  const { top, tidy } = scratch('repo/web/node_modules'), web = join(top, 'repo/web'), link = join(web, 'node_modules'), git = (...args) => execFileSync('git', args, { cwd: ROOT, env: { ...process.env, GIT_INDEX_FILE: join(top, 'index') } });
   git('read-tree', commit); git('checkout-index', '--all', `--prefix=${join(top, 'repo').replaceAll('\\', '/')}/`);
   if (!existsSync(join(web, 'models.json'))) throw new Error('The commit is from before models.json, so nobody can tell which models it needs.');
   symlinkSync(PACKAGES, link, 'junction'); mkdirSync(join(web, 'public/models'), { recursive: true });

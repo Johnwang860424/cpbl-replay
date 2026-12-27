@@ -1,4 +1,5 @@
-// Run `npm run compare` in web/ and paste this into the page it names, to list where the old and the new version of the site differ, for every
+// Run `npm run compare` in web/ and call start('compare') in the console of the page it names, then result() for how it goes and what it found (or
+// paste this into that page), to list where the old and the new version of the site differ, for every
 // plate appearance of two games. Both are put at the same moment of the same pitch, by that scene's own clock, so a pitch that lasts longer does
 // not make everything after it differ. Twice per second of screen time, replays included, it looks at: camera, shadow (where the light that casts
 // it stands and points, and how far it reaches), crowd (how loud, for whom), what is in the caption, scoreboard, pitch panel and replay tag, and of
@@ -14,7 +15,7 @@
 // Per item, the first shots, for poses the worst (#plate appearance.scene, counted from 1; a pitch or a play on the bases; R = its replay, /2 its
 // second shot), with the first and the last second from the ball's arrival at which they differ and what the first two values were, old -> new, or
 // for a pose or head the farthest it is off; then the numbers of the others, or, past 20, only how many. window.__diffs has all of them in full.
-async () => {
+async () => { const free = await window.hold?.(); try { // no rebuild meanwhile
   const STEP = 0.5, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now(), diffs = (window.__diffs = []), games = window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]; let samples = 0, pas = 0, shots = 0;
   const JOINTS = ['Hips', 'LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'Bat'];
   const open = async (side, game) => {
@@ -66,4 +67,4 @@ async () => {
   const short = (d) => d.game.replace('CPBL-2026-', ''), kinds = Object.groupBy(diffs, (d) => d.item), far = (at) => (Math.min(...at) === Math.max(...at) ? at[0].toFixed(1) : `${Math.min(...at).toFixed(1)} to ${Math.max(...at).toFixed(1)}`);
   const line = (d) => `${short(d)} #${d.shot}${d.at.length ? ` at ${far(d.at)} s` : ''}: ${d.how || part(d)}`, rest = (l) => Object.entries(Object.groupBy(l, short)).map(([g, x]) => `${g} #${x.map((d) => d.shot).join(' #')}`).join(', ');
   return { compared: `${pas} plate appearances, ${shots} shots, ${samples} moments`, seconds: Math.round((performance.now() - began) / 1000), differences: diffs.length ? Object.fromEntries(Object.entries(kinds).map(([item, l]) => { l = l.toSorted((a, b) => b.off - a.off); return [`${item}, in ${l.length} shots`, [...l.slice(0, 5).map(line), ...(l.length > 25 ? [`and ${l.length - 5} more`] : l.length > 5 ? [`and ${rest(l.slice(5))}`] : [])]]; })) : 'none' };
-}
+} finally { free?.(); } }

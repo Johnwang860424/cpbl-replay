@@ -19,17 +19,17 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 
 1. Branch `issue-<number>` from `main`.
 2. Build it, then run the checks below. A criterion covers old faults too: fix what it names even if `main` has it, or ask the user. Raise a checker's limit only with the reason in the ticket.
-3. Run `/code-review` in two steps. First the Standards agent, with `CODING_STANDARDS.md`: fix what it finds and commit. Next, comment on the ticket with every kind of difference `tools/compare.js` lists, its cause and the measured size. Then the Spec agent, a fresh one that did not write the change: have it check every acceptance criterion, in the browser too. Fix whatever breaks a criterion and have only the fix verified again; note other findings in the ticket.
-4. Once it passes, tick the criteria in the ticket and correct what the checks changed, merge to `main`, and push, each as a command of its own: a chain that is refused permission leaves all of it undone. Close the issue once the site is live (**Going live**). No need to ask the user, except for the cases under **Ask first**.
+3. Run `/code-review` in two steps. First the Standards agent, with `CODING_STANDARDS.md`: fix what it finds and commit. Next, comment on the ticket with every kind of difference `start('compare')` lists, its cause and the measured size. Then the Spec agent, a fresh one that did not write the change: have it check every acceptance criterion, in the browser too. Fix whatever breaks a criterion and have only the fix verified again; note other findings in the ticket.
+4. Once it passes, tick the criteria in the ticket and correct what the checks changed, merge to `main`, and push, each as a command of its own: a chain that is refused permission leaves all of it undone. Close the issue once the site is live (**Going live**) and every criterion is ticked. When a criterion waits for the user to try something, leave the issue open until they have answered, note the answer in the ticket, tick it, and only then close. No need to ask the user, except for the cases under **Ask first**.
 
 ## Checks
 
 | Changed | Run |
 | --- | --- |
 | Anything in `web/` | `npm run build` in `web/` (includes the type check), and watch the affected plays in the browser |
-| Anything in `web/src/` | `npm run compare` in `web/`, then `tools/compare.js` in the browser. Explain every kind of difference in the ticket: one that nobody can explain blocks the merge |
+| Anything in `web/src/` | `npm run compare` in `web/`, then `start('compare')` in its page. Explain every kind of difference in the ticket: one that nobody can explain blocks the merge |
 | Anything a viewer can see in the 3D picture | `tools/sheet.js` in the browser, at the moments that changed, for left- and right-handed batters |
-| The panels over the picture, or `web/src/style.css` | `npm run compare` in `web/`, then `tools/layout.js` in the browser. Explain every difference in the ticket, and fix every overlap and spill that is only in the new version or larger there. For what it lists as `NOT CHECKED`, look at the changed panels at a phone and a desktop size |
+| The panels over the picture, or `web/src/style.css` | `npm run compare` in `web/`, then `start('layout')` in its page. If it lists `MISSING GAMES`, convert them first (`README.md`). Explain every difference in the ticket, and fix every overlap and spill that is only in the new version or larger there. For what it lists as `NOT CHECKED`, look at the changed panels at a phone and a desktop size |
 | How anybody moves | `tools/motion.js` in the browser, in parts, until `NOT CHECKED` says `none` and it lists nothing that `main` does not: `npm run compare` serves `main` at `/old/?q=low&t=0` |
 | How the catcher moves | The row above, and `tools/catching.js` and `tools/gear.js` in the browser (dev server), until `wrong` is empty in both |
 | `.githooks/`, or `commit-build.mjs`, `pre-push.mjs` or `compare.mjs` in `web/` | `npm test` in `web/` |
@@ -37,7 +37,9 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 | Ball, fielding or running logic (`web/src/plan.ts`, `run.ts`, `diamond.ts`), or `convert.py` | `pipeline/check-plans.mjs` over the whole season |
 | `blender/` | Rebuild the affected models and look at them in the browser |
 
-The commands are in `README.md`. `tools/` has more scripts to paste into the page, for how runners and fielders come to rest (`settle.js`), how batters stand and swing (`batting.js`), how the catcher keeps his feet and gets to each pitch (`catching.js`), blocked views, the scoreboard, who wears what and on which hand, how caps, helmets, masks and guards sit, what they read, which ear a helmet guards, what goes through it at bat and in a celebration, what goes through the catcher's mask, and where a caught ball sits (`gear.js`) and drawing cost: the top of each says what it checks.
+The commands are in `README.md`. In the page of `npm run compare`, `start()` only starts a check: ask `result()` until it is no longer `running`, in calls of under two minutes. After a change, `await rebuild()` there instead of starting the command again.
+
+`tools/` has more scripts to paste into the page, for how runners and fielders come to rest (`settle.js`), how batters stand and swing (`batting.js`), how the catcher keeps his feet and gets to each pitch (`catching.js`), blocked views, the scoreboard, who wears what and on which hand, how caps, helmets, masks and guards sit, what they read, which ear a helmet guards, what goes through it at bat and in a celebration, what goes through the catcher's mask, and where a caught ball sits (`gear.js`) and drawing cost: the top of each says what it checks.
 
 ## Going live
 
@@ -47,7 +49,7 @@ A pre-push hook builds the commit being pushed whenever a push to `main` changes
 
 After the push, wait until the live page (<https://baseball.johnwang.app>) names the same `assets/index-*.js` as `web/dist/index.html` after a build of `main`. The host's build has failed before on a commit that built here: if the names still differ after ten minutes, look at the commit's check run on GitHub and tell the user.
 
-When touch or the layout on phones changed, no check here has seen a real phone: once live, give the user one to three things to try on theirs, and note in the ticket what they find.
+When touch or the layout on phones changed, no check here has seen a real phone: once live, give the user one to three things to try on theirs, and note in the ticket what they find. If a criterion depends on it, the issue stays open until then.
 
 If models were rebuilt, the order matters, or the build fails:
 

@@ -1,4 +1,5 @@
-// Run `npm run compare` in web/ and paste this into the page it names, to see how the panels that lie over the picture (score, menu, pitch panel,
+// Run `npm run compare` in web/ and call start('layout') in the console of the page it names, then result() for how it goes and what it found (or paste
+// this into that page), to see how the panels that lie over the picture (score, menu, pitch panel,
 // caption, controls, data note, replay tag, short message, title card and loading bar) sit in the old and the new version of the site, at window sizes from a
 // small phone to a wide desktop and on both sides of every width and height at which web/src/style.css changes the layout. It lists, in CSS pixels:
 // - differences: panels whose edges or size are 1 px or more off between the versions;
@@ -8,20 +9,25 @@
 // The pitch panel is up through the whole plate appearance, so a caption always comes with one, though below 360 px wide the style sheet hides the panel
 // meanwhile. The state with a caption but no pitch panel is there for versions of before #43, which showed it only for a while after each pitch; the one
 // with neither also finds the largest scoreboard, for the others.
-// The scores, captions, pitch panels and title cards are everything the page writes there in two games, one after the other, at the end of their
+// The scores, captions, pitch panels and title cards are everything the page writes there in GAMES, one after the other, at the end of their
 // transitions. The edges are the farthest any of that gets, so a change that only moves what is shorter does not show. The menu and the controls are
-// taken at their fullest: the plate appearances of both games, the longest count of plate appearances and the longer name of the two qualities. The
+// taken at their fullest: the plate appearances of all the games, the longest count of plate appearances and the longer name of the two qualities. The
 // short message (a link that cannot be copied, a change of quality) is up all the time, as it can come at any moment; the page itself hides it behind the title card.
 // Set window.__sizes = [[width, height], ...] or window.__games = [game id, ...] first to choose.
+// Two of GAMES are only on the disk of whoever converted them (README.md), not in git. The result lists the games it looked at and the MISSING ones; it goes
+// on without those, so it may then not see what only long names and captions do.
+// All sizes take about a minute and a half. Keep the page in front meanwhile.
 // NOT CHECKED at the end names panels that could not be measured or that this does not know, widths and heights at which the style sheet changes the
 // layout but that were not tried on both sides (each by itself: not whether a rule for both was tried at its corner), and what this never looks at.
-async () => {
+async () => { const free = await window.hold?.(); try { // no rebuild meanwhile
   const SIZES = [[320, 568], [320, 640], [359, 640], [360, 560], [360, 640], [360, 740], [375, 553], [375, 667], [390, 664], [390, 844], [400, 860], [401, 860], [412, 732], [430, 932], [720, 900], [721, 900], [768, 954], [768, 1024], [820, 1106],
     [559, 480], [559, 520], [559, 521], [560, 480], [560, 481], [568, 320], [640, 360], [667, 331], [667, 375], [740, 360], [844, 340], [844, 390], [932, 380], [932, 430], [844, 480], [844, 481], [844, 520], [844, 521],
     [1024, 650], [1024, 700], [1180, 746], [1280, 600], [1366, 625], [1440, 900], [1536, 730], [1920, 950], [1920, 1080]]; // many are what a browser leaves of a phone or laptop screen
+  const GAMES = ['CPBL-2026-TaiwanSeries-G4', 'CPBL-2026-TaiwanSeries-G2', 'CPBL-2026-Challenge-G4' /* the longest team names and the widest captions */, 'CPBL-2026-G101' /* the tallest captions */];
   const PANELS = { scoreboard: '#bug', menu: '#pick', 'pitch panel': '#pitch', caption: '#call', controls: 'footer', 'data note': '#note', 'replay tag': '#replayTag', 'short message': '#toast', 'title card': '#card .in', 'loading bar': '#load div' };
-  const sizes = window.__sizes ?? SIZES, games = (window.__games ?? ['CPBL-2026-TaiwanSeries-G4', 'CPBL-2026-TaiwanSeries-G2']).map((g) => [g].flat()[0]) /* compare.js has them in lists */, SIDES = ['old', 'new'], sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now();
-  if (!sizes.length || !games.length) throw new Error('Nothing to look at: check window.__sizes and window.__games.');
+  const sizes = window.__sizes ?? SIZES, asked = (window.__games ?? GAMES).map((g) => [g].flat()[0]) /* compare.js has them in lists */, games = [], absent = [], SIDES = ['old', 'new'], sleep = (ms) => new Promise((r) => setTimeout(r, ms)), began = performance.now();
+  for (const g of asked) ((await Promise.all(SIDES.map((s) => fetch(`/${s}/games/${g}.json`)))).every((r) => r.ok) ? games : absent).push(g);
+  if (!sizes.length || !games.length) throw new Error(`Nothing to look at: check window.__sizes and window.__games.${absent.length ? ` Not on this disk: ${absent.join(', ')}.` : ''}`);
   const open = async (side, game) => {
     const f = document.createElement('iframe'); f.style.cssText = 'position:absolute;left:0;top:0;width:480px;height:270px;border:0'; f.src = `/${side}/?q=low&t=0&game=${game}`; document.body.append(f); await Promise.race([new Promise((r) => { f.onload = r; }), sleep(20000)]);
     const w = f.contentWindow, $ = (id) => w.document.getElementById(id), t0 = performance.now(); while (!$('load')?.classList.contains('off')) { if (/失敗|找不到/.test($('loadText')?.textContent) || performance.now() - t0 > 60000) throw new Error(`${side}/ did not load ${game}: ${$('loadText')?.textContent}`); await sleep(50); }
@@ -33,7 +39,7 @@ async () => {
   /** Everything the page writes into its panels in a game. What differs only in its digits or its Chinese characters takes the same room. */
   const gather = async ({ w, $, frame }, all) => {
     const put = (kind, ...ids) => all[kind].set(ids.map((id) => $(id).textContent.replace(/\d/g, '0').replace(/\p{Script=Han}/gu, '字')).join('|'), Object.fromEntries(ids.map((id) => [id, $(id).innerHTML]))), on = (id) => $(id).classList.contains('on'), options = [...$('hits').options].map((o) => o.value);
-    all.menu += $('hits').innerHTML; for (const i of options) { w.__dbg.load(w.__dbg.game.pas[i]); const { ab } = w.__dbg;
+    all.menu += $('hits').innerHTML; for (const i of options) { w.__dbg.load(w.__dbg.game.pas[i]); const { ab } = w.__dbg; for (const x of ab.scenes) x.update = x.late = () => {}; // how everybody moves takes long and is in no panel
       for (const c of ab.cuts) { const times = c.shot.replay ? [0.5] : [0.25, 0.5, 0.75, 1].map((k) => k - 1e-3), told = (c.scene.told + 0.1 - c.shot.a) / (c.shot.b - c.shot.a); if (!c.shot.replay && told > 0 && told < 1) times.push(told);
         for (const k of times) { frame(c.at + c.len * k); put('bug', 'bug'); if (on('call') && on('pitch')) put('both', 'call', 'pitch'); else if (on('call')) put('call', 'call'); else if (on('pitch')) put(on('replayTag') ? 'replay' : 'pitch', 'pitch'); } }
       await sleep(0); }
@@ -87,7 +93,7 @@ async () => {
   for (const p of pages) p.f.remove();
   if (!measured.size) throw new Error('No panel was measured in both versions, so nothing was compared.');
   const list = (m) => (m.size ? Object.fromEntries([...m].sort(([a], [b]) => (a < b ? 1 : -1)).map(([g, at]) => [g, [...at].map(([size, l]) => `${size}: ${[...Map.groupBy(l, (x) => x[0])].map(([t, x]) => `${t} px (${x.map((y) => y[1]).join(', ')})`).join('; ')}`)])) : 'none'), missing = Object.keys(PANELS).filter((n) => !measured.has(n)), n = wrote.new;
-  return { looked: `${sizes.length} sizes, ${measured.size} panels, ${looks} places; new version: ${n.bug.size} scores, ${n.call.size} captions, ${n.pitch.size} pitch panels, ${n.both.size} times caption and pitch panel together, ${n.replay.size} replays, ${n.card.size} title cards`, seconds: Math.round((performance.now() - began) / 1000),
+  return { games, 'MISSING GAMES': absent.length ? absent : 'none', looked: `${sizes.length} sizes, ${measured.size} panels, ${looks} places; new version: ${n.bug.size} scores, ${n.call.size} captions, ${n.pitch.size} pitch panels, ${n.both.size} times caption and pitch panel together, ${n.replay.size} replays, ${n.card.size} title cards`, seconds: Math.round((performance.now() - began) / 1000),
     differences: moved.size ? Object.fromEntries([...moved].map(([g, d]) => [g, `at ${[...d.at].join(' ')} (${[...d.states].join(', ')})${d.first ? `; at ${[...d.at][0]}: ${d.first}` : ''}`])) : 'none', overlaps: list(faults.overlaps), spills: list(faults.spills),
-    'NOT CHECKED': [...(missing.length ? [`panels not found in both versions: ${missing.join(', ')}`] : []), ...(unknown.size ? [`panels this does not know: ${[...unknown].join(', ')}`] : []), ...(untried.size ? [`both sides of ${[...untried].join(', ')}`] : []), 'colours and fonts', 'text cut off inside a panel', 'the first loading screen and its errors', 'the tip over the win probability curve', 'transitions', 'notches (safe areas), browser bars and real phones'] };
-}
+    'NOT CHECKED': [...(absent.length ? [`the games that are missing: ${absent.join(', ')}`] : []), ...(missing.length ? [`panels not found in both versions: ${missing.join(', ')}`] : []), ...(unknown.size ? [`panels this does not know: ${[...unknown].join(', ')}`] : []), ...(untried.size ? [`both sides of ${[...untried].join(', ')}`] : []), 'colours and fonts', 'text cut off inside a panel', 'the first loading screen and its errors', 'the tip over the win probability curve', 'transitions', 'notches (safe areas), browser bars and real phones'] };
+} finally { free?.(); } }
