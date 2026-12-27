@@ -14,10 +14,12 @@ section { position:fixed; pointer-events:none; }
 #bug .bases { width:44px; height:32px; }
 #bug .outs { display:flex; gap:5px; } #bug .outs i { width:9px; height:9px; border-radius:50%; border:1.5px solid var(--gold); } #bug .outs i.on { background:var(--gold); }
 #bug .count { font-size:16px; font-weight:700; }
-#pitch { right:20px; top:20px; background:var(--panel); border-radius:6px; padding:12px 16px; opacity:0; transform:translateY(-6px); transition:opacity .25s,transform .25s; min-width:168px; }
+#pitch { /* the same size whatever it says: --z is the zone, --row a line of the legend, whose names have up to five characters */ --z:150px; --row:16px; right:20px; top:20px; width:184px; background:var(--panel); border-radius:6px; padding:12px 16px; opacity:0; transform:translateY(-6px); transition:opacity .25s,transform .25s; }
 #pitch.on,#call.on { opacity:1; transform:none; }
 #pitch .kph { font-size:34px; font-weight:800; line-height:1.05; font-variant-numeric:tabular-nums; } #pitch .kph small { font-size:14px; font-weight:500; color:var(--dim); margin-left:4px; }
-#pitch .t { font-size:14px; } #pitch .r { font-size:14px; font-weight:700; color:var(--gold); margin-top:2px; } #pitch .z { display:block; width:150px; height:150px; margin:6px auto 0; } #pitch .m { font-size:13px; color:var(--dim); margin-top:6px; line-height:1.55; }
+#pitch .t { font-size:14px; } #pitch .r { font-size:14px; font-weight:700; color:var(--gold); margin-top:2px; } #pitch :is(.t,.r):empty::before { content:'\200b'; } #pitch .z { display:block; width:var(--z); height:var(--z); margin:6px auto 0; }
+#pitch .kinds { display:grid; grid-template-columns:1fr 1fr; grid-auto-rows:var(--row); column-gap:6px; min-height:calc(2*var(--row)); margin-top:4px; padding:0; list-style:none; font-size:12px; line-height:var(--row); white-space:nowrap; } #pitch .kinds i { display:inline-block; width:8px; height:8px; margin-right:4px; border-radius:50%; } #pitch:has(.kinds li:nth-child(5)) .z { /* a third line, which is rare, takes its room from the zone */ height:calc(var(--z) - var(--row)); }
+ #pitch .m { font-size:13px; color:var(--dim); margin-top:6px; line-height:1.55; }
 #call { left:20px; bottom:calc(var(--dock) + 26px); opacity:0; transform:translateY(8px); transition:opacity .35s,transform .35s; border-left:5px solid var(--gold); background:var(--panel); border-radius:0 6px 6px 0; padding:12px 18px; max-width:min(440px,calc(100vw - 40px)); }
 #call h1 { font-size:26px; line-height:1.25; } #call p { font-size:14px; color:var(--dim); margin-top:4px; line-height:1.6; } #call p b { color:var(--ink); }
 #pick { position:fixed; left:20px; top:122px; max-width:calc(100vw - 24px); white-space:nowrap; z-index:2; display:flex; align-items:center; gap:8px; font-size:13px; color:var(--dim); background:var(--panel); border-radius:6px; padding:6px 10px; }
@@ -49,14 +51,15 @@ footer,#note,#call,#pitch { z-index:2; }
 @media (max-width:720px) {
   :root { --dock:188px; } /* 50 + 8 + 64 curve + 4 + 36 buttons + 4 + 16 slider + 6 */
   #bug { left:12px; top:12px; } #bug .team { font-size:14px; padding:5px 10px; } #bug .teams { min-width:112px; } #bug .state { padding:4px 10px; }
-  #pitch { top:auto; right:12px; bottom:calc(var(--dock) + 16px); min-width:0; padding:8px 12px; } #pitch .kph { font-size:24px; } #pitch .m { display:none; } #pitch .z { width:96px; height:96px; }
-  #call { left:12px; bottom:calc(var(--dock) + 16px); padding:8px 12px; } #call h1 { font-size:19px; } #call p { font-size:12px; }
+  #pitch { --z:92px; --row:13px; top:auto; right:12px; bottom:calc(var(--dock) + 16px); width:143px; padding:8px 7px; } #pitch .kinds { column-gap:4px; font-size:10.5px; } #pitch .kinds i { width:7px; height:7px; margin-right:2.5px; } #pitch .kph { font-size:24px; } #pitch :is(.t,.r) { font-size:13px; line-height:1.25; } #pitch .z { margin-top:4px; } #pitch .z text { /* the number fills its dot: this zone is small */ font-size:19px; transform:translateY(1.2px); } #pitch .m { display:none; }
+  #call { /* left of the pitch panel, like the short message below */ left:12px; bottom:calc(var(--dock) + 16px); padding:7px 12px; max-width:min(440px,calc(100vw - 175px)); } #call h1 { font-size:19px; } #call p { font-size:12px; line-height:1.45; }
   footer { left:12px; right:12px; bottom:50px; flex-wrap:wrap; gap:4px 10px; } #quality { order:-1; margin-left:auto; padding:0 6px; font-size:12px; } #we { order:-3; } #mode,.step,#play,#nth { order:-2; } #seek { flex:1 1 100%; } #we .sides { font-size:11px; }
   #card .when { font-size:32px; } #card .score { font-size:16px; gap:12px; } #card .score b { font-size:36px; } #nth { min-width:36px; }
   #pick { left:12px; top:100px; padding:4px 8px; }
-  #note { left:12px; right:12px; font-size:10.5px; bottom:8px; } #replayTag { top:150px; left:12px; transform:none; } #toast { /* left of the pitch panel: 143 wide, 12 from the edge, and 8 between */ top:190px; left:12px; translate:0; width:max-content; max-width:calc(100vw - 175px); }
+  #note { left:12px; right:12px; font-size:10.5px; bottom:8px; } #replayTag { top:150px; left:12px; transform:none; } #toast { /* left of the pitch panel: 143 wide, 12 from the edge, and 8 between */ top:186px; left:12px; translate:0; width:max-content; max-width:calc(100vw - 175px); padding:6px 10px; font-size:13px; }
 }
 @media (max-width:359px) { /* no room for caption and pitch panel side by side: one leaves before the other comes */
+  #call { max-width:calc(100vw - 40px); }
   #pitch,#call { transition-duration:.15s; } #pitch.on,#call.on { transition-delay:.15s; } body:has(#call.on) #pitch { opacity:0; transition-delay:0s; }
   #pick span { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 }
@@ -65,10 +68,10 @@ footer,#note,#call,#pitch { z-index:2; }
   :root { --dock:120px; } /* 28 + 5 + 52 curve + 32 buttons + 3 */
   #bug { top:10px; left:12px; } #bug .team { font-size:13px; padding:3px 9px; } #bug .team b { font-size:16px; } #bug .teams { min-width:112px; } #bug .state { padding:2px 10px; }
   #pick { top:74px; left:12px; padding:3px 8px; } #pick select { max-width:170px; padding:3px 6px; }
-  #pitch { top:10px; right:12px; bottom:auto; min-width:0; padding:7px 11px; } #pitch .kph { font-size:20px; } #pitch .t,#pitch .r { font-size:12px; } #pitch .z { width:92px; height:92px; margin-top:3px; } #pitch .m { display:none; }
-  #call { left:320px; bottom:auto; top:10px; padding:7px 13px; max-width:min(330px,calc(100vw - 458px)); } #call h1 { font-size:18px; } #call p { font-size:12px; margin-top:1px; line-height:1.45; }
+  #pitch { --z:84px; --row:12px; top:10px; right:12px; bottom:auto; width:130px; padding:7px 5px; } #pitch .kinds { column-gap:2px; font-size:10px; } #pitch .kinds i { width:7px; height:7px; margin-right:2px; } #pitch .kph { font-size:20px; } #pitch .t,#pitch .r { font-size:12px; } #pitch .z { margin-top:3px; } #pitch .z text { /* the number fills its dot: this zone is small */ font-size:19px; transform:translateY(1.2px); } #pitch .m { display:none; }
+  #call { /* between the menu, which ends at 308, and the pitch panel */ left:312px; bottom:auto; top:10px; padding:7px 13px; max-width:min(330px,calc(100vw - 458px)); } #call h1 { font-size:18px; } #call p { font-size:12px; margin-top:1px; line-height:1.45; }
   footer { left:12px; right:12px; bottom:28px; padding:5px 10px 3px; gap:0 5px; } #mode button { padding:0 7px; font-size:13px; } #quality { padding:0 5px; } #seek { flex:1 1 60px; } #nth { min-width:40px; } #curve,#curve svg { height:52px; } #we .sides { padding-bottom:11px; font-size:11px; } #we .sides i { display:none; } button { min-height:32px; }
-  #note { left:12px; right:12px; bottom:7px; font-size:10px; display:flex; white-space:nowrap; } #note span:first-child { overflow:hidden; text-overflow:ellipsis; min-width:0; } #note .src { flex:none; } #replayTag { top:10px; left:max(50%,307px); /* half its 98 px, clear of the scoreboard, which ends at 246 */ transform:translateX(-50%); } #toast { /* below the menu, and no wider: the caption starts at 320 */ top:118px; left:12px; translate:0; max-width:296px; }
+  #note { left:12px; right:12px; bottom:7px; font-size:10px; display:flex; white-space:nowrap; } #note span:first-child { overflow:hidden; text-overflow:ellipsis; min-width:0; } #note .src { flex:none; } #replayTag { top:10px; left:max(50%,307px); /* half its 98 px, clear of the scoreboard, which ends at 246 */ transform:translateX(-50%); } #toast { /* below the menu, and no wider: the caption starts at 312 */ top:118px; left:12px; translate:0; max-width:296px; }
   #card .in { gap:7px; padding:8px 20px; } #card .when { font-size:26px; } #card .score { font-size:16px; } #card .score b { font-size:28px; } #card .sit,#card .vs { font-size:14px; } #card .sit svg { width:44px; height:32px; }
   body::after { height:170px; }
 }

@@ -10,9 +10,10 @@ import { Player, SIDES, type Kit, type Team } from './player';
 import { pickDistinct } from './looks';
 import { Run } from './run.ts';
 
+/** Name and colour of each pitch type. The colours are told apart side by side, and from the white of the ball; the dark numbers on the marks have to stay readable on every one. */
 export const PITCH: Record<string, [string, string]> = {
-  FF: ['四縫線速球', '#ff4d4d'], SI: ['伸卡／二縫', '#ff9a3c'], FC: ['卡特球', '#c97b4a'], SL: ['滑球', '#ffd23c'], SW: ['橫掃球', '#e8c86a'],
-  CU: ['曲球', '#4cc3ff'], CH: ['變速球', '#4fd18b'], FO: ['指叉球', '#3fb5a3'], FS: ['快速指叉', '#3fb5a3'], KN: ['蝴蝶球', '#b48cff'], EP: ['小便球', '#b48cff'],
+  FF: ['四縫線速球', '#ff4d4d'], SI: ['伸卡／二縫', '#ff9a3c'], FC: ['卡特球', '#ff85b8'], SL: ['滑球', '#f7d40f'], SW: ['橫掃球', '#b9b592'],
+  CU: ['曲球', '#4cc3ff'], CH: ['變速球', '#3fa461'], FO: ['指叉球', '#7de8df'], FS: ['快速指叉', '#7de8df'], KN: ['蝴蝶球', '#b48cff'], EP: ['小便球', '#b48cff'],
 };
 /** Extra acceleration (m/s2) from spin, for a right-hander: x toward first base is glove side. Gravity is added separately. */
 const BREAK: Record<string, [number, number]> = { FF: [-3, 6.2], SI: [-6.5, 3.4], FC: [1.5, 4.4], SL: [4, 0.8], SW: [8, 0.6], CU: [4, -5.5], CH: [-5.5, 2.4], FO: [-2.5, 0.8], FS: [-2.5, 1.2], KN: [0, 1], EP: [0, 0] };
