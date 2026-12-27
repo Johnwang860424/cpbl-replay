@@ -13,13 +13,13 @@ async () => {
   const sheet = document.createElement('canvas'), W = innerWidth, H = innerHeight, w = W / cols, h = H / rows.length, sharp = devicePixelRatio, g = sheet.getContext('2d'); sheet.width = W * sharp; sheet.height = H * sharp; g.scale(sharp, sharp); g.font = '14px sans-serif'; g.fillRect(0, 0, W, H);
   for (const [r, [id, pitch, moments]] of rows.entries()) {
     const pa = D.game.pas.find((p) => p.i === id); if (!pa) throw new Error(`There is no plate appearance ${id}.`); D.load(pa);
-    const { ab, TOTAL } = window.__dbg, s = ab.scenes.filter((x) => x.pitchEv.t === 'PITCH')[pitch - 1], cut = ab.cuts.find((c) => c.scene === s && !c.shot.replay); if (!cut) throw new Error(`Plate appearance ${id} has no pitch ${pitch}.`);
+    const { ab, TOTAL } = window.__dbg, s = ab.scenes.filter((x) => x.pitchEv.t === 'PITCH')[pitch - 1], cuts = ab.cuts.filter((c) => c.scene === s && !c.shot.replay); if (!cuts.length) throw new Error(`Plate appearance ${id} has no pitch ${pitch}.`);
     for (const [k, u] of moments.entries()) {
       const t = s.tContact + u, x = k * w, y = r * h, name = `#${id} pitch ${pitch} ${u < 0 ? '' : '+'}${u} s`, label = (text) => { g.fillStyle = '#ff0'; g.fillText(text, x + 5, y + 16); };
-      if (t <= cut.shot.a || t >= cut.shot.b) { label(`${name}: not shown`); said.push(`${name}: not shown`); continue; }
+      const cut = cuts.find((c) => t > c.shot.a && t < c.shot.b); if (!cut) { label(`${name}: not shown`); said.push(`${name}: not shown`); continue; }
       $('seek').value = String((cut.at + (t - cut.shot.a) / cut.shot.rate) / TOTAL); $('seek').oninput();
       await new Promise((done, fail) => { const late = setTimeout(() => fail(new Error('No frames are being drawn. Keep this page in front.')), 5000); requestAnimationFrame(() => requestAnimationFrame(() => { // the second frame there: on the first the names are still those of the shot before. Asked for after the page's own, so it has just drawn
-        clearTimeout(late); const box = src.getBoundingClientRect(), px = src.width / box.width; let sw = src.width, sh = src.height, cx = sw / 2, cy = sh / 2;
+        clearTimeout(late); if (Math.abs(s.now - t) > 0.01) return fail(new Error(`The page shows another moment than ${name}. Open it without mode=full.`)); const box = src.getBoundingClientRect(), px = src.width / box.width; let sw = src.width, sh = src.height, cx = sw / 2, cy = sh / 2;
         if (who) { const v = s[who].bonePos('Spine2', new V()).project(D.camera); cx = ((v.x + 1) / 2) * src.width; cy = ((1 - v.y) / 2) * src.height; sh = src.height / 3; sw = (sh * w) / h; }
         const z = Math.min(w / sw, h / sh), dx = x + (w - sw * z) / 2, dy = y + (h - sh * z) / 2, sx = cx - sw / 2, sy = cy - sh / 2; g.save(); g.beginPath(); g.rect(dx, dy, sw * z, sh * z); g.clip(); g.drawImage(src, sx, sy, sw, sh, dx, dy, sw * z, sh * z);
         g.strokeStyle = '#ff0'; for (const id of ['bug', 'pitch', 'call']) { const e = $(id), b = e.getBoundingClientRect(); if (id !== 'bug' && !e.classList.contains('on')) continue; g.strokeRect(dx + ((b.x - box.x) * px - sx) * z, dy + ((b.y - box.y) * px - sy) * z, b.width * px * z, b.height * px * z); } g.restore(); label(name);

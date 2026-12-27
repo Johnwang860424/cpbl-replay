@@ -1,22 +1,25 @@
-// Paste into the page (dev server) to sample every scene of every plate appearance at 60 Hz and list jumps, overlaps and slips.
+// Paste into the page (dev server, or old/ and new/ of `npm run compare`, with ?q=low&t=0) to sample live play in every scene of every plate appearance
+// at 60 Hz. Lists hips that go too fast, change speed at once or run sideways, bodies that spin, heads that jump up or down, feet off or under the
+// ground, people in one another, a ball too fast or under the ground, and how near runners' feet come to the bases (`feet`, metres).
 // `heads` has the heads that turn 10 degrees or more in one frame: 600 a second is about as fast as anybody can turn his head, so these look like a
 // snap. They are put together by who it is and, for pitcher, catcher, batter and umpire, by the tenth of a second counted from the ball's arrival: what
 // happens on every pitch takes one line, and something new gets a line of its own. Each says how often, and the worst three with degrees and plate
-// appearance.scene. The other checks for jumps measure the hips, because the root can look smooth while the body jumps.
+// appearance.scene. Speed is measured at the hips, because the root can look smooth while the body jumps.
 // `NOT CHECKED` comes first in the result: it has to say `none`, or time ran out (50 s) before all plate appearances had their turn.
 // To cut a game into parts, run it in several tabs at once with window.__part = [1, 3], [2, 3] and [3, 3]: every third plate appearance each.
-// Set window.__only = [indices] first to limit it, and run it again with those that are not checked. window.__lastOnly = true skips the lead-up pitches.
+// Set window.__only = [indices] first to look at just those, whatever the part, for instance what was not checked.
+// window.__lastOnly = true skips the lead-up pitches.
 async () => { const t0=Date.now(); while(!document.getElementById('load').classList.contains('off')){ if(Date.now()-t0>40000) return 'LOADFAIL '+document.getElementById('loadText').textContent; await new Promise(r=>setTimeout(r,100)); }
- const d=window.__dbg, part=window.__part??[1,1], want=(window.__only??[...document.querySelectorAll('#hits option')].map(o=>+o.value)).filter((_,k)=>k%part[1]===part[0]-1), left=new Set(want), out=[], heads=(window.__heads={}); const started=Date.now(); const r2=x=>+x.toFixed(2);
+ const d=window.__dbg, part=window.__part??[1,1], want=window.__only??[...document.querySelectorAll('#hits option')].map(o=>+o.value).filter((_,k)=>k%part[1]===part[0]-1), left=new Set(want), out=[], heads=(window.__heads={}); const started=Date.now(); const r2=x=>+x.toFixed(2);
  const Vec=d.camera.position.constructor; const B=27.432/Math.SQRT2, BS=[[0,-.22],[B,-B],[0,-2*B],[-B,-B]];
  for(const id of want){ const pa=d.game.pas[id]; d.load(pa); const ab=window.__dbg.ab; for(const p of (window.__lastOnly?[ab.last]:ab.scenes)){ const live=p.shots.filter(s=>!s.replay); const dt=1/60, n0=ab.scenes.indexOf(p)+1;
-  const names=new Map(); p.players.forEach((q,i)=>names.set(q,(q===p.batter?'BAT ':p.movers.some(m=>m.p===q)?'RUN ':i<9?'F'+(i+1)+' ':q===p.ump?'UMP ':'MATE ')+q.name));
+  const names=new Map(), turning=new Map(); p.players.forEach((q,i)=>names.set(q,(q===p.batter?'BAT ':p.movers.some(m=>m.p===q)?'RUN ':i<9?'F'+(i+1)+' ':q===p.ump?'UMP ':'MATE ')+q.name));
   const ev={}; const note=(k,n,t,v,bigger=true)=>{const K=k+' '+n; const e=ev[K]??={n:0,first:r2(t),v,at:r2(t)}; e.n++; if(bigger?v>e.v:v<e.v){e.v=v;e.at=r2(t);} };
   const feet={}; p.movers.forEach(m=>feet[m.p.name]=[0,1,2,3].map(()=>[9,0]));
   for(const s of live){ let prev=null, pb=null; for(let t=s.a;t<=s.b+1e-6;t+=dt){ p.update(t,d.camera); const now=new Map();
     for(const q of p.players){ if(!q.root.visible) continue; q.root.updateWorldMatrix(true,true); const at=n=>new Vec().setFromMatrixPosition(q.bone(n).matrixWorld), h=at('Hips'), l=at('LeftToeBase'), r=at('RightToeBase'), rt=q.root.position.clone(), hd=q.root.rotation.y, lu=at('LeftUpLeg'), ru=at('RightUpLeg'), hh=at('Head'), ax=[0,1,2].map(k=>new Vec().setFromMatrixColumn(q.bone('Head').matrixWorld,k).normalize()); now.set(q,{h,l,r,rt,hd,lu,ru,hh,ax}); }
     if(prev) for(const [q,a] of now){ const o=prev.get(q); if(!o) continue; const n=names.get(q); const hs=Math.hypot(a.h.x-o.h.x,a.h.z-o.h.z)/dt, rs=Math.hypot(a.rt.x-o.rt.x,a.rt.z-o.rt.z)/dt;
-      const turn=Math.acos(Math.max(-1,Math.min(1,(a.ax.reduce((x,v,k)=>x+v.dot(o.ax[k]),0)-1)/2)))*180/Math.PI; if(turn>=10){ const i=p.players.indexOf(q), at=(t-p.tContact).toFixed(1).replace('-0.0','0.0'), who=q===p.batter?`batter at ${at} s`:q===p.ump?`umpire at ${at} s`:i===0?`pitcher at ${at} s`:i===1?`catcher at ${at} s`:p.movers.some(m=>m.p===q)?'runners':i<9?'fielders':'teammates', where=`#${id}.${n0}`, l=heads[who]??=[], e=l.at(-1); if(e?.where===where&&e.q===i&&t-e.t<.05){ e.t=t; e.v=Math.max(e.v,turn); } else l.push({where,q:i,t,v:turn}); }
+      const turn=Math.acos(Math.max(-1,Math.min(1,(a.ax.reduce((x,v,k)=>x+v.dot(o.ax[k]),0)-1)/2)))*180/Math.PI; if(turn>=10){ const e=turning.get(q); if(e&&t-e.t<.05){ e.t=t; e.v=Math.max(e.v,turn); } /* still the same turn */ else { const role={BAT:'batter',UMP:'umpire',F1:'pitcher',F2:'catcher',RUN:'runners',MATE:'teammates'}[n.split(' ')[0]]??'fielders', when=/s$/.test(role)?'':` at ${(t-p.tContact).toFixed(1).replace('-0.0','0.0')} s`, l=heads[role+when]??=[], now_={where:`#${id}.${n0}`,t,v:turn}; l.push(now_); turning.set(q,now_); } }
       if(hs>9.5) note('hipFast',n,t,r2(hs)); if(rs>9.5) note('rootFast',n,t,r2(rs));
       let dh=Math.abs(Math.atan2(Math.sin(a.hd-o.hd),Math.cos(a.hd-o.hd))); if(dh/dt>12) note('spin rad/s',n,t,r2(dh/dt));
       if(o.vh!==undefined && Math.abs(hs-o.vh)>2.5) note('hipJerk',n,t,r2(Math.abs(hs-o.vh))); a.vh=hs;
