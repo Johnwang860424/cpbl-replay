@@ -1,6 +1,7 @@
 // Builds a commit in a temporary folder with the site's own build: only what is committed counts, and the working folder is
 // left alone. Packages and models are borrowed from this checkout instead of being downloaded again, so ask first
-// whether they are the ones the commit needs (otherPackages, otherModels). compare.mjs builds the working folder with it too.
+// whether they are the ones the commit needs (otherPackages, otherModels). compare.mjs builds the working folder with it too,
+// and pre-push.mjs runs the tests of these scripts there (runTests).
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
@@ -19,10 +20,11 @@ const running = new Set(); let ending = false;
 const end = async () => { ending = true; await Promise.allSettled(running); process.exit(1); };
 
 let watching = false;
+/** From now on an interruption goes through end(), however often Ctrl-C is pressed. */
+const watch = () => { if (!watching) for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, end); watching = true; };
 /** A temporary folder that goes with tidy(), or at the latest with this process. `link` says where in it a link to a folder elsewhere will be, if there will be one. */
 export function scratch(link = '') {
-  if (!watching) for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, end); // so that 'exit' tidies up, however often Ctrl-C is pressed
-  watching = true; const top = realpathSync(mkdtempSync(join(tmpdir(), 'cpbl-replay-')));
+  watch(); /* so that 'exit' tidies up */ const top = realpathSync(mkdtempSync(join(tmpdir(), 'cpbl-replay-')));
   const tidy = () => { // the link goes first, so that nothing behind it is touched; whatever has just let go of the folder may need a moment
     for (let i = 0; ; i++) try { if (link && existsSync(join(top, link))) unlinkSync(join(top, link)); rmSync(top, { recursive: true, force: true }); return void process.off('exit', tidy); } catch (e) { if (i === 100) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); }
   };
@@ -55,6 +57,7 @@ export function otherModels(web) {
 
 /** Runs an npm command in a web/ folder. When it fails, so does this, with `failed` and everything it had to say. */
 function npm(web, command, failed) {
+  watch();
   const b = new Promise((done, fail) => {
     const p = spawn(`npm ${command}`, { cwd: web, shell: true, env: { ...process.env, NO_COLOR: '1' }, stdio: ['ignore', 'pipe', 'pipe'] }); let said = '';
     for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', (d) => { said += d; });
@@ -66,4 +69,4 @@ function npm(web, command, failed) {
 /** Type check and build, as on the server, into dist/ or another folder. */
 export const build = (web, out) => npm(web, `run --silent build${out ? ` -- --emptyOutDir --outDir "${out}"` : ''}`, 'The build failed');
 /** The tests of these scripts, which need a repository to clone: not for the folder of checkout(). */
-export const test = (web) => npm(web, 'test --silent', 'The tests failed');
+export const runTests = (web) => npm(web, 'test --silent', 'The tests failed');
