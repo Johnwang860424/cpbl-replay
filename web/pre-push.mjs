@@ -6,8 +6,8 @@ import { build, checkout, firstFew, otherModels, otherPackages, runTests } from 
 let input = ''; for await (const d of process.stdin) input += d;
 const [, commit, , live] = input.split('\n').map((l) => l.split(' ')).find((l) => l[2] === 'refs/heads/main') ?? [];
 const none = (id) => /^0+$/.test(id), HERE = fileURLToPath(new URL('./', import.meta.url));
-/** What `npm test` covers, apart from the site it builds along the way: a push that changes any of it has to pass the tests. */
-const TESTED = [':/.githooks', ':/.gitignore', ':(top,glob)web/*.mjs', ':/web/compare.html', ':/web/package.json', ':/web/package-lock.json', ':/web/models.json', ':/tools/compare.js', ':/tools/layout.js'];
+/** What `npm test` covers, apart from the site's own src/ and public/, which it only builds: a push that changes any of it has to pass the tests. */
+const TESTED = [':/.githooks', ':/.gitignore', ':(top,glob)web/*.mjs', ':/web/compare.html', ':/web/package.json', ':/web/package-lock.json', ':/web/models.json', ':/web/index.html', ':/web/vite.config.ts', ':/web/tsconfig.json', ':/tools/compare.js', ':/tools/layout.js'];
 /** Whether the push changes any of these. A live commit this clone has never seen makes git fail, which counts as changed. */
 const changes = (...paths) => none(live) || spawnSync('git', ['diff', '--quiet', live, commit, '--', ...paths]).status !== 0;
 const list = (...args) => execFileSync('git', [...args, '--', ...TESTED], { encoding: 'utf8' }).split('\n').filter(Boolean);
