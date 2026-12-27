@@ -7,7 +7,7 @@
 // appearance.scene. How fast somebody goes is measured at the hips, because the root can look smooth while the body jumps.
 // `hands` has the hands that jump: the wrist or the hand itself goes in one frame far quicker than in the frames on either side of it. A pose that
 // switches over does that, but a swing, a throw or a stride is quick for several frames on end. A wrist has to be 4.5 m/s off the middle of what it does
-// before and after (in a sprint it gets to 4.2), a hand has to turn 20 degrees farther than in either (without a jump it gets to 18). Put together
+// before and after (in a sprint it gets to 4.4), a hand has to turn 20 degrees farther than in either (without a jump it gets to 18), or to turn and be back in the next. Put together
 // like `heads`; each says how much the speed changed from one frame to the next, or how far the hand turned in that one. A jump inside a clip can fall
 // half in one frame and half in the next, and then goes unseen, and so does one in the first or last frame of a shot or of somebody's stay: what is
 // listed for one man may happen to others who do the same. Left-handers are mirrored: their LeftHand is on the right.
@@ -30,7 +30,7 @@ async () => { const t0=Date.now(); while(!document.getElementById('load').classL
       const turn=turned(a.ax,o.ax); if(turn>=10){ const e=turning.get(q); if(e&&t-e.t<.05){ e.t=t; e.v=Math.max(e.v,turn); } /* still the same turn */ else { const l=heads[role(q)+when(q,t)]??=[], now_={where:`#${id}.${n0}`,t,v:turn}; l.push(now_); turning.set(q,now_); } }
       a.hand.forEach((next,k)=>{ const mid=o.hand[k], last=mid.before; next.v=next.at.clone().sub(mid.at).divideScalar(dt); next.turn=turned(next.ax,mid.ax); mid.before=null; if(mid.v) next.before=mid; if(!last) return; // `mid` is the frame looked at, now that the one after it is known
         const tell=(what,v)=>{ const e=jumping.get(names.get(q)+k+what); if(e&&t-dt-e.t<.05){ e.t=t-dt; e.v=Math.max(e.v,v); return; } /* still the same jump */ const now_={where:`#${id}.${n0}`,t:t-dt,v}; (hands[`${role(q)}, ${HANDS[k]} ${what}${when(q,t-dt)}`]??=[]).push(now_); jumping.set(names.get(q)+k+what,now_); };
-        if(mid.v.distanceTo(next.v.clone().add(last.v).multiplyScalar(.5))>=WRIST_OFF) tell('moves (m/s)',Math.max(mid.v.distanceTo(last.v),mid.v.distanceTo(next.v))); if(mid.turn-Math.max(next.turn,last.turn)>=TURN_OFF) tell('turns (degrees)',mid.turn); });
+        if(mid.v.distanceTo(next.v.clone().add(last.v).multiplyScalar(.5))>=WRIST_OFF) tell('moves (m/s)',Math.max(mid.v.distanceTo(last.v),mid.v.distanceTo(next.v))); if(mid.turn-Math.max(next.turn,last.turn)>=TURN_OFF||Math.min(mid.turn,next.turn)-turned(next.ax,last.ax)>=TURN_OFF /* there and back again */) tell('turns (degrees)',mid.turn); });
       if(hs>9.5) note('hipFast',n,t,r2(hs)); if(rs>9.5) note('rootFast',n,t,r2(rs));
       let dh=Math.abs(Math.atan2(Math.sin(a.hd-o.hd),Math.cos(a.hd-o.hd))); if(dh/dt>12) note('spin rad/s',n,t,r2(dh/dt));
       if(o.vh!==undefined && Math.abs(hs-o.vh)>2.5) note('hipJerk',n,t,r2(Math.abs(hs-o.vh))); a.vh=hs;
