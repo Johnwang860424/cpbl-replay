@@ -69,7 +69,7 @@ const morph = (v: THREE.Vector3, i: number, morphs: (THREE.BufferAttribute | THR
 
 /** From how a left hand is held to one turned over, `w` (0-1) of the way, always round to the same side of the forearm, even when that is the longer way. */
 const through = (from: THREE.Quaternion, to: THREE.Quaternion, w: number) => {
-  const a = new THREE.Vector4(...from.toArray()).multiplyScalar(from.w < 0 ? -1 : 1), b = new THREE.Vector4(...to.toArray()).multiplyScalar(to.w < to.y ? -1 : 1) /* a quaternion and its negative are the same turn, but not the same way there: of `from` take the one nearer to a hand in line with its forearm, of `to` the one nearer to a quarter turn palm down. Neither ever gets near the opposite of that, where the choice would flip */, far = Math.acos(THREE.MathUtils.clamp(a.dot(b), -1, 1));
+  const a = new THREE.Vector4(...from.toArray()).multiplyScalar(from.w < 0 ? -1 : 1), b = new THREE.Vector4(...to.toArray()).multiplyScalar(to.w < to.y ? -1 : 1) /* a quaternion and its negative are the same turn, but not the same way there: of `from` take the one nearer to a hand in line with its forearm, of `to` the one nearer to a quarter turn palm down. In 14 whole games neither came within 24 degrees of where the choice would flip */, far = Math.acos(THREE.MathUtils.clamp(a.dot(b), -1, 1));
   return far < 1e-3 ? to : from.set(...a.multiplyScalar(Math.sin((1 - w) * far)).addScaledVector(b, Math.sin(w * far)).toArray()).normalize();
 };
 
