@@ -414,7 +414,7 @@ export abstract class Stage {
   private glance(m: Mover, ball: THREE.Vector3, w: number) {
     const { p } = m, o = p.bonePos('Head', V()), way = (to: THREE.Vector3, from = o) => Math.atan2(to.x - from.x, to.z - from.z), home = way(BASES[0]), stood = this.sideOn(m), yaw = p.root.rotation.y, far = Math.hypot(ball.x - o.x, ball.z - o.z);
     // it comes from home in a straight line, so it never gets more than half a turn round from there: which way round, he knows from where he led off, wherever he is now
-    const past = wrap(way(ball, m.from) - way(BASES[0], m.from)), round = (wrap(home - stood) + past + wrap(way(ball) - home - past) + wrap(stood - yaw)) * ss(0, 0.35, far / Math.max(0.01, ball.y - o.y));
+    const past = wrap(way(ball, m.from) - way(BASES[0], m.from)), round = (wrap(home - stood) + past + wrap(way(ball) - home - past) + wrap(stood - yaw)) * Math.min(1, Math.cos(Math.atan2(Math.max(0, ball.y - o.y), far)) / Math.cos(0.6)); // less of it the nearer it is to right above him, once it is higher than he can look up
     const a = yaw + THREE.MathUtils.clamp(round, -2, 2) /* more than his neck can do */, d = Math.max(far, 1); p.look(V(o.x + Math.sin(a) * d, ball.y, o.z + Math.cos(a) * d), w);
   }
   /** How much of his mind is still on the run, 0-1, as he pulls up to celebrate. */
