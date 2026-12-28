@@ -36,7 +36,7 @@ cd web && node ../pipeline/assign-looks.mjs && cd ..
 cd web && npm run dev
 ```
 
-`web/src/plan.ts` 只負責計算：球落在哪、誰去接、每位跑者跑到哪。`atbat.ts` 把一個打席剪成一球一景：打進場的是 `play.ts`，其餘是 `quiet.ts`，共用部分在 `stage.ts`，它安排人員、時間和兩種場面都用到的跑壘，其餘交給各個部分：腳步和跑步的姿勢 `footwork.ts`、投手 `pitcher.ts`、捕手 `catcher.ts`、主審 `umpire.ts`、揮棒 `swing.ts`、放掉的球棒 `droppedbat.ts`、再見慶祝 `party.ts`、名牌 `nametags.ts`、好球帶 `strikezone.ts`、畫出來的球和球路 `ball.ts`。鏡頭的擺放、主光和陰影在 `director.ts`；用哪個鏡頭由場面決定。記分板、字幕、進壘點面板、標題卡、選單和短訊息的內容，連同大螢幕和燈條的文字，在 `panels.ts`，球隊的顏色在 `teams.ts`。球員怎麼做出來（材質、球衣、裝備）在 `player.ts`，怎麼擺姿勢在 `puppet.ts`。球的飛行、球種和共用的小函式在 `flight.ts`、`pitchtypes.ts`、`maths.ts`。要檢查全季打席：
+`web/src/plan.ts` 只負責計算：球落在哪、誰去接、每位跑者跑到哪。`atbat.ts` 把一個打席剪成一球一景：打進場的是 `play.ts`，其餘是 `quiet.ts`，共用部分在 `stage.ts`，它安排人員、時間和兩種場面都用到的跑壘，其餘交給各個部分：腳步和跑步的姿勢 `footwork.ts`、投手 `pitcher.ts`、捕手 `catcher.ts`、主審 `umpire.ts`、揮棒 `swing.ts`、放掉的球棒 `droppedbat.ts`、再見慶祝 `party.ts`、名牌 `nametags.ts`、好球帶 `strikezone.ts`、畫出來的球和球路 `ball.ts`。播放的狀態（時間、播放或暫停、精華或整場、標題卡、目前的打席）只由 `playback.ts` 改變，按鈕、按鍵、選單和勝率曲線（`controls.ts`）都向它提出要求；畫質切換在 `quality.ts`，載入在 `loading.ts`，`main.ts` 把各部分接起來並畫每一格。鏡頭的擺放、主光和陰影在 `director.ts`；用哪個鏡頭由場面決定。記分板、字幕、進壘點面板、標題卡、選單和短訊息的內容，連同大螢幕和燈條的文字，在 `panels.ts`，球隊的顏色在 `teams.ts`。球員怎麼做出來（材質、球衣、裝備）在 `player.ts`，怎麼擺姿勢在 `puppet.ts`。球的飛行、球種和共用的小函式在 `flight.ts`、`pitchtypes.ts`、`maths.ts`。要檢查全季打席：
 
 ```bash
 python pipeline/convert.py data/raw <暫存資料夾> --write CPBL
