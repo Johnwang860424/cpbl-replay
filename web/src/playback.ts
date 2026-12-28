@@ -60,7 +60,7 @@ export class Playback {
   /** To pick up from later. */
   get state(): State { return { pa: this.here.i, mode: this.m, T: this.card ? 0 : this.T, playing: this.playing || !!this.card }; }
 
-  /** Opens at the plate appearance with this number, or else where the list begins, and `T` seconds into it. Nothing moves before `start`. */
+  /** Opens at the plate appearance with this number, or else where the list begins, and `T` seconds into it. No time goes by before `start`. */
   begin({ pa, mode, T }: { pa: string; mode: Mode; T: number }) { this.T = T; this.setMode(mode); this.put(this.shown.find((p) => String(p.i) === pa) ?? this.list[0] ?? this.shown[0]); }
   /** The page has loaded: from here on it plays, if `playing`, and the first title card, which came up while it was loading, stays for `stay` seconds more. */
   start(playing: boolean, stay: number) { if (playing) this.card = { to: this.pa, len: stay, t: 0, loaded: true, warm: [] }; this.play(playing); }
