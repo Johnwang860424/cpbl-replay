@@ -17,7 +17,7 @@ export const moundHeight = (x: number, z: number) => {
   const d = Math.hypot(x, z - MOUND_Z), t = Math.min(1, Math.max(0, (d - 0.75) / 2.05));
   return MOUND_H * (1 - t) * (1 - t * 0.25) * (1 - t ** 6);
 };
-/** The dirt. `path`: how far it reaches from the base paths into the infield, and how far its corners lie beyond home and the bases on the outside. `home`, `mound` and `infield`: the radius round home, round the middle of the mound, and, for the arc behind the infield, round that too. `back`: how far behind home the two lines meet that the arc ends at. */
+/** The dirt. `path`: how far it reaches from the base paths into the infield, and how far its corners lie beyond home, first and third on the outside. `home`, `mound` and `infield`: the radius round home, round the middle of the mound, and, for the arc behind the infield, round that too. `back`: how far behind home the two lines meet that the arc ends at. */
 export const DIRT = { path: 1.6, home: 3.96, mound: 2.75, infield: 28.96, back: 1.2 };
 /** Index 0 is home, 1-3 the bases. Home is the middle of the plate, where a runner's foot should land. */
 export const BASES = [new THREE.Vector3(0, 0, PLATE_Z / 2), new THREE.Vector3(BASE, 0, -BASE), new THREE.Vector3(0, 0, -2 * BASE), new THREE.Vector3(-BASE, 0, -BASE)];
