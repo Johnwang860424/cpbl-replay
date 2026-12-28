@@ -101,7 +101,7 @@ async function main() {
     if (thrown) calls[calls.length - 1] = `<h1>${thrown.n} ${ranLabel(thrown)}</h1><p>三人出局，${pa.batter} 的打席下一局重新開始<br>${team_}勝率 <b>${(we * 100).toFixed(1)}%</b> → <b>${THREE.MathUtils.clamp((we + pa.wpa) * 100, 0, 100).toFixed(1).replace(/\.0$/, '')}%</b></p>`;
     else calls[calls.length - 1] = `<h1>${pa.batter} ${last.walkoff ? '再見' : ''}${last.walkoff && pa.result === '1B' ? '安打' : labelOf(pa)}</h1><p>${how_}${pa.result === 'HR' ? '，' + (runs > 1 ? `${runs} 分砲` : '陽春砲') : names.length ? `，${names.join('、')} 回本壘得分` : ''}<br>${team_}勝率 <b>${(we * 100).toFixed(1)}%</b> → <b>${THREE.MathUtils.clamp((we + pa.wpa) * 100, 0, 100).toFixed(1).replace(/\.0$/, '')}%</b></p>`;
     $<HTMLSelectElement>('hits').value = String(pa.i);
-    Object.assign(window, { __dbg: { play: last, ab, scene, camera, renderer, LIVE, TOTAL, game, load, get board() { return stadium.board; }, BASES, TAKEN } }); // the scripts in tools/ read these
+    Object.assign(window, { __dbg: { play: last, ab, scene, camera, renderer, LIVE, TOTAL, game, load, get board() { return stadium.board; }, BASES, TAKEN } }); // for the scripts in tools/
   };
 
   let T = resume?.T ?? Number(q.get('t') ?? 0), playing = resume?.playing ?? !q.has('t');

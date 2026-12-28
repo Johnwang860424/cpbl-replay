@@ -8,7 +8,7 @@
 // the pitcher when he bats, or hides the other, or changes ears during a game. Of the catcher and the umpire: whose face comes through his mask,
 // whose eyes do not show through it, and where the catcher's neck, chest guard, arm, mitt or back gets into his, or his mitt into the ground; where his clothes come through his guards, where these stand off him, and where
 // they are pulled out of shape. An empty `wrong` means all is well, as long as `NOT CHECKED` says `none`: in a version of the page that does not tell
-// where the catcher takes a pitch, pitches are not looked at in his mitt or on their way through it.
+// where the catcher takes a pitch, pitches are not looked at in his mitt or on their way through it. The colours of team-mates' gloves are only counted over a whole game.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game). Only games between the two
 // teams on the page: it dresses everybody in their colours.
 // To see that it notices, set one of these first: window.__swap = ["InfieldGlove", "OutfieldGlove"], and whoever wears the one is read as

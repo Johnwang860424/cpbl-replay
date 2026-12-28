@@ -31,7 +31,7 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 | Anything a viewer can see in the 3D picture | `tools/sheet.js` in the browser, at the moments that changed, for left- and right-handed batters |
 | The panels over the picture, or `web/src/style.css` | `npm run compare` in `web/`, then `start('layout')` in its page. If it lists `MISSING GAMES`, convert them (`README.md`), `await rebuild()` and run it again. Explain every difference in the ticket, and fix every overlap and spill that is only in the new version or larger there. For what it lists as `NOT CHECKED`, look at the changed panels at a phone and a desktop size |
 | How anybody moves | `tools/motion.js` in the browser, in parts, until `NOT CHECKED` says `none` and it lists nothing that `main` does not: `npm run compare` serves `main` at `/old/?q=low&t=0` |
-| How the catcher moves | The row above, and `tools/catching.js` and `tools/gear.js` in the browser (dev server), until `wrong` is empty in both |
+| How the catcher moves | The row above, and `tools/catching.js` and `tools/gear.js` in the browser (dev server), until `wrong` is empty and `NOT CHECKED` says `none` in both |
 | Anything in the list `TESTED` in `web/pre-push.mjs` | `npm test` in `web/` |
 | `pipeline/convert.py` | Convert all games again; it validates every one and lists the plate appearances it cannot reconcile |
 | Ball, fielding or running logic (`web/src/plan.ts`, `run.ts`, `diamond.ts`), or `convert.py` | `pipeline/check-plans.mjs` over the whole season |
@@ -41,7 +41,7 @@ When a check fails or hangs, find the cause with `/diagnosing-bugs` before going
 
 The commands are in `README.md`. In the page of `npm run compare`, `start()` only starts a check: ask `result()` until it is no longer `running`, in calls of under two minutes. After a change, `await rebuild()` there instead of starting the command again.
 
-`tools/` has more scripts to paste into the page, for how runners and fielders come to rest (`settle.js`), how batters stand and swing (`batting.js`), how the catcher keeps his feet and gets to each pitch (`catching.js`), blocked views, the scoreboard, the main board, its ribbon and the captions (`scoreboard.js`), who wears what and on which hand, how caps, helmets, masks and guards sit, what they read, which ear a helmet guards, what goes through it at bat and in a celebration, what goes through the catcher's mask, and where a caught ball sits (`gear.js`) and drawing cost: the top of each says what it checks.
+`tools/` has more scripts to paste into the page, for how fielders, catcher and umpire come to rest (`settle.js`), how batters stand and swing (`batting.js`), how the catcher keeps his feet and gets to each pitch (`catching.js`), blocked views, the scoreboard, the main board, its ribbon and the captions (`scoreboard.js`), who wears what and on which hand, how caps, helmets, masks and guards sit, what they read, which ear a helmet guards, what goes through it at bat and in a celebration, what goes through the catcher's mask, and where a caught ball sits (`gear.js`) and drawing cost: the top of each says what it checks.
 
 ## Going live
 

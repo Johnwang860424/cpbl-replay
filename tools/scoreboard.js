@@ -6,9 +6,8 @@
 // intentional walk, how a strikeout ended. Only the name of the result (二壘安打, 滾地出局, ...) is taken from the menu, and on the board and
 // the ribbon the word between 再見 and ！ is not looked at.
 // NOT CHECKED says what could not be looked at: the board and the ribbon in a version of the page that does not tell what they say, and the man
-// the board names when a runner's out ends the inning with the batter still up.
-// `out` has the first 40 faults and `bad` says how many there are. It stops after 95 s: then a line ['STOP', index] in `out` names the last plate
-// appearance it looked at. Set window.__only = [indices] first to look at just those, for instance the rest.
+// the board names when a runner's out ends the inning with the batter still up. After 95 s it stops: then it also names the plate appearances left.
+// `out` has the first 40 faults and `bad` says how many there are. Set window.__only = [indices] first to look at just those, for instance those left.
 async () => { const T0=Date.now(); while(!document.getElementById('load').classList.contains('off')) if(Date.now()-T0>30000) return 'LOADFAIL'; else await new Promise(r=>setTimeout(r,100));
  const S=document.getElementById('hits'), seek=document.getElementById('seek'), out=[]; let n=0; const run=[0,0]; const d0=window.__dbg.game; const T1=Date.now(), skipped=new Set();
  const read=()=>{ const b=document.getElementById('bug'); return [[...b.querySelectorAll('.team b')].map(x=>+x.textContent).join('-'),[...b.querySelectorAll('.bases rect')].map(r=>r.getAttribute('fill')!=='none'?1:0).join(''),b.querySelector('.count').textContent,b.querySelector('.outs').getAttribute('aria-label')].join(' '); };
@@ -33,5 +32,5 @@ async () => { const T0=Date.now(); while(!document.getElementById('load').classL
    else if(ranOut) has(ev.moves.find(v=>v.out).n,label); else { const thrown=pa.events.filter(e=>e.t==='PITCH'), others=came.filter(x=>x!==pa.batter);
     has(pa.batter,won&&pa.result==='1B'?'再見安打':label,...(pa.result==='HR'?[came.length>1?`${came.length} 分砲`:'陽春砲']:others.length?[`${others.join('、')} 回本壘得分`]:[]),
      ...({SO:[{S:'沒有揮棒，被三振',FT:'擦棒被捕，三振出局',FOUL_BUNT:'兩好球後觸擊界外，三振出局'}[thrown.at(-1)?.code]??'揮棒落空'],IBB:[thrown.length?`投 ${thrown.length} 球後故意保送，上一壘`:'未投球，直接上一壘'],HBP:['被投球擊中，上一壘'],uBB:['選到四壞球，上一壘']}[pa.result]??[])); } }
-  if(Date.now()-T1>95000){ out.push(['STOP',id]); break; } }
+  if(Date.now()-T1>95000){ const rest=ids.slice(ids.indexOf(id)+1); if(rest.length) skipped.add(`the time was up before ${rest.join(' ')}`); break; } }
  return {n,out:out.slice(0,40),bad:out.length,'NOT CHECKED':skipped.size?[...skipped]:'none'}; }

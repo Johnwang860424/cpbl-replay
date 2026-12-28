@@ -1,6 +1,6 @@
 // Paste into the page (dev server, opened with &t=0) for the draw calls and triangles of one frame in each of some shots, and the processor time per posed
-// frame (milliseconds, the mean of 60 from the ball's arrival on, in the last plate appearance looked at): `updateMs`, and `lateMs` for what is done once
-// the camera is in place. The shots: tv, just before the ball gets there; fly, 1.2 s after; home, just before the first runner scores; end, the end of
+// frame in the last plate appearance looked at (milliseconds, the mean of 60): `updateMs`, over the first second from the ball's arrival on, and `lateMs`, for
+// what is done once the camera is in place, on the last of those frames. The shots: tv, just before the ball gets there; fly, 1.2 s after; home, just before the first runner scores (the same as end if nobody does); end, the end of
 // live play; side, 2 s into the replay.
 // Set window.__cost = [[index, ["tv","fly","home","end","side"]], ...] first to choose the shots; the
 // plate appearances have to end with a ball in play.

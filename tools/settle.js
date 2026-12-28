@@ -8,7 +8,8 @@
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game); the default is the plate appearances of
 // issue #15. window.__badOnly = true lists only the lines with <<.
 // All of those but the first game are only on the disk of whoever converted them (README.md), not in git: MISSING GAMES lists what is not there, and it goes on without.
-// It stops after 50 s. NOT CHECKED says from where on nothing was looked at then, and which plate appearances did not load; it has to say `none`.
+// It stops after 50 s. NOT CHECKED says from where on nothing was looked at then, and which plate appearances did not load (of a whole game, not those
+// without a result); it has to say `none`.
 async () => { while(!document.getElementById('load').classList.contains('off')) await new Promise(r=>setTimeout(r,100));
  const {clearance}=await import('/src/outline.ts'), beyond=(q)=>-clearance(q.x,q.z).gap;
  const AWAY=-9 /* nowhere near it */, BODY=['Hips','Spine2','Head','LeftArm','RightArm','LeftForeArm','RightForeArm','LeftHand','RightHand','LeftLeg','RightLeg','LeftToeBase','RightToeBase'], FLESH=.1;

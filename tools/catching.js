@@ -1,12 +1,12 @@
-// Paste into the page (dev server, with ?q=low&t=0) to check how the catcher takes every pitch of two games, from the start of the scene until he
-// begins to get up (or, if he stays down, until the scene ends). It lists, in metres:
-// `slides`, how far a foot went along the ground while it was down, all told, in either direction;
+// Paste into the page (dev server, with ?q=low&t=0) to check how the catcher takes every pitch of two games, from the first moment shown until he
+// is up (or, if he stays down, until the shot ends). It lists, in metres:
+// `slides`, how far a foot went along the ground while it was down, all told, in either direction, until he begins to get up;
 // `spot`, how far he crouches from where he did it for the first pitch of all, before the ball is thrown;
 // `off the ball`, how far the pocket of his mitt is from the ball where the page says he takes it (balls nobody hits only; one that hits the batter does not count);
 // `jumps`, the most his hips' speed changes in one frame (m/s), until he is up.
 // `jerks`, the same for the wrist of his glove arm; `flips`, the most that hand turns in one frame (degrees).
 // An empty `wrong` means all is well, as long as `NOT CHECKED` says `none`: a version of the page that does not tell where he takes the ball leaves out
-// `off the ball`. `most` has the worst of each. `steps` has every pitch for which a foot leaves the ground, with where the
+// `off the ball`. `most` has the worst of each. `steps` has every pitch for which a foot leaves the ground before he gets up, with where the
 // mitt goes for it (metres to the side, first base is +, and up), and how far the foot went; `reached` the ones farthest to each side that he went for without.
 // Leaves how far off the ball he was for each pitch he takes in window.__off, to hold against another version's.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game),

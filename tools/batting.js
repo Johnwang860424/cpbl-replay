@@ -1,6 +1,6 @@
-// Paste into the page (dev server) to check how batters stand and swing, at every pitch of two games, from the start of the scene until the swing
-// is over (for the swing with which a right-hander hits singles and ground balls, which walks him out of the box, 0.2 s after he hits the ball; plays on
-// the bases between pitches count as pitches). It lists, in metres:
+// Paste into the page (dev server) to check how batters stand and swing, at every pitch of two games. A ball in play it follows until the swing
+// is over (for the swing with which a right-hander hits singles and ground balls, which walks him out of the box, 0.2 s after he hits the ball), any
+// other pitch from the first moment shown until the scene ends or he drops the bat. Plays on the bases between pitches count as pitches. It lists, in metres:
 // `slides`, how far one foot went along the ground in one go, or both at once while both were down (somebody standing on a foot scores 0), and that counts twice;
 // `leaves the box`, how far a whole foot was outside the lines, which count as inside;
 // `misses the ball`, how far the bat was from a ball it hits, less the thickness of both;
@@ -49,5 +49,5 @@ async () => {
     }
   }
   D.load(D.ab.pa); const kinds = {}; for (const w of wrong) { const k = w.match(/(?<=: )\D+$|(?<=: )\D+/)[0].trim(); (kinds[k] ??= []).push(w); }
-  window.__wrong = wrong; return { scenes, swings, seconds: Math.round((performance.now() - began) / 1000), counts: Object.fromEntries(Object.entries(kinds).map(([k, l]) => [k, l.length])), most, wrong: Object.fromEntries(Object.entries(kinds).map(([k, l]) => [k, l.slice(0, window.__all ? 999 : 8)])) };
+  window.__wrong = wrong; return { scenes, swings, seconds: Math.round((performance.now() - began) / 1000), counts: Object.fromEntries(Object.entries(kinds).map(([k, l]) => [k, l.length])), most, wrong: Object.fromEntries(Object.entries(kinds).map(([k, l]) => [k, l.slice(0, window.__all ? Infinity : 8)])) };
 }

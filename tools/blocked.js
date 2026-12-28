@@ -1,6 +1,6 @@
 // Paste into the page (dev server, opened with &t=0) to list when somebody stands between the camera and its subject (被擋, by whom), and when the subject
-// is out of the picture or at its very edge (出鏡), replays included. It looks every 0.15 s at the key plate appearances. The subject is the runner the shot
-// is about, the fielder or the batter; a shot that follows a ball in the air has none, and is left out.
+// is out of the picture or at its very edge (出鏡; not said while somebody is in the way too), replays included. It looks every 0.15 s at the key plate appearances. The subject is the runner the shot
+// is about, the fielder or the batter; a shot that follows a batted ball has none, and is left out.
 // `out` has for each plate appearance the kind of shot and what is wrong with it, with the first moment (seconds on the scene's own clock) and for how
 // long all told on screen. `lens` is how long each plate appearance lasts (seconds), `sum` all of them, `withCards` the same with a title card before each.
 // Set window.__only = [indices] first to look at just those.
