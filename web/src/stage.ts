@@ -32,7 +32,7 @@ const REACH = 0.82, STAND = [0.62, 1.2] as const, STAND_Z = -0.55, WATCHES = 0.8
 /** How much of what is missing his arms and back make up for, how far his hips go over his feet before the front one has to step, and how far they go at the most (metres). */
 const ARMS = 0.12, SHIFT = 0.12, FAR = 0.32;
 /** Whether the bat goes by a pitch, or touches it. */
-const missed = (ev: Ev) => codeOf(ev)?.bat === 'miss', touched = (ev: Ev) => !missed(ev) && (codeOf(ev)?.bat ?? 'take') !== 'take';
+const missed = (ev: Ev) => codeOf(ev)?.bat === 'miss', touched = (ev: Ev) => ['tip', 'foul', 'fair'].includes(codeOf(ev)?.bat ?? '');
 /** Where the batter stands for the whole of a plate appearance: where the pitches he hits, or failing that the ones he misses, are the least trouble. */
 function standFor(pa: PA) {
   const side = pa.bh === 'L' ? 1 : -1, seen = pa.events.filter((e) => e.t === 'PITCH' && e.x != null), hit = seen.filter(touched), xs = (hit.length ? hit : seen.filter(missed)).map((e) => plateSpot(e).x * side + REACH);

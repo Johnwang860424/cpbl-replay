@@ -11,7 +11,7 @@ export interface PA {
 export interface Game { id: string; season: string; date: string; stadium: string; away: string; home: string; awayScores: string[]; homeScores: string[]; numbers: { away: Record<string, string>; home: Record<string, string> }; key: number[]; pas: PA[] }
 
 /** What the code of a pitch in the game files means. */
-interface Code { /** On the pitch panel. */ said: string; /** What the batter does about it: lets it go, misses, or touches it, into the mitt (tip), foul or fair. */ bat: 'take' | 'miss' | 'tip' | 'foul' | 'fair'; bunt?: true; /** The umpire calls it a strike with his arm, unless it is the third. */ signal?: true; /** In the caption, when it is the third strike. */ out?: string }
+interface Code { /** On the pitch panel. */ said: string; /** What the batter does about it: lets it go, misses, or touches it, into the mitt (tip), foul or fair. */ bat: 'take' | 'miss' | 'tip' | 'foul' | 'fair'; bunt?: true; /** The umpire calls it a strike with his arm, unless it is the third or somebody comes home on it. */ signal?: true; /** In the caption, when it is the third strike. */ out?: string }
 const CODES: Record<string, Code> = {
   B: { said: '壞球', bat: 'take' }, S: { said: '好球', bat: 'take', signal: true, out: '沒有揮棒，被三振' },
   SW: { said: '揮空', bat: 'miss', signal: true, out: '揮棒落空' }, TRY_BUNT: { said: '觸擊落空', bat: 'miss', bunt: true, signal: true, out: '揮棒落空' },
