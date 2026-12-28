@@ -1,4 +1,8 @@
-// Paste into the page (dev server) to check how batters stand and swing, at every pitch of two games. A ball in play it follows until the swing
+// Run `npm run compare` in web/ and call start('batting') in the console of the page it names, then result(): it runs this in the old and in the new version and
+// lists what is wrong only in the new one, then what is there more often or worse, and of the rest only how much there is. start('batting', 'new') looks at
+// the new version only and gives what this gives when it is pasted. Set what is said below about window.__... in that page first.
+// Or paste it into the page (dev server, or old/ and new/ of `npm run compare`). The lines of the box it reads from src/outline.ts of that same version.
+// It checks how batters stand and swing, at every pitch of two games. A ball in play it follows until the swing
 // is over (for the swing with which a right-hander hits singles and ground balls, which walks him out of the box, 0.2 s after he hits the ball), any
 // other pitch until the scene ends or he drops the bat. It begins with the scene or, before the last pitch, with the first moment shown. Plays on the bases between pitches count as pitches. It lists, in metres:
 // `slides`, how far one foot went along the ground in one go, or both at once while both were down (somebody standing on a foot scores 0), and that counts twice;
@@ -13,13 +17,14 @@
 async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
   if (document.getElementById('play').textContent !== '▶') document.getElementById('play').click();
-  const D = window.__dbg, V = D.camera.position.constructor, { squad, teams, hq } = D.ab.last, AtBat = D.ab.constructor, wrong = [], most = {}, DT = 1 / 60, began = performance.now(); let scenes = 0, swings = 0;
-  const { BOX: b0, CHALK } = await import('/src/outline.ts'), HALF = CHALK / 2, BOX = { near: b0.near - HALF, far: b0.far + HALF, front: b0.front - HALF, back: b0.back + HALF }, LIMIT = { slides: 0.16, 'leaves the box': 0, 'misses the ball': 0.01, moves: 0.05, 'lets go': 0.04, jumps: 1.2 }, SIDES = ['Left', 'Right'];
+  const D = window.__dbg, V = D.camera.position.constructor, { squad, teams, hq } = D.ab.last, AtBat = D.ab.constructor, wrong = [], problems = (window.__problems = []) /* the same for the page of npm run compare, which holds two versions against each other */, most = {}, DT = 1 / 60, began = performance.now(); let scenes = 0, swings = 0;
+  const { BOX: b0, CHALK } = await import(new URL('src/outline.ts', document.baseURI).href); if (!b0 || !CHALK) throw new Error('src/outline.ts of this version does not say where the batter\'s boxes and their lines are.');
+  const HALF = CHALK / 2, BOX = { near: b0.near - HALF, far: b0.far + HALF, front: b0.front - HALF, back: b0.back + HALF }, LIMIT = { slides: 0.16, 'leaves the box': 0, 'misses the ball': 0.01, moves: 0.05, 'lets go': 0.04, jumps: 1.2 }, SIDES = ['Left', 'Right'];
   const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   for (const [name, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
     const game = await fetch(`games/${name}.json`).then((r) => r.json());
-    for (const i of only ?? game.pas.map((p) => p.i)) {
-      let ab; try { ab = new AtBat(squad, game, game.pas[i], teams, hq); } catch (e) { if (only || game.pas[i].result) wrong.push(`${name.slice(-2)}#${i}: did not load: ${e.message}`); continue; } let first = null;
+    for (const i of only ?? game.pas.map((p) => p.i)) { window.__progress = `${name.replace('CPBL-2026-', '')} #${i}`;
+      let ab; try { ab = new AtBat(squad, game, game.pas[i], teams, hq); } catch (e) { if (only || game.pas[i].result) { wrong.push(`${name.slice(-2)}#${i}: did not load: ${e.message}`); problems.push({ what: 'did not load', who: `${name.slice(-2)}#${i}`, where: e.message }); } continue; } let first = null;
       for (const s of ab.scenes) {
         const b = s.batter, side = b.mirror ? 1 : -1, play = s.ball !== undefined, clip = (s.swung ?? s.swing)?.clip ?? s.swing, shot = s.shots.find((q) => !q.replay), code = s.pitchEv.code, tc = s.tContact; scenes++; if (clip) swings++;
         const end = play ? (clip === 'hit_single' ? tc + 0.2 : s.tCut - DT) : Math.min(s.tEnd, s.tDrop), hits = play || ['tip', 'foul'].includes(s.deed), found = {}, note = (what, v, t) => { if (v > (found[what]?.v ?? 0)) found[what] = { v, t }; };
@@ -43,7 +48,7 @@ async () => {
         if (clip) { // his hands on the bat, against the same moment of the swing with nothing done to it
           for (const t of [tc - 0.1, tc - 0.03, tc, tc + 0.08]) { const held = at(t).hands, frame = b.actions.get(clip).time * 60 + 1; b.unpin(); b.pose(clip, frame); const bat = b.bone('Bat'); SIDES.forEach((k, j) => note('lets go', held[j].distanceTo(bat.worldToLocal(b.bonePos(k + 'Hand', new V())).multiplyScalar(new V().setFromMatrixScale(bat.matrixWorld).x)), t)); }
         }
-        for (const [what, { v, t }] of Object.entries(found)) { if (clip && v > (most[what]?.[0] ?? 0)) most[what] = [+v.toFixed(3), `${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1}`]; if (v > LIMIT[what]) wrong.push(`${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1} ${b.name} (${game.pas[i].bh}) ${code} ${clip ?? 'no swing'}: ${what} ${v.toFixed(2)} at ${(t - tc).toFixed(2)}`); }
+        for (const [what, { v, t }] of Object.entries(found)) { if (clip && v > (most[what]?.[0] ?? 0)) most[what] = [+v.toFixed(3), `${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1}`]; if (v > LIMIT[what]) { const where = `${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1}`, how = `(${game.pas[i].bh}) ${code} ${clip ?? 'no swing'}`; wrong.push(`${where} ${b.name} ${how}: ${what} ${v.toFixed(2)} at ${(t - tc).toFixed(2)}`); problems.push({ what, who: b.name, where: `${where} ${how} at ${(t - tc).toFixed(2)}`, bad: v, as: v.toFixed(2) }); } }
       }
       ab.dispose(); await new Promise((r) => setTimeout(r));
     }

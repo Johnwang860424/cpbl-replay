@@ -49,12 +49,15 @@ node pipeline/check-plans.mjs <暫存資料夾>
 
 - `await start('compare')`：在背景執行 `tools/compare.js`，把兩版對齊到同一球的同一刻再比。
 - `await start('layout')`：在背景執行 `tools/layout.js`，比較面板的位置，約一分半鐘。
-- `result()`：隨時查進行中、結果或錯誤。
+- `await start('motion')`、`'catching'`、`'gear'`、`'batting'`：在背景先後檢查新舊兩版的全身動作、捕手接球、裝備、打者。結果先列只有新版有的問題，再並排列出新版次數較多或數值較大的，其餘只寫總數；是好是壞由你判斷。舊版跑不起來時會說明原因，照樣給新版的結果。
+- `await start('sheet')`：先設 `window.__sheet`（見工具開頭），把同一時刻的舊版（左）和新版（右）並排在一張畫面裡，`__sheetOff()` 關掉。
+- `await start('motion', 'new')`：只跑新版，後五個工具都可以。
+- `result()`：隨時查進度、結果或錯誤。
 - `await rebuild()`：改完程式後重建新版，不必重啟。建置失敗會說明原因，並保留上一個可用的版本；檢查進行中不能重建。
 
 平常用 4810 埠，被占用時會報錯，不會自動換。要用別的埠，設環境變數 `PORT`：PowerShell 是 `$env:PORT = 4820; npm run compare`，bash 是 `PORT=4820 npm run compare`。
 
-要換比賽或尺寸，先設好 `window.__games`、`window.__sizes`（見工具開頭）。同一頁第二次執行檢查時，網頁會先自己重新載入。執行時把網頁留在最前面。工具也可以照舊整份貼上執行。
+要換比賽、尺寸或畫質，先設好 `window.__games`、`window.__sizes`、`window.__quality`（`'low'` 或 `'high'`；`gear` 和 `sheet` 預設高畫質，`motion`、`catching`、`batting` 預設輕量版；`compare` 和 `layout` 固定用輕量版）。其他設定見工具開頭。同一頁第二次執行檢查時，網頁會先自己重新載入。執行時把網頁留在最前面。工具也可以照舊整份貼上執行：`compare` 和 `layout` 貼在比較頁，其餘貼在開發伺服器或 `/old/`、`/new/` 的頁面。
 
 只在本機、不在 git 裡的比賽（`web/public/games/`），兩版都讀得到。`layout` 預設會看其中兩場字幕和隊名最長的，`CPBL-2026-Challenge-G4` 和 `CPBL-2026-G101`；本機沒有時照樣檢查其餘的，並列在 `MISSING GAMES`。要補上，用上面的 `convert.py` 加 `--write Challenge-G4`、`--write 2026-G101` 轉出，再 `await rebuild()`。`.gitignore` 會擋住它們，不會被提交。
 

@@ -6,6 +6,7 @@ import { get } from 'node:http';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
+import { CHECKS } from './commit-build.mjs';
 import { LIMIT, LOCK, RUN, clone, finish, otherThree, typeError } from './throwaway.mjs';
 
 const title = (t) => (s) => s.replace(/<title>[^<]*/, `<title>${t}`);
@@ -47,7 +48,18 @@ describe('npm run compare', { concurrency: 4 }, () => {
   test('hands its page the checks as they are in the working folder', async () => {
     const c = await clone(); await serving(c, [], async ({ page }) => {
       const top = await page('/'); assert.match(top.type, /text\/html/); assert.match(top.text, /old<\/a>: main \([0-9a-f]{7}\)/);
-      c.edit('tools/layout.js', (s) => `// edited\n${s}`); for (const t of ['layout', 'compare']) assert.equal((await page(`/tools/${t}.js`)).text, readFileSync(join(c.web, `../tools/${t}.js`), 'utf8')); assert.equal((await page('/tools/nothing.js')).status, 404);
+      c.edit('tools/layout.js', (s) => `// edited\n${s}`); assert.deepEqual(CHECKS.toSorted(), ['batting', 'catching', 'compare', 'gear', 'layout', 'motion', 'sheet']); for (const t of CHECKS) assert.equal((await page(`/tools/${t}.js`)).text, readFileSync(join(c.web, `../tools/${t}.js`), 'utf8')); assert.equal((await page('/tools/nothing.js')).status, 404);
+    });
+  });
+  test('hands out the sources of each version as they were when it was built', async () => {
+    const c = await clone(), PLAN = 'web/src/outline.ts', HANDS = 'web/src/hands.json', wide = (n) => (s) => s.replace(/CHALK = [\d.]+/, `CHALK = ${n}`); c.edit(PLAN, wide(0.7)); c.edit(HANDS, () => '{"甲":{"bats":"L","source":"x"}}');
+    /** What a module says, read the way the browser does: with the addresses it names taken from the same server. */
+    const says = async (at, path) => { const r = await ask(at + path); assert.equal(r.status, 200, path); assert.match(r.type, /^text\/javascript/, path); for (const [, from] of r.text.matchAll(/from '([^']+)'/g)) assert.equal((await ask(new URL(from, at + path).href)).status, 200, from); return import(`data:text/javascript,${encodeURIComponent(r.text.replace(/'\/three\/[^']+'/g, `'${import.meta.resolve('three')}'`))}`); };
+    await serving(c, [], async ({ at, page, rebuild }) => {
+      const old = await says(at, '/old/src/outline.ts'), now = await says(at, '/new/src/outline.ts'); assert.equal(old.CHALK, 0.1); assert.equal(now.CHALK, 0.7); assert.equal(now.BOX.near, old.BOX.near);
+      assert.ok((await says(at, '/old/src/hands.json')).default['岳政華']); assert.deepEqual((await says(at, '/new/src/hands.json')).default, { 甲: { bats: 'L', source: 'x' } }); assert.equal((await page('/new/src/nothing.ts')).status, 404);
+      assert.equal((await page('/three/three.core.js')).status, 200, 'what three itself asks for'); assert.equal((await page('/three/nothing.js')).status, 404);
+      c.edit(PLAN, wide(0.8)); assert.equal((await says(at, '/new/src/outline.ts')).CHALK, 0.7, 'before it is told to'); assert.equal((await rebuild()).status, 200); assert.equal((await says(at, '/new/src/outline.ts')).CHALK, 0.8); assert.equal((await says(at, '/old/src/outline.ts')).CHALK, 0.1);
     });
   });
   test('rebuilds the working folder, and keeps the last good one when that fails', async () => {

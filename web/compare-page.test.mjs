@@ -1,0 +1,94 @@
+// What the page of `npm run compare` (compare.html) does: its own script, run here against a few stand-ins for the browser and the server.
+// What the server really answers is in compare.test.mjs. Pictures, memory and whether the site really loads are for the browser.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { describe, test } from 'node:test';
+import vm from 'node:vm';
+
+const SCRIPT = /<script>([^]*)<\/script>/.exec(readFileSync(new URL('./compare.html', import.meta.url), 'utf8'))[1];
+const answer = (text = '', status = 200) => new Response(text, { status }), later = () => { let done; const over = new Promise((r) => { done = r; }); return { over, done }; };
+const until = async (is) => { for (const t0 = Date.now(); !(await is()); await new Promise((r) => setTimeout(r, 5))) assert.ok(Date.now() - t0 < 5000, 'it never came to that'); };
+/** An answer to /check that stays open, and tells when the page lets go of it. */
+const checking = (events) => new Response(new ReadableStream({ start(c) { c.enqueue('go'); events.push('held'); }, cancel() { events.push('released'); } }));
+
+/** The page as it is after loading. `serve` answers what it asks for, by address without the first slash; `frames` says what a version is like once it is in a frame. What survives when it loads itself again is in `store`. */
+function page({ serve = {}, frames = () => ({}), store = new Map(), events = [] } = {}) {
+  const inside = [], window = {
+    fetch: async (url, how) => { events.push(url); const s = serve[url.replace(/^\//, '')]; if (s) return s(how); if (url === '/check') return checking(events); return answer('There is nothing here.', 404); },
+    sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }, location: { reload: () => events.push('reload') }, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
+    performance, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)), clearTimeout, URL, Response,
+    document: {
+      querySelectorAll: () => [...inside], body: { append: (f) => { inside.push(f); events.push(`opened ${f.src ?? f.tag}`); setTimeout(() => f.onload?.(), 0); } },
+      createElement: (tag) => {
+        const f = { tag, style: {}, remove: () => { const i = inside.indexOf(f); if (i >= 0) inside.splice(i, 1); }, getContext: () => ({ scale() {}, fillRect() {} }) }; if (tag !== 'iframe') return f;
+        Object.defineProperty(f, 'contentWindow', { get() { if (!f.w) { const side = f.src.split('/')[1], is = { loaded: true, ...frames(side, f.src) }; f.w = vm.createContext({ side, location: { href: `http://x${f.src}` }, document: { getElementById: (id) => (id === 'load' ? { classList: { contains: () => is.loaded } } : { textContent: is.loaded ? '' : '載入失敗' }) }, __dbg: {}, ...is.has }); f.w.window = f.w; f.w.eval = (s) => vm.runInContext(s, f.w); } return f.w; } });
+        return f;
+      },
+    },
+  };
+  window.window = window; vm.runInContext(SCRIPT, vm.createContext(window)); return { window, events, store, inside, over: async () => { await until(() => window.result().state !== 'running'); return window.result(); } };
+}
+/** What came out of the page is from another realm, which a strict comparison would mind. */
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const tool = (text) => () => answer(`// a tool\n${text}`);
+/** A tool for one version at a time that finds what `found` has for that version. */
+const finds = (found) => ({ 'tools/motion.js': tool(`async () => { window.__problems = ${JSON.stringify(found)}[side]; return { 'NOT CHECKED': 'none', from: side }; }`) });
+const G4 = 'CPBL-2026-TaiwanSeries-G4';
+
+describe('the page of npm run compare', () => {
+  test('runs a check in the background and tells how it goes', async () => {
+    const { over, done } = later(), p = page({ serve: { 'tools/layout.js': tool('async () => { await window.gate; return "well"; }') } }); p.window.gate = over;
+    assert.match(p.window.result().state, /nothing was started/); assert.match(await p.window.start('layout'), /layout is running/); assert.equal(p.window.result().state, 'running'); await assert.rejects(p.window.start('compare'), /layout is still running/);
+    done(); const r = await p.over(); assert.equal(r.state, 'done'); assert.equal(r.found, 'well');
+  });
+
+  test('holds the versions before start() is over, so that no rebuild gets in between, and lets go at the end', async () => {
+    for (const [check, text] of [['layout', 'async () => { const free = await window.hold(); try { await window.gate; } finally { free(); } }'], ['motion', 'async () => { await parent_.gate; return {}; }']]) {
+      const { over, done } = later(), slow = later(), events = [], p = page({ events, serve: { [`tools/${check}.js`]: tool(text), check: async () => { await slow.over; return checking(events); } }, frames: () => ({ has: { parent_: p.window } }) }); p.window.gate = over;
+      let started = false; const going = p.window.start(check).then(() => { started = true; }); await until(() => events.includes('/check')); await new Promise((r) => setTimeout(r, 20)); assert.equal(started, false, `${check}: before the server has said yes`);
+      slow.done(); await going; assert.ok(events.includes('held')); assert.ok(!events.includes('released'), check); done(); assert.equal((await p.over()).state, 'done'); await until(() => events.includes('released'));
+    }
+  });
+  test('starts nothing during a rebuild, and passes on why there is no rebuild', async () => {
+    const refuse = (why) => () => answer(why, 409); let p = page({ serve: { ...finds({ old: [], new: [] }), check: refuse('It is being built.') } }); await assert.rejects(p.window.start('motion'), /being built/); const r = await p.over(); assert.equal(r.state, 'failed'); assert.match(r.error, /being built/); assert.ok(!p.events.some((e) => /^opened/.test(e)));
+    p = page({ serve: { rebuild: refuse('A check is running.') } }); await assert.rejects(p.window.rebuild(), /A check is running/); p = page({ serve: { rebuild: (how) => answer(`Rebuilt by ${how.method}`) } }); assert.equal(await p.window.rebuild(), 'Rebuilt by POST');
+  });
+  test('asks again when a connection fails, four times in all', async () => {
+    const failing = (times) => { let n = 0; return { count: () => n, serve: () => { if (n++ < times) throw new TypeError('Failed to fetch'); return answer('async () => "well"'); } }; };
+    let f = failing(3), p = page({ serve: { 'tools/layout.js': f.serve } }); await p.window.start('layout'); assert.equal((await p.over()).found, 'well'); assert.equal(f.count(), 4);
+    f = failing(9); p = page({ serve: { 'tools/layout.js': f.serve } }); await assert.rejects(p.window.start('layout'), /Failed to fetch/); assert.equal(f.count(), 4); assert.equal(p.window.result().state, 'failed');
+  });
+  test('says why a check failed, takes its frames away and can start another', async () => {
+    const events = [], p = page({ events, serve: { 'tools/layout.js': tool('async () => { document.body.append(document.createElement("iframe")); throw new Error("no luck"); }') } });
+    await p.window.start('layout'); const r = await p.over(); assert.deepEqual([r.state, r.error], ['failed', 'no luck']); assert.equal(p.inside.length, 0); assert.match(await p.window.start('layout'), /starts in a moment/);
+    const q = page(); await assert.rejects(q.window.start('nothing'), /no check called nothing.*compare, layout, motion, catching, gear, batting, sheet/); assert.equal(q.window.result().state, 'failed');
+  });
+  test('loads itself again before a second check, and then goes on with what was asked', async () => {
+    const serve = finds({ old: [], new: [] }), store = new Map(), p = page({ serve, store }); await p.window.start('motion'); await p.over(); assert.ok(!p.events.includes('reload'));
+    p.window.__games = [[G4, [3]]]; p.window.__quality = 'high'; assert.match(await p.window.start('motion', 'new'), /starts in a moment/); assert.equal(p.window.result().state, 'running'); await until(() => p.events.includes('reload')); assert.equal(p.events.filter((e) => /tools/.test(e)).length, 1, 'not before it is loaded again');
+    const next = page({ serve, store }), r = await next.over(); assert.deepEqual(plain(r.found), { 'TaiwanSeries-G4': { 'NOT CHECKED': 'none', from: 'new' } }); assert.deepEqual(next.events.filter((e) => /^opened/.test(e)), [`opened /new/?q=high&t=0&game=${G4}`]); assert.match(page({ serve, store }).window.result().state, /nothing was started/, 'only once');
+  });
+  test('holds the problems of both versions against each other', async () => {
+    const at = (what, who, where, bad, more) => ({ what, who, where, bad, as: `${bad.toFixed(1)} m`, ...more });
+    const old = [at('slides', '甲', '#1', 1), at('slides', '乙', '#1', 1), at('slides', '丙', '#1', 1), at('slides', '丁', '#1', 2), at('slides', '戊', '#1', 1), at('jumps', '己', '#1', 1)];
+    const now = [at('slides', '甲', '#1', 1.01), at('slides', '乙', '#1', 1), at('slides', '乙', '#2', 0.5), at('slides', '丙', '#3', 3), at('slides', '丁', '#1', 1), at('jumps', '戊', '#7', 1, { n: 4 }), at('jumps', '己', '#1', 0.5, { n: 3 })];
+    const p = page({ serve: finds({ old, new: now }) }); p.window.__games = [G4]; await p.window.start('motion'); const r = await p.over(); assert.equal(r.state, 'done', r.error); const { seconds, ...found } = plain(r.found);
+    assert.deepEqual(Object.keys(found), ['NOT CHECKED', 'only in the new version', 'more often or worse in the new version', 'how many others']); assert.deepEqual(found, {
+      'NOT CHECKED': 'none', 'only in the new version': { jumps: ['戊: 4 times, worst 1.0 m in #7'] },
+      'more often or worse in the new version': { slides: ['乙: old 1 time, worst 1.0 m in #1 | new 2 times, worst 1.0 m in #1', '丙: old 1 time, worst 1.0 m in #1 | new 1 time, worst 3.0 m in #3'], jumps: ['己: old 1 time, worst 1.0 m in #1 | new 3 times, worst 0.5 m in #1'] },
+      'how many others': { 'as in the old one': 1, 'less often or less bad': 1, 'only in the old one': 1 },
+    });
+  });
+  test('tells why a tool does not run in the old version, and what it finds in the new one all the same', async () => {
+    const serve = { 'tools/gear.js': tool('async () => { if (side === "old") throw new Error("nobody wears anything"); return { wrong: {} }; }') };
+    let p = page({ serve }); await p.window.start('gear'); assert.deepEqual(plain((await p.over()).found), { old: 'could not be checked: nobody wears anything', new: { wrong: {} } }); assert.equal(p.inside.length, 0);
+    p = page({ serve: { 'tools/gear.js': tool('async () => ({ wrong: {} })') }, frames: (side) => ({ loaded: side === 'new' }) }); await p.window.start('gear'); const r = await p.over(); assert.match(r.found.old, /could not be checked: it did not load .*載入失敗/); assert.deepEqual(plain(r.found.new), { wrong: {} });
+    p = page({ serve: { 'tools/gear.js': tool('async () => { if (side === "new") throw new Error("nobody wears anything"); }') } }); await p.window.start('gear'); assert.match((await p.over()).error, /new\/: nobody wears anything/);
+  });
+  test('tells how far it is', async () => {
+    const { over, done } = later(), p = page({ serve: { 'tools/motion.js': tool('async () => { window.__progress = "3 of 9"; await gate; return {}; }') }, frames: () => ({ has: { gate: over } }) }); await p.window.start('motion'); await until(() => /3 of 9/.test(p.window.result().progress)); assert.match(p.window.result().progress, /^new\/ TaiwanSeries-G4: 3 of 9$/); done(); assert.equal('progress' in (await p.over()), false);
+  });
+  test('takes only what a tool can do as the second word', async () => {
+    const p = page(); await assert.rejects(p.window.start('layout', 'new'), /needs both versions/); await assert.rejects(p.window.start('gear', 'old'), /only be 'new', not old/); assert.match(p.window.result().state, /nothing was started/);
+  });
+});

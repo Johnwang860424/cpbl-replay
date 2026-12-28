@@ -1,24 +1,65 @@
 <!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>compare</title>
-<p>In the console: <code>await start('layout')</code> or <code>await start('compare')</code>, then <code>result()</code> at any time. <code>await rebuild()</code> after a change.</p>
+<p>In the console: <code>await start('compare')</code>, or <code>'layout'</code>, <code>'motion'</code>, <code>'catching'</code>, <code>'gear'</code>, <code>'batting'</code>, <code>'sheet'</code>, then <code>result()</code> at any time. <code>await start('motion', 'new')</code> looks at the new version only, for the last five. <code>await rebuild()</code> after a change.</p>
 <p><a href="old/">old</a>: {{old}}</p><p><a href="new/">new</a>: the working folder</p>
 <script>
-  // The page of `npm run compare`: see compare.mjs. A tool is a file with one function in it, so it can be pasted here as well.
+  // The page of `npm run compare`: see compare.mjs. A tool is a file with one function in it. compare and layout look at both versions and can be pasted here as well; the others look at the page they are in.
   let last = null, held;
+  /** The tools that look at one version, and the quality they see it in. */
+  const ALONE = { motion: 'low', catching: 'low', gear: 'high', batting: 'low', sheet: 'high' };
+  /** What can be set here before start(), as the tools explain; `__quality` ('low' or 'high') is instead of the quality above. */
+  const OPTIONS = ['__games', '__sizes', '__quality', '__only', '__part', '__lastOnly', '__all', '__sheet', '__who', '__swap', '__dye', '__shift', '__flip', '__swell', '__turn', '__bow', '__fat'];
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), named = (g) => g.replace('CPBL-2026-', '');
   /** fetch, tried again: where something filters local connections, one in a hundred new ones or more is cut off. */
   window.get = async (url, how) => { for (let i = 1; ; i++) try { return await fetch(url, how); } catch (e) { if (i === 4) throw e; await new Promise((r) => setTimeout(r, 100 * i)); } };
   /** Holds both versions in place until the function it returns is called, or this page goes. The tools call it, so that pasting one is as safe. */
   window.hold = () => (held = (async () => { const r = await get('/check'); if (!r.ok) throw new Error(await r.text()); const open = r.body.getReader(); return window.release = () => { open.cancel(); }; /* on the window too: nobody may tidy away the connection meanwhile */ })());
-  window.start = async (check) => {
+  /** A version in a frame, loaded and, unless it has to go on drawing, stopped. Tried again when it fails or hangs, as a local connection now and then does. */
+  const bring = async (side, game, quality, draws) => { for (let i = 1; ; i++) { const f = document.createElement('iframe'); try { return await enter(f, side, game, quality, draws); } catch (e) { f.remove(); if (i === 3) throw e; } } };
+  const enter = async (f, side, game, quality, draws) => {
+    f.style.cssText = `position:fixed;left:0;top:0;border:0;${draws ? `width:${innerWidth}px;height:${innerHeight}px` : 'width:480px;height:270px'}`; f.src = `/${side}/?q=${quality}&t=0&game=${game}`; document.body.append(f); await Promise.race([new Promise((r) => { f.onload = r; }), sleep(8000)]);
+    const w = f.contentWindow, $ = (id) => w.document.getElementById(id), t0 = performance.now(); while (!$('load')?.classList.contains('off')) { if (!$('load') || /失敗|找不到/.test($('loadText')?.textContent) || performance.now() - t0 > 30000) throw new Error(`it did not load ${game}: ${$('loadText')?.textContent ?? 'nothing came'}`); await sleep(50); }
+    if (!w.__dbg) throw new Error('it has no window.__dbg to read from'); if (!draws) w.requestAnimationFrame = () => 0; /* the tool moves the scenes itself */ w.fetch = (url, how) => get(new URL(url, w.location.href).href, how); return { f, w };
+  };
+  /** Runs a tool in a version. What it says itself is in `found`, by game when it takes a frame for each, and every problem it lists in `problems`: { what, who, where, bad: how bad, as: how that is written, n: how often (1) }. */
+  const look = async (mine, check, text, side, paper) => {
+    const t0 = performance.now(), games = (window.__games ?? ['CPBL-2026-TaiwanSeries-G4', 'CPBL-2026-TaiwanSeries-G2']).map((g) => [g].flat()), found = {}, problems = [];
+    for (const [game, only] of check === 'motion' ? games : games.slice(0, 1)) for (let i = 1; ; i++) {
+      const { f, w } = await bring(side, game, window.__quality ?? ALONE[check], check === 'sheet'); for (const o of OPTIONS) if (window[o] !== undefined) w[o] = window[o]; w.__patience = Infinity; w.__paper = paper; if (check === 'motion' && only) w.__only = only;
+      mine.at = () => `${side}/${check === 'motion' ? ` ${named(game)}` : ''}: ${w.__progress ?? 'starting'}`;
+      try { found[named(game)] = JSON.parse(JSON.stringify(await w.eval(`(${text}\n)`)())); problems.push(...JSON.parse(JSON.stringify(w.__problems ?? []))); f.remove(); break; } catch (e) { f.remove(); if (i === 3 || !/imported module/.test(e?.message)) throw e; } // a source that did not come is only asked for again by a page that is loaded again
+    }
+    return { found: check === 'motion' ? found : Object.values(found)[0], problems, unchecked: Object.values(found).map((r) => r['NOT CHECKED'] ?? 'none').filter((t) => t !== 'none').join('; ') || 'none', seconds: Math.round((performance.now() - t0) / 1000) };
+  };
+  /** The problems of both versions, put together by what is wrong and with whom: first those only the new one has, then those it has more often or worse; of the rest only how many. */
+  const against = (old, now) => {
+    const sum = (list) => { const all = new Map(); for (const { what, who, where, bad = 0, as = '', n = 1 } of list) { const k = `${what}|${who}`, g = all.get(k); if (!g) all.set(k, { what, who, n, bad, as, where }); else { g.n += n; if (bad > g.bad) Object.assign(g, { bad, as, where }); } } return all; };
+    const a = sum(old), b = sum(now), fresh = [], worse = [], rest = { 'as in the old one': 0, 'less often or less bad': 0, 'only in the old one': [...a.keys()].filter((k) => !b.has(k)).length }, tell = (g) => `${g.n} time${g.n > 1 ? 's' : ''}, ${g.as ? `worst ${g.as} in` : 'first in'} ${g.where}`;
+    for (const [k, g] of b) { const o = a.get(k), more = o && g.n > o.n, deeper = o && g.bad > o.bad && g.as !== o.as; if (!o) fresh.push({ ...g, line: `${g.who}: ${tell(g)}` }); else if (more || deeper) worse.push({ ...g, line: `${g.who}: old ${tell(o)} | new ${tell(g)}` }); else rest[g.n === o.n && g.as === o.as ? 'as in the old one' : 'less often or less bad']++; }
+    window.__compared = { fresh, worse }; // all of them, where the lists are cut short
+    const list = (l) => (l.length ? Object.fromEntries(Object.entries(Object.groupBy(l, (g) => g.what)).map(([what, x]) => { x.sort((p, q) => q.n - p.n || q.bad - p.bad); return [what, [...x.slice(0, 8).map((g) => g.line), ...(x.length > 8 ? [`and ${x.length - 8} more: ${x.slice(8).map((g) => g.who).join(', ')}`] : [])]]; })) : 'none');
+    return { 'only in the new version': list(fresh), 'more often or worse in the new version': list(worse), 'how many others': rest };
+  };
+  /** Runs a tool for one version in both, or only in the new one. The new one comes first, as without it there is nothing to tell. */
+  const each = async (mine, check, text, only) => { const free = await hold(); try { // no rebuild meanwhile
+    let sheet; if (check === 'sheet') { sheet = document.createElement('canvas'); const g = sheet.getContext('2d'); sheet.width = innerWidth * devicePixelRatio; sheet.height = innerHeight * devicePixelRatio; g.fillRect(0, 0, sheet.width, sheet.height); }
+    const paper = (nth) => sheet && { sheet, nth, of: only ? 1 : 2, name: only ? '' : ['old', 'new'][nth] };
+    const now = await look(mine, check, text, 'new', paper(only ? 0 : 1)).catch((e) => { throw new Error(`new/: ${e?.message ?? e}`); }), old = only ? null : await look(mine, check, text, 'old', paper(0)).catch((e) => { document.querySelectorAll('iframe').forEach((f) => f.remove()); return { failed: `could not be checked: ${e?.message ?? e}` }; });
+    if (sheet) { window.__sheetOff?.(); sheet.style.cssText = `position:fixed;inset:0;z-index:99999;width:${innerWidth}px;height:${innerHeight}px`; document.body.append(sheet); window.__sheetOff = () => sheet.remove(); }
+    if (only) return now.found; if (old.failed || sheet) return { old: old.failed ?? old.found, new: now.found }; window.__found = { old: old.found, new: now.found };
+    return { 'NOT CHECKED': now.unchecked === old.unchecked ? now.unchecked : `new: ${now.unchecked}; old: ${old.unchecked}`, ...against(old.problems, now.problems), seconds: { old: old.seconds, new: now.seconds } };
+  } finally { free(); } };
+  window.start = async (check, only) => {
+    if (only !== undefined && (only !== 'new' || !ALONE[check])) throw new Error(ALONE[check] ? `The second word can only be 'new', not ${only}.` : `${check} takes no second word: it needs both versions.`);
     if (last?.state === 'running') throw new Error(`${last.check} is still running. See result().`);
     if (last) { // the frames of a check stay in memory while a debugger looks on, some 2 GB of them, until the page is loaded again: without that the third check takes ten times as long
-      sessionStorage.setItem('next', JSON.stringify({ check, games: window.__games, sizes: window.__sizes })); last = { check, state: 'running', began: performance.now() }; setTimeout(() => location.reload(), 200); return `${check} starts in a moment, once this page has loaded itself again. See result().`;
+      sessionStorage.setItem('next', JSON.stringify({ check, only, set: Object.fromEntries(OPTIONS.map((o) => [o, window[o]])) })); last = { check, state: 'running', began: performance.now() }; setTimeout(() => location.reload(), 200); return `${check} starts in a moment, once this page has loaded itself again. See result().`;
     }
-    const mine = last = { check, state: 'running', began: performance.now() }, end = (more) => { Object.assign(mine, more, { took: performance.now() - mine.began }); document.querySelectorAll('iframe').forEach((f) => f.remove()); }; // a check that fails leaves its frames
-    let run; try { const r = await get(`/tools/${check}.js`); if (!r.ok) throw new Error(`There is no check called ${check}: use layout or compare.`); run = (0, eval)(`(${await r.text()}\n)`); } catch (e) { end({ state: 'failed', error: e.message }); throw e; }
+    const mine = last = { check, state: 'running', began: performance.now() }, end = (more) => { Object.assign(mine, more, { took: performance.now() - mine.began, at: undefined /* it holds on to a frame */ }); document.querySelectorAll('iframe').forEach((f) => f.remove()); }; // a check that fails leaves its frames
+    let run; try { const r = await get(`/tools/${check}.js`); if (!r.ok) throw new Error(`There is no check called ${check}: use compare, layout, ${Object.keys(ALONE).join(', ')}.`); const text = await r.text(); run = ALONE[check] ? () => each(mine, check, text, only) : (0, eval)(`(${text}\n)`); } catch (e) { end({ state: 'failed', error: e.message }); throw e; }
     run().then((found) => end({ state: 'done', found }), (e) => end({ state: 'failed', error: e?.message ?? String(e) }));
     await held; /* or a rebuild asked for right after this could still come first */ return `${check} is running. See result().`;
   };
-  window.result = () => { if (!last) return { state: 'nothing was started since this page was loaded' }; const { began, took, ...r } = last; return { ...r, seconds: Math.round((took ?? performance.now() - began) / 1000) }; };
+  window.result = () => { if (!last) return { state: 'nothing was started since this page was loaded' }; const { began, took, at, ...r } = last; return { ...r, ...(at && r.state === 'running' ? { progress: at() } : {}), seconds: Math.round((took ?? performance.now() - began) / 1000) }; };
   window.rebuild = async () => { const r = await get('/rebuild', { method: 'POST' }), text = await r.text(); if (!r.ok) throw new Error(text); return text; };
-  const next = JSON.parse(sessionStorage.getItem('next')); sessionStorage.removeItem('next'); if (next) { if (next.games) window.__games = next.games; if (next.sizes) window.__sizes = next.sizes; window.start(next.check).catch(() => {}); /* result() tells */ }
+  const next = JSON.parse(sessionStorage.getItem('next')); sessionStorage.removeItem('next'); if (next) { Object.assign(window, next.set); window.start(next.check, next.only).catch(() => {}); /* result() tells */ }
 </script>

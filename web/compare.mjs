@@ -3,8 +3,10 @@
 //   npm run compare <commit>    another commit at /old/
 // It uses port 4810, or the one in the environment variable PORT (0: any free one), and stops when that is taken.
 // In the console of the page it names (compare.html):
-//   await start('layout')       runs tools/layout.js in the background, start('compare') tools/compare.js, each as it is in the working folder now
-//   result()                    whether it is still running, what it found, or why it failed
+//   await start('compare')      runs tools/compare.js in the background, as it is in the working folder now; the others are in CHECKS (commit-build.mjs).
+//                               compare and layout look at both versions at once, the others are run in one after the other and their findings held against each other
+//   await start('motion', 'new')  runs one of those others in the new version only
+//   result()                    whether it is still running and how far it is, what it found, or why it failed
 //   await rebuild()             builds the working folder again and serves that at /new/; when it cannot be built it says why, and /new/ stays as it was
 // Both versions get the models that were here at the last build, so what a change of models does never shows.
 // No version is replaced while a check runs, and no check starts during a rebuild. Games that are only on this disk
@@ -13,14 +15,19 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { stripTypeScriptTypes } from 'node:module';
 import { extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, checkout, firstFew, otherModels, otherPackages, scratch } from './commit-build.mjs';
+import { CHECKS, build, checkout, firstFew, otherModels, otherPackages, scratch } from './commit-build.mjs';
 
 const HERE = fileURLToPath(new URL('./', import.meta.url)), PORT = process.env.PORT || '4810', name = process.argv[2] ?? 'main';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.glb': 'model/gltf-binary' };
 const stop = (why) => { console.error(`\ncompare: ${why}\n`); process.exit(1); };
 const load = (dir) => new Map(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => { const path = join(f.parentPath, f.name); return [path.slice(dir.length + 1).replaceAll('\\', '/'), readFileSync(path)]; }));
+/** A built version with its sources, as they were for it, beside it at src/: some tools read them. */
+const withSources = (out, web) => { const files = load(out); for (const [path, body] of load(join(web, 'src'))) files.set(`src/${path}`, body); return files; };
+/** A source as a module that a browser can load. */
+const asModule = (path, text) => (path.endsWith('.json') ? `export default ${text}` : stripTypeScriptTypes(text).replaceAll("from 'three'", "from '/three/three.module.js'"));
 const lock = () => readFileSync(join(HERE, 'package-lock.json'), 'utf8');
 
 if (!/^\d{1,5}$/.test(PORT) || PORT > 65535) stop(`PORT has to be a number from 0 to 65535, not ${PORT}.`);
@@ -35,7 +42,7 @@ const modelsAreHere = (names) => { const gone = [...new Set(names)].filter((n) =
 const rebuild = async () => {
   if (lock() !== locked) throw new Error('package-lock.json has changed since the old version was built. Stop this and run "npm run compare" again.');
   packagesFit('The working folder', HERE); modelsAreHere(otherModels(HERE)); const { top, tidy } = scratch(), out = join(top, 'new');
-  let next; try { await build(HERE, out); next = load(out); } finally { tidy(); } served.new = next;
+  let next; try { await build(HERE, out); next = withSources(out, HERE); } finally { tidy(); } served.new = next;
 };
 const server = createServer(async (q, r) => {
   const say = (code, text) => r.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(text), send = (path, body) => (body ? r.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'content-length': body.length, 'cache-control': 'no-store' }).end(body) : say(404, 'There is nothing here.'));
@@ -51,8 +58,10 @@ const server = createServer(async (q, r) => {
     try { await rebuild(); rebuilding = false; console.log('compare: /new/ is the working folder as it was just now.'); return say(200, `Rebuilt in ${((performance.now() - t0) / 1000).toFixed(1)} s: /new/ is the working folder as it was just now.`); } catch (e) { rebuilding = false; console.error(`compare: /new/ stays as it was. ${e.message}`); return say(500, `/new/ stays as it was. ${e.message}`); }
   }
   if (path === '/') return send('index.html', Buffer.from(readFileSync(join(HERE, 'compare.html'), 'utf8').replace('{{old}}', () => `${name.replace(/[&<]/g, '')} (${commit.slice(0, 7)})`)));
-  const tool = /^\/tools\/((?:compare|layout)\.js)$/.exec(path)?.[1]; if (tool) return send(tool, readFileSync(join(HERE, '../tools', tool)));
-  const [, side, rest] = /^\/(old|new)\/(.*)$/.exec(path) ?? [], file = rest === '' || rest?.endsWith('/') ? `${rest}index.html` : rest; return side ? send(file, find(side, file)) : say(404, 'There is nothing here.');
+  const tool = /^\/tools\/(\w+)\.js$/.exec(path)?.[1]; if (CHECKS.includes(tool)) return send(`${tool}.js`, readFileSync(join(HERE, `../tools/${tool}.js`)));
+  const three = /^\/three\/(three\.(?:module|core)\.js)$/.exec(path)?.[1]; if (three) return send(three, readFileSync(join(HERE, 'node_modules/three/build', three))); // for src/: both versions have the same packages
+  const [, side, rest] = /^\/(old|new)\/(.*)$/.exec(path) ?? [], file = rest === '' || rest?.endsWith('/') ? `${rest}index.html` : rest; if (/^src\/.*\.(ts|json)$/.test(file) && find(side, file)) try { return send('module.js', Buffer.from(asModule(file, `${find(side, file)}`))); } catch (e) { return say(500, `${file} cannot be loaded by itself: ${e.message}`); }
+  return side ? send(file, find(side, file)) : say(404, 'There is nothing here.');
 });
 server.keepAliveTimeout = 0; // never closes an idle connection: the browser does not always notice, and what it then asks for on that one never comes
 await new Promise((done) => server.once('error', (e) => stop(e.code === 'EADDRINUSE' ? `port ${PORT} is taken, probably by another compare. Stop that one first, or choose another port with the environment variable PORT.` : e.message)).listen(+PORT, '127.0.0.1', done)); // before the work, not after
@@ -65,7 +74,7 @@ try {
   console.log(`compare: building ${name} (${commit.slice(0, 7)}) and the working folder…`);
   const built = await Promise.allSettled([build(web), build(HERE, out)]), bad = built.findIndex((b) => b.reason); // both have to be over before the folder can go
   if (bad >= 0) throw new Error(`${[name, 'The working folder'][bad]}: ${built[bad].reason.message}`);
-  served.old = load(join(web, 'dist')); served.new = load(out); tidy();
+  served.old = withSources(join(web, 'dist'), web); served.new = withSources(out, HERE); tidy();
 } catch (e) { stop(e.message); }
 rebuilding = false;
-console.log(`compare: ready. Open ${AT}/ and run await start('layout') or await start('compare') there, then result(), and await rebuild() after a change.\n  old  ${AT}/old/\n  new  ${AT}/new/\nCtrl-C to stop.`);
+console.log(`compare: ready. Open ${AT}/ and run await start('compare') there, or 'layout', 'motion', 'catching', 'gear', 'batting' or 'sheet', then result(), and await rebuild() after a change.\n  old  ${AT}/old/\n  new  ${AT}/new/\nCtrl-C to stop.`);

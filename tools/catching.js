@@ -1,4 +1,8 @@
-// Paste into the page (dev server, with ?q=low&t=0) to check how the catcher takes every pitch of two games, from the first moment shown until he
+// Run `npm run compare` in web/ and call start('catching') in the console of the page it names, then result(): it runs this in the old and in the new version and
+// lists what is wrong only in the new one, then what is there more often or worse, and of the rest only how much there is. start('catching', 'new') looks at
+// the new version only and gives what this gives when it is pasted. Set what is said below about window.__... in that page first.
+// Or paste it into the page (dev server, or old/ and new/ of `npm run compare`, with ?q=low&t=0).
+// It checks how the catcher takes every pitch of two games, from the first moment shown until he
 // is up (or, if he stays down, until the shot ends). It lists, in metres:
 // `slides`, how far a foot went along the ground while it was down, all told, in either direction, until he begins to get up;
 // `spot`, how far he crouches from where he did it for the first pitch of all, before the ball is thrown;
@@ -14,12 +18,12 @@
 async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
   if (document.getElementById('play').textContent !== '▶') document.getElementById('play').click();
-  const D = window.__dbg, { TAKEN } = D, V = D.camera.position.constructor, { squad, teams, hq } = D.ab.last, AtBat = D.ab.constructor, wrong = [], most = {}, steps = [], reached = [null, null], DT = 1 / 60, began = performance.now(); let pitches = 0, spot = null, rise; window.__off = [];
+  const D = window.__dbg, { TAKEN } = D, V = D.camera.position.constructor, { squad, teams, hq } = D.ab.last, AtBat = D.ab.constructor, wrong = [], problems = (window.__problems = []) /* the same for the page of npm run compare, which holds two versions against each other */, most = {}, steps = [], reached = [null, null], DT = 1 / 60, began = performance.now(); let pitches = 0, spot = null, rise; window.__off = [];
   const LIMIT = { slides: 0.02, spot: 0.01, 'off the ball': 0.19 /* one along the ground is out of reach of a mitt that stays above it */, jumps: 1, jerks: 4, flips: 45 }, SIDES = ['Left', 'Right'], flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), r2 = (x) => +x.toFixed(2);
   for (const [name, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
     const game = await fetch(`games/${name}.json`).then((r) => r.json());
-    for (const i of only ?? game.pas.map((p) => p.i)) {
-      let ab; try { ab = new AtBat(squad, game, game.pas[i], teams, hq); } catch (e) { if (only || game.pas[i].result) wrong.push(`${name.slice(-2)}#${i}: did not load: ${e.message}`); continue; }
+    for (const i of only ?? game.pas.map((p) => p.i)) { window.__progress = `${name.replace('CPBL-2026-', '')} #${i}`;
+      let ab; try { ab = new AtBat(squad, game, game.pas[i], teams, hq); } catch (e) { if (only || game.pas[i].result) { wrong.push(`${name.slice(-2)}#${i}: did not load: ${e.message}`); problems.push({ what: 'did not load', who: `${name.slice(-2)}#${i}`, where: e.message }); } continue; }
       for (const s of ab.scenes) {
         if (!s.pitch) continue; pitches++;
         const C = s.catcher, play = s.ball !== undefined, code = s.pitchEv.code, shot = s.shots.find((q) => !q.replay), caught = !play && !['foul', 'hurt'].includes(s.deed), tc = s.tContact, where = `${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1} ${code} mitt to ${r2(s.mittAt.x)} ${r2(s.mittAt.y)}`;
@@ -39,7 +43,7 @@ async () => {
         }
         if (caught && TAKEN) { const got = s.pitch.arrive + s.pitch.beyond(TAKEN); s.update(got, D.camera); const off = C.pocket(new V()).distanceTo(s.pitch.pos(got, new V())); note('off the ball', off, got); window.__off.push([where, +off.toFixed(3)]); }
         if (went) steps.push(`${where}: ${r2(went)}`); else { const k = s.mittAt.x > 0 ? 1 : 0; if (!reached[k] || Math.abs(s.mittAt.x) > Math.abs(reached[k].x)) reached[k] = { x: s.mittAt.x, where }; }
-        for (const [what, { v, t }] of Object.entries(found)) { if (v > (most[what]?.v ?? 0)) most[what] = { v, where: `${where} at ${r2(t - tc)}` }; if (v > LIMIT[what]) wrong.push(`${what} ${v.toFixed(3)}: ${where} at ${r2(t - tc)}`); }
+        for (const [what, { v, t }] of Object.entries(found)) { if (v > (most[what]?.v ?? 0)) most[what] = { v, where: `${where} at ${r2(t - tc)}` }; if (v > LIMIT[what]) { wrong.push(`${what} ${v.toFixed(3)}: ${where} at ${r2(t - tc)}`); problems.push({ what, who: C.name, where: `${where} at ${r2(t - tc)}`, bad: v, as: v.toFixed(3) }); } }
       }
       ab.dispose?.(); await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
     }
