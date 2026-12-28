@@ -102,7 +102,6 @@ for sx in (1, -1):
         ax = leg_axis(Vector((0.1 * sx, 0, z))); row = []
         for k in range(SEG):
             d = Vector((math.cos(2 * math.pi * k / SEG), math.sin(2 * math.pi * k / SEG), 0))
-            hs = [h for h in (t.ray_cast(ax, d, 0.3) for t in (t_short, t_low)) if h[0]]
             hit_s = t_short.ray_cast(ax, d, 0.3)[3]; hit_l = t_low.ray_cast(ax, d, 0.3)[3]
             low = (hit_l or 0.07) + 0.016
             f = smooth(hem - 0.02, hem + 0.15, z)          # baggy thigh -> fitted calf

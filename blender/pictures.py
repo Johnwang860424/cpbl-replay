@@ -1,4 +1,4 @@
-"""Drawing the pictures worn on gear: how light a surface is, and its fine relief, as arrays in centimetres."""
+"""Drawing the pictures worn on gear, how light a surface is and its fine relief, as arrays in centimetres; and materials that wear pictures, gear or skin. `ramp` and `bump` take any unit."""
 import bpy
 import numpy as np
 from rig import material

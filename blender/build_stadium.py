@@ -93,8 +93,9 @@ def loft(name, ring, profile, material, px_per_m=11, u0=0.0):
 
 
 CONC, RISE = mat("concrete", "#5b626e"), mat("riser", "#4a515c")
+LEDGE = TIERS[0]["y"] - 0.9      # how high the front of the lower deck starts, and the ledge behind the wall in foul ground ends
 for t, T in enumerate(TIERS):
-    prof = [(T["g"], T["y"] - (0.9 if t == 0 else T["rise"]))]
+    prof = [(T["g"], LEDGE if t == 0 else T["y"] - T["rise"])]
     for r in range(T["rows"]):
         g, z = T["g"] + r * TREAD, T["y"] + r * T["rise"]
         prof += [(g, z), (g + TREAD, z)]
@@ -106,7 +107,6 @@ loft("WallFoul", P["foul"], [(0, 0.0), (0, WALL["foul"])], mat("wall", "#17386b"
 CAP = 0.04      # how far the padding on top sticks up
 loft("CapOF", P["fence"], [(-0.05, WALL["fence"] - 0.08), (-0.05, WALL["fence"] + CAP), (0.42, WALL["fence"] + CAP)], mat("cap", "#e2aa10"), 14)
 loft("CapFoul", P["foul"], [(-0.05, WALL["foul"] - 0.08), (-0.05, WALL["foul"] + CAP), (0.42, WALL["foul"] + CAP)], mat("cap", "#e2aa10"), 14)
-LEDGE = WALL["foul"] + 0.1      # how high its back edge is in foul ground, where the rail stands
 loft("LedgeOF", P["fence"], [(0.42, WALL["fence"] + CAP), (TIERS[0]["g"], TIERS[0]["y"])], CONC, 9)
 loft("LedgeFoul", P["foul"], [(0.42, WALL["foul"] + CAP), (TIERS[0]["g"], LEDGE)], CONC, 9)
 # club level between the decks: back wall, glazing, LED band, underside of the upper deck
@@ -156,7 +156,7 @@ def obj(name, bm, m, smooth=False, props_=True):
     return o
 
 
-def box(size, M, m, name="box", cuts=0, bevel=0.0):
+def box(size, M, m, name="box", cuts=0):
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1)
     bmesh.ops.scale(bm, vec=size, verts=bm.verts)
     if cuts:     # split long edges so vertex lighting has something to hold on to
@@ -180,12 +180,11 @@ def tube(a, b, r, m, seg=6, name="tube", cuts=0):
     return obj(name, bm, m, True)
 
 
-STEEL, DARK, WHITE = mat("steel", "#aeb6c2"), mat("dark", "#1b2029"), mat("white", "#d9dce0")
+STEEL, DARK = mat("steel", "#aeb6c2"), mat("dark", "#1b2029")
 STEP, YEL = mat("step", "#7d8694"), mat("yellow", "#e8b818")
 
 # aisle stairs (two steps per row), handrails and tunnels
 for w in P["aisles"]:
-    f = [w["a"], 0, 0, w["nx"], w["nz"]]
     n = Vector((w["nx"], -w["nz"], 0)); side = Vector((n.y, -n.x, 0)); o0 = Vector((w["x"], -w["z"], 0)) - n * P["aisle"]["back"]
     M3 = Matrix((side, n, Vector((0, 0, 1)))).transposed().to_4x4()
     for t, T in enumerate(TIERS):

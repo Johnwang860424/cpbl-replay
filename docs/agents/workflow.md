@@ -35,7 +35,7 @@ When `/to-tickets` is skipped, open the ticket at the end of `/grill-with-docs`,
 | Anything in the list `TESTED` in `web/commit-build.mjs` | `npm test` in `web/` |
 | `pipeline/convert.py` | Convert all games again; it validates every one and lists the plate appearances it cannot reconcile |
 | Ball, fielding or running logic (`web/src/plan.ts`, `run.ts`, `diamond.ts`), or `convert.py` | `pipeline/check-plans.mjs` over the whole season |
-| `blender/` | Rebuild the affected models and look at them in the browser |
+| `blender/`, or what it reads from `web/src/` (`outline.ts`, `bat.json`) | Rebuild the affected models and look at them in the browser |
 
 When a check fails or hangs, find the cause with `/diagnosing-bugs` before going on: that it passes when run again explains nothing. A cause counts as found once you can trigger the failure on purpose and it stops with the fix. For a failure that comes and goes, it has stopped after at least three times as many clean runs in a row as it took on average to fail once; if the fault has good and bad spells, the old version also has to fail in the same period. With anything less, write in the ticket what happened and how often (failed runs out of all runs), and ask the user whether to merge.
 
