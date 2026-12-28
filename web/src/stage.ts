@@ -410,11 +410,11 @@ export abstract class Stage {
     const { p, run } = m; if (!run || t < run.start) this.track(m, see, 0.85); else if (t > run.end && !this.winner(m)) p.look(see, 0.85);
     else { const k = m.leg.from ? ss(run.start, run.start + 1, t) : 1; this.track(m, see, 0.85 * (1 - k)); this.ahead(p, run, w * k * this.easing(run, t)); }
   }
-  /** The eyes of somebody on a lead, or just off it, on `see` (the ball in play, otherwise a point near home): over the shoulder it went past him on, however far round it gets, and straight ahead, as high as his neck lets him, at one that goes over his head, or his head would snap from side to side. */
+  /** The eyes of somebody on a lead, or just off it, on `see` (the ball in play, otherwise a point near home): over the shoulder it went past him on, however far round it gets, and straight ahead, as high as his neck lets him, at one that goes right over his head, or his head would snap from side to side. */
   private track(m: Mover, see: THREE.Vector3, w: number) {
     const { p } = m, o = p.bonePos('Head', V()), way = (to: THREE.Vector3, from = o) => Math.atan2(to.x - from.x, to.z - from.z), home = way(BASES[0]), stood = this.sideOn(m), yaw = p.root.rotation.y, far = Math.hypot(see.x - o.x, see.z - o.z);
     // once hit, the ball goes out from home in a nearly straight line, so seen from where he led off it stays within half a turn of home: that tells which way round, wherever he is now. Only one that moves about right behind him, off the wall or in a glove, could change sides
-    const past = wrap(way(see, m.from) - way(BASES[0], m.from)), round = (wrap(home - stood) + past + wrap(way(see) - home - past) + wrap(stood - yaw)) * Math.min(1, Math.cos(Math.atan2(Math.max(0, see.y - o.y), far)) / Math.cos(NECK.up)); // less of it the nearer it is to right above him, once it is higher than he can look up
+    const past = wrap(way(see, m.from) - way(BASES[0], m.from)), round = (wrap(home - stood) + past + wrap(way(see) - home - past) + wrap(stood - yaw)) * Math.min(1, Math.cos(Math.atan2(see.y - o.y, far)) / Math.cos(NECK.up)); // less of it the nearer it is to right above him or at his feet, once it is steeper than he can look up
     const a = yaw + THREE.MathUtils.clamp(round, -NECK.round - 0.6, NECK.round + 0.6) /* past what his neck can do, however his chest sways */, d = Math.max(far, 1); p.look(V(o.x + Math.sin(a) * d, see.y, o.z + Math.cos(a) * d), w);
   }
   /** How much of his mind is still on the run, 0-1, as he pulls up to celebrate. */
