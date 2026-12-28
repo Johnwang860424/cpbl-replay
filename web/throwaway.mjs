@@ -12,8 +12,9 @@ writeFileSync(join(top, 'gitconfig'), '[user]\n\tname = test\n\temail = test@exa
 const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GIT_|NODE_|npm_|PORT$)/i.test(k))); // nothing from a hook, a test runner, npm or a chosen port around us
 export const env = { ...clean, GIT_CONFIG_GLOBAL: join(top, 'gitconfig'), GIT_CEILING_DIRECTORIES: top, NODE_DISABLE_COMPILE_CACHE: '1' }; // npm's cache would look like something left behind
 
-/** Runs a program to its end, or for as long as anything here may take; a failure is an answer like any other. */
+/** As long as anything here may take, in milliseconds. */
 export const LIMIT = 20000;
+/** Runs a program to its end, or until LIMIT; a failure is an answer like any other. */
 export const run = (file, args, { input, ...o }) => new Promise((done) => { const p = execFile(file, args, { env, timeout: LIMIT, killSignal: 'SIGKILL', ...o }, (e, out, err) => done({ code: e?.killed ? 'stopped: took too long' : e ? e.code ?? 1 : 0, said: out + err })); p.stdin.on('error', () => {}).end(input); });
 const git = async (cwd, ...args) => { const r = await run('git', args, { cwd }); if (r.code) throw new Error(`git ${args.join(' ')}: ${r.said}`); return r.said.trim(); };
 /** Every file with its size and time, enough to notice that one was touched, except in folders that change by themselves. */

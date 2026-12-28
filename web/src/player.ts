@@ -63,7 +63,6 @@ const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 
 export class Player {
   root = new THREE.Group();
   tag: THREE.Sprite; tagged = true;
-  /** Lean applied about the chest so the barrel meets the recorded pitch height. */
   private model: THREE.Object3D;
   private mixer: THREE.AnimationMixer;
   private actions = new Map<string, THREE.AnimationAction>();

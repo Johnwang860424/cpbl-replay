@@ -1,16 +1,35 @@
 import * as THREE from 'three';
 
 /** Metres. Home plate at origin, centre field toward -Z, first base toward +X. */
-export const BASE = 27.432 / Math.SQRT2;
-export const MOUND_Z = -18.44;
-export const MOUND_H = 0.254;
+
+/** From one base to the next, and how far first base is to the side of home and in front of it. */
+export const PATH = 27.432, BASE = PATH / Math.SQRT2;
+/** Home plate is as deep as it is wide, with its back corner at the origin and its front at PLATE_Z. */
+export const PLATE = 0.432, PLATE_Z = -PLATE;
+/** Side and height of the bags. */
+export const BAG = { side: 0.42, high: 0.08 };
+/** Middle of the mound, where the rubber lies, and how high it is there. */
+export const MOUND_Z = -18.44, MOUND_H = 0.254;
+/** The pitcher's rubber: across, up and toward home. */
+export const RUBBER = [0.61, 0.03, 0.15] as const;
+/** How high the ground is at a point: flat round the rubber, then down to the grass. */
+export const moundHeight = (x: number, z: number) => {
+  const d = Math.hypot(x, z - MOUND_Z), t = Math.min(1, Math.max(0, (d - 0.75) / 2.05));
+  return MOUND_H * (1 - t) * (1 - t * 0.25) * (1 - t ** 6);
+};
+/** The dirt: how far it reaches to either side of the base paths, round home, round the middle of the mound, and, behind the infield, from there as well. */
+export const DIRT = { path: 1.6, home: 3.96, mound: 2.75, infield: 28.96 };
 /** Index 0 is home, 1-3 the bases. Home is the middle of the plate, where a runner's foot should land. */
-export const BASES = [new THREE.Vector3(0, 0, -0.22), new THREE.Vector3(BASE, 0, -BASE), new THREE.Vector3(0, 0, -2 * BASE), new THREE.Vector3(-BASE, 0, -BASE)];
+export const BASES = [new THREE.Vector3(0, 0, PLATE_Z / 2), new THREE.Vector3(BASE, 0, -BASE), new THREE.Vector3(0, 0, -2 * BASE), new THREE.Vector3(-BASE, 0, -BASE)];
 /** Position label, x, z in scoring order: spots[i] is position i + 1. */
 export const SPOTS: [string, number, number][] = [
   ['投手', 0, MOUND_Z + 0.3], ['捕手', 0, 1.55], ['一壘手', 17, -24], ['二壘手', 11.5, -39], ['三壘手', -17.5, -23.5],
   ['游擊手', -10.5, -40], ['左外野手', -46, -78], ['中外野手', 0, -98], ['右外野手', 46, -78],
 ];
+/** The same as a point on the ground. */
+export const spotOf = (i: number) => new THREE.Vector3(SPOTS[i][1], 0, SPOTS[i][2]);
+/** The umpire stands behind the catcher, off the middle on the side of the batter. */
+export const UMPIRE = { off: 0.42, z: 2.5 };
 
 /** rebas.tw location codes, read off the published zone chart (pixels; 12.3 px = 1 m, home at 965,1690). */
 const PX: Record<string, [number, number]> = {

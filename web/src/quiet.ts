@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { BASES, SPOTS } from './diamond.ts';
+import { BASES, PLATE_Z, SPOTS, spotOf, UMPIRE } from './diamond.ts';
 import { coverSpot, legsAt, legsOf, walkOff, type Ev, type Game, type Leg, type PA } from './plan.ts';
 import { SIDES, type Player } from './player';
 import { basePath, leadOff, Run } from './run.ts';
-import { BALL_R, Pitch, PITCH, PLATE_Z, ss, Stage, TAKEN, V, type Mark, type Squad, type Teams, type View } from './stage';
+import { BALL_R, Pitch, PITCH, ss, Stage, TAKEN, V, type Mark, type Squad, type Teams, type View } from './stage';
 
 /** How the batter meets the pitch: watches it, misses, nicks it, fouls it off, is hit by it, or never sees one (intentional walk). */
 type Deed = 'take' | 'miss' | 'tip' | 'foul' | 'hurt' | 'pass' | 'watch';
@@ -59,7 +59,7 @@ export class Quiet extends Stage {
       this.movers.push({ p, leg, from, run });
     });
     for (const { leg } of this.ran) { // somebody has to be at the base he is going for
-      const base = leg.to % 4; if (!base || this.cover.some((c) => c.base === base)) continue; const who = base === 1 ? 2 : base === 3 ? 4 : pa.bh === 'L' ? 5 : 3, p = this.players[who], a = V(SPOTS[who][1], 0, SPOTS[who][2]), to = coverSpot(base, base === 2 ? Math.sign(a.x) : 0);
+      const base = leg.to % 4; if (!base || this.cover.some((c) => c.base === base)) continue; const who = base === 1 ? 2 : base === 3 ? 4 : pa.bh === 'L' ? 5 : 3, p = this.players[who], a = spotOf(who), to = coverSpot(base, base === 2 ? Math.sign(a.x) : 0);
       this.cover.push({ p, base, run: new Run(new THREE.CatmullRomCurve3([a, a.clone().lerp(to, 0.5).add(V(base === 1 ? -2.4 : 0, 0, 0)), to]), this.ran[0].run.start + 0.15, 6.2, 5, 1.2) });
     }
     if (walks) {
@@ -69,8 +69,8 @@ export class Quiet extends Stage {
     }
     this.scores = this.movers.filter((m) => m.leg.to === 4 && m.run).map((m) => m.run!.when(BASES[0]));
     if (this.scores.length) {
-      this.catchRun = new Run(new THREE.CatmullRomCurve3([V(0, 0, 1.55), V(1.9, 0, 0.9), V(4.5, 0, -2.9)], false, 'centripetal'), tc + 1.1, 3.6, 3.5, 0.9);
-      this.umpRun = new Run(new THREE.CatmullRomCurve3([V(0.42 * side, 0, 2.5), V(-1.9, 0, 2.3), V(-3.4, 0, 0.9)], false, 'centripetal'), tc + (last ? 1.5 : 0.3), 3, 3.5, 0.9);
+      this.catchRun = new Run(new THREE.CatmullRomCurve3([spotOf(1), V(1.9, 0, 0.9), V(4.5, 0, -2.9)], false, 'centripetal'), tc + 1.1, 3.6, 3.5, 0.9);
+      this.umpRun = new Run(new THREE.CatmullRomCurve3([V(UMPIRE.off * side, 0, UMPIRE.z), V(-1.9, 0, 2.3), V(-3.4, 0, 0.9)], false, 'centripetal'), tc + (last ? 1.5 : 0.3), 3, 3.5, 0.9);
     }
     if (this.walkoff && this.scores.length) this.party(this.scores[0]);
     this.signals = !!pitch && SIGNALLED.has(ev.code ?? '') && !(last && pa.result) && !this.scores.length; // with a man coming home he gets out of the way instead
@@ -105,7 +105,7 @@ export class Quiet extends Stage {
     // umpire: signals a strike, rings up a strikeout
     const ur = this.umpRun, out = this.last && this.pa.result === 'SO', arm = this.signals ? ss(tc + SIGNAL.from, tc + SIGNAL.out, t) * (1 - ss(tc + SIGNAL.back, tc + SIGNAL.down, t)) : 0, f = THREE.MathUtils.lerp(1 + (Math.sin(t * 0.9) + 1) * 6, SIGNAL.frame, arm), rises = tc + (this.signals ? SIGNAL.down : 0.8), call = THREE.MathUtils.clamp(13 + (t - tc - 0.3) * 60, 13, 157);
     if (ur && t >= ur.start) { if (t < ur.end) this.runPose(U, ur, t, this.last && !out ? ['victory', 1] : ['umpire', out ? call : f], 0.35, Math.PI); else { const h = ur.heading(ur.end); this.rest(U, ur.end, t, h, h, (q) => this.stopPose(U, ur, q, 'victory', 1)); } }
-    else { U.unpin(); U.root.position.set(b.mirror ? 0.42 : -0.42, 0, 2.5); U.root.rotation.y = Math.PI; U.pose('umpire', out && t > tc + 0.3 ? call : f, 'victory', 1, this.last && !out ? ss(rises, rises + 0.7, t) : 0); if (ur) this.gather(U, ur.start); }
+    else { U.unpin(); U.root.position.set(b.mirror ? UMPIRE.off : -UMPIRE.off, 0, UMPIRE.z); U.root.rotation.y = Math.PI; U.pose('umpire', out && t > tc + 0.3 ? call : f, 'victory', 1, this.last && !out ? ss(rises, rises + 0.7, t) : 0); if (ur) this.gather(U, ur.start); }
 
     this.bat(t);
     for (const m of this.movers) {
@@ -149,7 +149,7 @@ export class Quiet extends Stage {
     const after = this.deed === 'foul' || this.deed === 'hurt'; // he goes on looking where the ball went
     if (t < this.tGo) b.look(t < tc + 0.7 ? bp : V(0, 1.3, -8), (this.swung || this.deed === 'hurt' ? 0.9 : 0.8) * (after ? 1 : 1 - ss(tc + 0.08, tc + 0.2, t)), this.deed === 'hurt' ? 0 : this.leaning(t) * (this.swung ? 1 : 0.65) /* he bends less for one he lets go */);
     if (!after) { if (out) b.look(V(b.root.position.x * 0.4, 0.3, -2.2), 0.8 * ss(tc + 0.9, tc + 1.5, t)); else if (t < this.tGo) b.look(V(10, 1.4, -10), 0.9 * ss(tc + 0.2, tc + 0.6, t)); }
-    { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.watch(c.lerp(V(0, 1.6, -18), ss(tc + 0.55, tc + 1.2, t) /* not at once, or his head would snap round */)); }
+    { /* never at a point inside his own mitt */ const c = bp.clone(); c.z = Math.min(c.z, 0.3); this.watch(c.lerp(spotOf(0).setY(1.6), ss(tc + 0.55, tc + 1.2, t) /* not at once, or his head would snap round */)); }
     this.ump.look(this.signals ? bp.clone().lerp(V(0, 1.3, -6), ss(tc + SIGNAL.from, tc + SIGNAL.out, t)) : t < tc + 0.5 ? bp : V(0, 1.3, -6), 0.85); // his eyes come up with his arm
     this.players.slice(2, 9).forEach((p) => p.look(t < tc ? V(0, 1, 0) : bp, 0.85));
     for (const m of this.movers) if (m.p !== b || (m.run && t >= m.run.start)) this.eyes(m, t, V(0, 1.2, -4));

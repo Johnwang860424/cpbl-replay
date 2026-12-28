@@ -6,8 +6,16 @@ const Q = Math.PI / 4, S = Math.SQRT1_2;
 /** The batter's boxes: from the middle of the plate to the lines beside it, and from its back corner to the ones in front of and behind him (z, metres). */
 export const BOX = { near: 0.37, far: 1.59, front: -1.13, back: 0.7 };
 
-/** Outfield fence distance: 99 m lines, 122 m centre. */
-export function fenceR(a: number) { return 99 + 23 * Math.pow(Math.max(0, Math.cos(a * 2)), 0.8 + 0.4 * Math.abs(a)); }
+/** Width of the chalk lines. */
+export const CHALK = 0.1;
+/** The square of ground that is drawn, and lit by Blender: its corner toward left field, and its side. */
+export const GROUND = { x0: -75, z0: -130, span: 150 };
+/** Width of the warning track, and how high the wall is between the foul poles and round the rest. */
+export const TRACK = 4.2, WALL = { fence: 2.6, foul: 1.5 };
+/** From home to the wall along the foul lines and to centre field. */
+export const LINE = 99, CENTRE = 122;
+/** Outfield fence distance. */
+export function fenceR(a: number) { return LINE + (CENTRE - LINE) * Math.pow(Math.max(0, Math.cos(a * 2)), 0.8 + 0.4 * Math.abs(a)); }
 
 /**
  * Playing-area outline as one closed curve, offset along its normals so seating rows stay
@@ -22,7 +30,7 @@ const outline = (() => {
   const left = half.slice(1).reverse().map((p) => new THREE.Vector3(-p.x, 0, p.z));
   const curve = new THREE.CatmullRomCurve3([...half, new THREE.Vector3(0, 0, 19.2), ...left], true, 'centripetal');
   const M = 1600, pts = curve.getSpacedPoints(M);
-  let pole = 0, best = 1e9; for (let i = 0; i < M / 2; i++) { const d = Math.hypot(pts[i].x - 99 * S, pts[i].z + 99 * S); if (d < best) { best = d; pole = i / M; } }
+  let pole = 0, best = 1e9; for (let i = 0; i < M / 2; i++) { const d = Math.hypot(pts[i].x - LINE * S, pts[i].z + LINE * S); if (d < best) { best = d; pole = i / M; } }
   return { pts, pole, M };
 })();
 /** Base point and outward unit normal at angle a. */
@@ -48,10 +56,12 @@ export const TIERS: Tier[] = [{ g: 1.2, y: 2.5, rows: 24, rise: 0.42 }, { g: 20.
 export const EYE = 0.115;
 export const PORTAL = { row0: 12, row1: 16, half: 1.35 };
 
+/** The aisles are laid out along a line this far behind the wall, and half as wide as this. */
+export const AISLE = { back: 10, half: 0.6 };
 /** Aisle bearings, about every 12 m; every third one in the lower deck has a tunnel. */
 export function aisles() {
   const out: { a: number; x: number; z: number; nx: number; nz: number; portal: boolean }[] = []; let run = 5;
-  for (let i = 1; i <= 800; i++) { const a = -Math.PI + (i / 400) * Math.PI, b = a - Math.PI / 400; if (a > Math.PI) break; run += edge(b, 10).distanceTo(edge(a, 10)); if (run > 12 && Math.abs(a) > EYE + 0.03) { run = 0; const f = frame(a), q = edge(a, 10); out.push({ a, x: q.x, z: q.z, nx: f.nx, nz: f.nz, portal: out.length % 3 === 1 }); } }
+  for (let i = 1; i <= 800; i++) { const a = -Math.PI + (i / 400) * Math.PI, b = a - Math.PI / 400; if (a > Math.PI) break; run += edge(b, AISLE.back).distanceTo(edge(a, AISLE.back)); if (run > 12 && Math.abs(a) > EYE + 0.03) { run = 0; const f = frame(a), q = edge(a, AISLE.back); out.push({ a, x: q.x, z: q.z, nx: f.nx, nz: f.nz, portal: out.length % 3 === 1 }); } }
   return out;
 }
 export interface SeatSpot { p: THREE.Vector3; a: number; tier: number; row: number }
@@ -65,7 +75,7 @@ export function seating(): SeatSpot[] {
         for (; d < L; d += SEAT) {
           const a = a0 + ((a1 - a0) * d) / L; if (Math.abs(a) < EYE + 0.012) continue;
           const c = p.clone().lerp(q, d / L);
-          if (ways.some((w) => { if (Math.abs(w.a - a) > 0.25) return false; const off = Math.abs((c.x - w.x) * w.nz - (c.z - w.z) * w.nx); return off < 0.6 || (w.portal && tier === 0 && row >= PORTAL.row0 && row <= PORTAL.row1 && off < PORTAL.half + 0.25); })) continue;
+          if (ways.some((w) => { if (Math.abs(w.a - a) > 0.25) return false; const off = Math.abs((c.x - w.x) * w.nz - (c.z - w.z) * w.nx); return off < AISLE.half || (w.portal && tier === 0 && row >= PORTAL.row0 && row <= PORTAL.row1 && off < PORTAL.half + 0.25); })) continue;
           out.push({ p: c, a, tier, row });
         }
         carry = d - L;

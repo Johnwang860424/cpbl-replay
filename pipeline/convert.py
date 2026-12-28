@@ -10,7 +10,9 @@ Steals and pick-offs earlier in the plate appearance are walked forward one base
 at a time from where the previous plate appearance left the runners.
 
 Every event lists its runners, lead runner first: `on0` names, `at` their bases,
-`to` where they went (4 = home, null = put out, nobody says where), `on1` who is left.
+`to` where they went (4 = home), `on1` who is left. For a runner put out before the
+final event, `to` is the base he was going for, or, if he was picked off, the one he
+held; for one put out on the final event it is null, as the source does not say where.
 """
 import glob, json, os, sys
 from collections import Counter

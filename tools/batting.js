@@ -14,7 +14,7 @@ async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
   if (document.getElementById('play').textContent !== '▶') document.getElementById('play').click();
   const D = window.__dbg, V = D.camera.position.constructor, { squad, teams, hq } = D.ab.last, AtBat = D.ab.constructor, wrong = [], most = {}, DT = 1 / 60, began = performance.now(); let scenes = 0, swings = 0;
-  const { BOX: b0 } = await import('/src/outline.ts'), LINE = 0.05, BOX = { near: b0.near - LINE, far: b0.far + LINE, front: b0.front - LINE, back: b0.back + LINE }, LIMIT = { slides: 0.16, 'leaves the box': 0, 'misses the ball': 0.01, moves: 0.05, 'lets go': 0.04, jumps: 1.2 }, SIDES = ['Left', 'Right'];
+  const { BOX: b0, CHALK } = await import('/src/outline.ts'), LINE = CHALK / 2, BOX = { near: b0.near - LINE, far: b0.far + LINE, front: b0.front - LINE, back: b0.back + LINE }, LIMIT = { slides: 0.16, 'leaves the box': 0, 'misses the ball': 0.01, moves: 0.05, 'lets go': 0.04, jumps: 1.2 }, SIDES = ['Left', 'Right'];
   const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   for (const [name, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
     const game = await fetch(`games/${name}.json`).then((r) => r.json());

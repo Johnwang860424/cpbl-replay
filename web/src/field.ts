@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { BASE, BASES, MOUND_H, MOUND_Z } from './diamond';
-import { BOX, edge } from './outline';
+import { BAG, BASE, BASES, DIRT, MOUND_H, MOUND_Z, moundHeight, PATH, PLATE, PLATE_Z, RUBBER } from './diamond';
+import { BOX, CHALK, edge, GROUND, LINE, TRACK } from './outline';
 
-export const moundHeight = (x: number, z: number) => {
-  const d = Math.hypot(x, z - MOUND_Z), t = Math.min(1, Math.max(0, (d - 0.75) / 2.05));
-  return MOUND_H * (1 - t) * (1 - t * 0.25) * (1 - t ** 6);
-};
+/** A square of ground: its corner toward left field, and its side. */
+type Square = typeof GROUND;
+/** The one drawn sharper: home, the mound and the corners of the diamond. */
+const NEAR: Square = { x0: -24, z0: -44, span: 50 };
 
 function noise(ctx: CanvasRenderingContext2D, size: number, amount: number) {
   const img = ctx.getImageData(0, 0, size, size), d = img.data;
@@ -22,7 +22,7 @@ function noise(ctx: CanvasRenderingContext2D, size: number, amount: number) {
 const easel: (() => void)[] = [];
 export function paintField() { for (const f of easel.splice(0)) f(); }
 
-function fieldTexture(size: number, x0 = -75, z0 = -130, span = 150) {
+function fieldTexture(size: number, { x0, z0, span }: Square) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size;
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
   easel.push(() => {
@@ -38,27 +38,27 @@ function fieldTexture(size: number, x0 = -75, z0 = -130, span = 150) {
   const dirt = '#7d4527';
   // warning track
   g.fillStyle = '#6b3d25'; g.beginPath();
-  for (const grow of [0.5, -4.2]) { for (let i = 0; i <= 400; i++) { const a = -Math.PI + (i / 400) * 2 * Math.PI, p = edge(a, grow); if (i) g.lineTo(X(p.x), Z(p.z)); else g.moveTo(X(p.x), Z(p.z)); } g.closePath(); }
+  for (const grow of [0.5, -TRACK]) { for (let i = 0; i <= 400; i++) { const a = -Math.PI + (i / 400) * 2 * Math.PI, p = edge(a, grow); if (i) g.lineTo(X(p.x), Z(p.z)); else g.moveTo(X(p.x), Z(p.z)); } g.closePath(); }
   g.fill('evenodd');
   g.save();
-  g.beginPath(); g.moveTo(X(0), Z(1.2)); g.lineTo(X(60), Z(-58.8)); g.lineTo(X(60), Z(-130)); g.lineTo(X(-60), Z(-130)); g.lineTo(X(-60), Z(-58.8)); g.closePath(); g.clip();
-  g.beginPath(); g.arc(X(0), Z(MOUND_Z), 28.96 * k, 0, 7); g.fillStyle = dirt; g.fill();
+  g.beginPath(); g.moveTo(X(0), Z(1.2)); g.lineTo(X(60), Z(-58.8)); g.lineTo(X(60), Z(GROUND.z0)); g.lineTo(X(-60), Z(GROUND.z0)); g.lineTo(X(-60), Z(-58.8)); g.closePath(); g.clip();
+  g.beginPath(); g.arc(X(0), Z(MOUND_Z), DIRT.infield * k, 0, 7); g.fillStyle = dirt; g.fill();
   g.restore();
-  g.fillStyle = dirt; g.beginPath(); g.moveTo(X(0), Z(1.6)); g.lineTo(X(BASE + 1.6), Z(-BASE)); g.lineTo(X(BASE), Z(-BASE - 1.6)); g.lineTo(X(0), Z(-1.6)); g.lineTo(X(-BASE), Z(-BASE - 1.6)); g.lineTo(X(-BASE - 1.6), Z(-BASE)); g.closePath(); g.fill();
+  const w = DIRT.path; g.fillStyle = dirt; g.beginPath(); g.moveTo(X(0), Z(w)); g.lineTo(X(BASE + w), Z(-BASE)); g.lineTo(X(BASE), Z(-BASE - w)); g.lineTo(X(0), Z(-w)); g.lineTo(X(-BASE), Z(-BASE - w)); g.lineTo(X(-BASE - w), Z(-BASE)); g.closePath(); g.fill();
   // infield grass
   g.save(); g.translate(X(0), Z(-BASE)); g.rotate(Math.PI / 4);
-  const h = (27.432 / 2 - 1.6) * k; g.beginPath(); g.roundRect(-h, -h, 2 * h, 2 * h, 3 * k); g.fillStyle = '#22531d'; g.fill(); g.clip();
+  const h = (PATH / 2 - w) * k; g.beginPath(); g.roundRect(-h, -h, 2 * h, 2 * h, 3 * k); g.fillStyle = '#22531d'; g.fill(); g.clip();
   g.rotate(-Math.PI / 4); g.fillStyle = 'rgba(255,255,255,.035)';
   for (let i = -8; i < 8; i += 2) g.fillRect(i * 2.4 * k, -40 * k, 2.4 * k, 80 * k);
   g.restore();
   g.fillStyle = dirt;
-  g.beginPath(); g.arc(X(0), Z(MOUND_Z), 2.75 * k, 0, 7); g.fill();
-  g.beginPath(); g.arc(X(0), Z(0), 3.96 * k, 0, 7); g.fill();
+  g.beginPath(); g.arc(X(0), Z(MOUND_Z), DIRT.mound * k, 0, 7); g.fill();
+  g.beginPath(); g.arc(X(0), Z(0), DIRT.home * k, 0, 7); g.fill();
   noise(g, size, 16);
   // chalk
-  g.strokeStyle = g.fillStyle = '#d8d5ca'; g.lineWidth = Math.max(1.5, 0.1 * k);
-  for (const s of [-1, 1]) {
-    g.beginPath(); g.moveTo(X(s * 1.1), Z(-1.1)); g.lineTo(X(s * 70), Z(-70)); g.stroke();
+  g.strokeStyle = g.fillStyle = '#d8d5ca'; g.lineWidth = Math.max(1.5, CHALK * k);
+  const pole = LINE * Math.SQRT1_2; for (const s of [-1, 1]) {
+    g.beginPath(); g.moveTo(X(s * 1.1), Z(-1.1)); g.lineTo(X(s * pole), Z(-pole)); g.stroke();
     g.strokeRect(X((s * (BOX.near + BOX.far)) / 2) - ((BOX.far - BOX.near) / 2) * k, Z(BOX.front), (BOX.far - BOX.near) * k, (BOX.back - BOX.front) * k);
   }
   t.needsUpdate = true;
@@ -68,6 +68,7 @@ function fieldTexture(size: number, x0 = -75, z0 = -130, span = 150) {
 
 /** Multiply in a tiling close-up detail map by world position so turf and dirt stay crisp near the camera. */
 function detailed(mat: THREE.MeshStandardMaterial, detail: THREE.Texture, light: THREE.Texture) {
+  const { x0, z0, span } = GROUND, part = (v: string, from: number) => `(${v} - ${from.toFixed(1)}) / ${span.toFixed(1)}`; // the baked light covers all of it
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.detail = { value: detail }; sh.uniforms.baked = { value: light };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xz;');
@@ -75,7 +76,7 @@ function detailed(mat: THREE.MeshStandardMaterial, detail: THREE.Texture, light:
       float turf = smoothstep(0.0, 0.03, diffuseColor.g - diffuseColor.r);
       vec2 dt = vec2(texture2D(detail, vW * 0.55).r, texture2D(detail, vW * 0.8 + 0.37).g);
       diffuseColor.rgb *= mix(0.72 + 0.56 * dt.y, 0.5 + 1.0 * dt.x, turf);
-      diffuseColor.rgb *= max(0.3, texture2D(baked, vec2((vW.x + 75.0) / 150.0, (vW.y + 130.0) / 150.0)).r * 2.0); // soft light baked in Blender`);
+      diffuseColor.rgb *= max(0.3, texture2D(baked, vec2(${part('vW.x', x0)}, ${part('vW.y', z0)})).r * 2.0); // soft light baked in Blender`);
   };
   return mat;
 }
@@ -97,28 +98,27 @@ function detailTexture() {
 
 export function buildField(hq: boolean, light: THREE.Texture) {
   const G = new THREE.Group(), detail = detailTexture();
-  const plane = (size: number, x0: number, z0: number, span: number, y: number, shape?: THREE.BufferGeometry) => {
-    const geo = shape ?? new THREE.PlaneGeometry(span, span).rotateX(-Math.PI / 2).translate(x0 + span / 2, 0, z0 + span / 2);
-    const mat = detailed(new THREE.MeshStandardMaterial({ map: fieldTexture(size, x0, z0, span), roughness: 0.96 }), detail, light);
+  const plane = (size: number, square: Square, y: number) => {
+    const { x0, z0, span } = square, geo = new THREE.PlaneGeometry(span, span).rotateX(-Math.PI / 2).translate(x0 + span / 2, 0, z0 + span / 2);
+    const mat = detailed(new THREE.MeshStandardMaterial({ map: fieldTexture(size, square), roughness: 0.96 }), detail, light);
     const m = new THREE.Mesh(geo, mat); m.position.y = y; m.receiveShadow = true; G.add(m); return m;
   };
-  plane(hq ? 4096 : 2048, -75, -130, 150, 0);
-  // sharp layer over home, mound and the corners of the diamond
-  const near = plane(hq ? 4096 : 2048, -24, -44, 50, 0.004);
+  plane(hq ? 4096 : 2048, GROUND, 0);
+  const near = plane(hq ? 4096 : 2048, NEAR, 0.004);
   const apron = new THREE.Mesh(new THREE.CircleGeometry(170, 64).rotateX(-Math.PI / 2).translate(0, -0.03, -40), new THREE.MeshStandardMaterial({ color: '#1c4719', roughness: 1 }));
   G.add(apron);
   // mound: a displaced disc that shares the infield texture, so there is no seam
   const disc = new THREE.RingGeometry(0.001, 3, 72, 24).rotateX(-Math.PI / 2).translate(0, 0, MOUND_Z), p = disc.attributes.position, uv = disc.attributes.uv;
-  for (let i = 0; i < p.count; i++) { p.setY(i, moundHeight(p.getX(i), p.getZ(i))); uv.setXY(i, (p.getX(i) + 24) / 50, 1 - (p.getZ(i) + 44) / 50); }
+  for (let i = 0; i < p.count; i++) { p.setY(i, moundHeight(p.getX(i), p.getZ(i))); uv.setXY(i, (p.getX(i) - NEAR.x0) / NEAR.span, 1 - (p.getZ(i) - NEAR.z0) / NEAR.span); }
   disc.computeVertexNormals();
   const mound = new THREE.Mesh(disc, near.material); mound.position.y = 0.006; mound.receiveShadow = true; G.add(mound);
   const white = new THREE.MeshStandardMaterial({ color: '#d5d2c8', roughness: 0.6 });
-  const rubber = new THREE.Mesh(new THREE.BoxGeometry(0.61, 0.03, 0.15), white); rubber.position.set(0, MOUND_H + 0.0, MOUND_Z); rubber.receiveShadow = true; G.add(rubber);
-  const sh = new THREE.Shape([[-0.216, 0], [0.216, 0], [0.216, 0.216], [0, 0.432], [-0.216, 0.216]].map(([x, y]) => new THREE.Vector2(x, y)));
+  const rubber = new THREE.Mesh(new THREE.BoxGeometry(...RUBBER), white); rubber.position.set(0, MOUND_H, MOUND_Z); rubber.receiveShadow = true; G.add(rubber);
+  const half = PLATE / 2, sh = new THREE.Shape([[-half, 0], [half, 0], [half, half], [0, PLATE], [-half, half]].map(([x, y]) => new THREE.Vector2(x, y)));
   const plate = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: false }).rotateX(Math.PI / 2), white);
-  plate.position.set(0, 0.014, -0.432); plate.receiveShadow = true; G.add(plate);
+  plate.position.set(0, 0.014, PLATE_Z); plate.receiveShadow = true; G.add(plate);
   for (let i = 1; i < 4; i++) {
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.42), white); b.position.copy(BASES[i]).setY(0.04); b.rotation.y = Math.PI / 4; b.castShadow = b.receiveShadow = true; G.add(b);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(BAG.side, BAG.high, BAG.side), white); b.position.copy(BASES[i]).setY(BAG.high / 2); b.rotation.y = Math.PI / 4; b.castShadow = b.receiveShadow = true; G.add(b);
   }
   return G;
 }

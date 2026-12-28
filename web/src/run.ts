@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BASES } from './diamond.ts';
+import { BASES, PATH } from './diamond.ts';
 
 /**
  * A run along a path: accelerates, eases to a stop over the last `brake` metres, and nudges
@@ -57,7 +57,7 @@ export function basePath(head: THREE.Vector3[], from: number, to: number, stopSh
     const bag = wrap(b), prev = wrap(b - 1), last = b === to, out = outOf(b - 1), near = b === from + 1 ? 0 : 1;
     const along = (k: number, o: number) => prev.clone().lerp(bag, k).addScaledVector(out, o);
     if (near) pts.push(along(0.14, 0.5), along(0.4, 0.55));
-    if (last && stopShort) { pts.push(along(1 - stopShort / 27.4, 0.1)); break; }
+    if (last && stopShort) { pts.push(along(1 - stopShort / PATH, 0.1)); break; }
     if (last) { if (near || from) pts.push(along(0.75, 0.25)); } else pts.push(along(0.55, near || from ? 0.8 : 0.9), along(0.82, 1.5));
     pts.push(bag.clone()); touch.push(bag);
     if (last && b === 4) pts.push(...(after ?? [V(1.35, 1.1), V(2.9, 2.5)]));

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { BASES, SPOTS, zoneCenter } from './diamond.ts';
-import { clearance, edge, EYE, TIERS } from './outline.ts';
+import { clearance, edge, EYE, TIERS, TREAD } from './outline.ts';
 
 export interface Move { n: string; t: string; out: boolean; run: boolean }
-export interface Ev { t: string; pitcher: string; code?: string; type?: string | null; kph?: number | null; x?: number | null; y?: number | null; b?: number; s?: number; moves: Move[]; /** Runners before and after, lead runner first; the bases they held and went to (4 = home, null = put out). */ on0: (string | null)[]; on1: (string | null)[]; at: number[]; to: (number | null)[]; /** Pitcher's hand, when he is not the one who finished the plate appearance. */ ph?: string; outs: number; field?: (string | null)[] }
+export interface Ev { t: string; pitcher: string; code?: string; type?: string | null; kph?: number | null; x?: number | null; y?: number | null; b?: number; s?: number; moves: Move[]; /** Runners before and after, lead runner first; the bases they held and went to (4 = home). For somebody put out it is the base he was going for, or, when he was picked off, the one he held; on the final event it is null: nobody says where. */ on0: (string | null)[]; on1: (string | null)[]; at: number[]; to: (number | null)[]; /** Pitcher's hand, when he is not the one who finished the plate appearance. */ ph?: string; outs: number; field?: (string | null)[] }
 export interface PA {
   i: number; inn: number; half: 0 | 1; batter: string; bh: string; pitcher: string; ph: string; field: (string | null)[] | null; bases0: number; bases1: number; onEnd: (string | null)[];
   score0: [number, number]; score1: [number, number]; outs0: number; outs1: number; result: string; /** Runs the batter is credited with, all on the final event. */ rbi: number; loc: string | null; traj: string | null; hard: string | null; homeWE: number; wpa: number; events: Ev[];
@@ -76,7 +76,7 @@ export interface BallPlan {
 const flat = (x: number, z: number) => new THREE.Vector3(x, 0, z);
 /** Distance to the wall along a bearing from home. */
 export function wallAt(x: number, z: number) { // walk the outline; plenty accurate for a padded wall
-  const want = Math.atan2(x, -z); let best = 9, r = 99;
+  const want = Math.atan2(x, -z); let best = 9, r = 0;
   for (let i = -100; i <= 100; i++) { const p = edge((i / 100) * 1.6), d = Math.abs(Math.atan2(p.x, -p.z) - want); if (d < best) { best = d; r = Math.hypot(p.x, p.z); } }
   return r;
 }
@@ -93,7 +93,7 @@ export function planBall(pa: PA): BallPlan {
   const dir = zone.clone().normalize(), wallR = wallAt(zone.x, zone.z), hard = pa.hard ?? 'M';
   if (homer) {
     const depth = THREE.MathUtils.clamp(zone.length() - wallR, 3.5, 13), p = dir.clone().multiplyScalar(wallR + depth), a = Math.atan2(p.x, -p.z);
-    const y = Math.abs(a) < EYE * 1.35 ? 4 + depth * 0.3 : TIERS[0].y + (depth / 0.92) * TIERS[0].rise + 0.6;
+    const y = Math.abs(a) < EYE * 1.35 ? 4 + depth * 0.3 : TIERS[0].y + (depth / TREAD) * TIERS[0].rise + 0.6;
     const hang = pa.traj === 'L' ? 3.6 : 4.4, chase = p.clone().setLength(wallR - 2.2), fielder = nearest(chase, true);
     return { grounder: false, homer, land: p.setY(y), hang, pick: chase, rest: hang, wall: null, fielder, reach: hang, caught: false, cut: false, zone: chase };
   }

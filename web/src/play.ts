@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BASES, MOUND_H, SPOTS } from './diamond.ts';
+import { BASES, MOUND_H, SPOTS, spotOf, UMPIRE } from './diamond.ts';
 import { campSpot, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
 import { clearance } from './outline';
 import { SIDES, type Player } from './player';
@@ -80,8 +80,8 @@ export class Play extends Stage {
       const p = this.players[who], a = p.root.position.clone(), to = coverSpot(base, B.cut ? Math.sign(a.x) : 0); if (a.distanceTo(to) < 1.5) continue;
       this.cover.push({ p, base, run: new Run(new THREE.CatmullRomCurve3([a, a.clone().lerp(to, 0.5).add(V(base === 1 && pa.bases0 & 1 ? -2.4 : 0, 0, 0)), to]), this.tContact + 0.45, 5.6, 4, 1.2) });
     }
-    if (this.scores.length && !catcher) this.catchRun = new Run(new THREE.CatmullRomCurve3([V(0, 0, 1.55), V(1.9, 0, 0.9), V(4.5, 0, -2.9)], false, 'centripetal'), this.tContact + 0.75, 3.6, 3.5, 0.9); // clear the baseline
-    if (this.scores.length || (catcher && B.caught)) { const ux = lefty ? 0.42 : -0.42; const q = catcher && B.pick.x < 0 ? -1 : 1; this.umpRun = new Run(new THREE.CatmullRomCurve3([V(ux, 0, 2.5), V(-1.9 * q, 0, 2.3), V(-3.4 * q, 0, 0.9)], false, 'centripetal'), this.tContact + (catcher ? 0.6 : 1.15), 3, 3.5, 0.9); }
+    if (this.scores.length && !catcher) this.catchRun = new Run(new THREE.CatmullRomCurve3([spotOf(1), V(1.9, 0, 0.9), V(4.5, 0, -2.9)], false, 'centripetal'), this.tContact + 0.75, 3.6, 3.5, 0.9); // clear the baseline
+    if (this.scores.length || (catcher && B.caught)) { const ux = lefty ? UMPIRE.off : -UMPIRE.off; const q = catcher && B.pick.x < 0 ? -1 : 1; this.umpRun = new Run(new THREE.CatmullRomCurve3([V(ux, 0, UMPIRE.z), V(-1.9 * q, 0, 2.3), V(-3.4 * q, 0, 0.9)], false, 'centripetal'), this.tContact + (catcher ? 0.6 : 1.15), 3, 3.5, 0.9); }
 
     const last = this.scores[this.scores.length - 1] ?? 0, arrive = Math.max(...this.movers.filter((m) => m.run).map((m) => m.run!.end));
     if (this.walkoff) this.party(last);
@@ -149,7 +149,7 @@ export class Play extends Stage {
     else { const r = this.catchRun, h = r.heading(r.end); this.rest(C, r.end, t, h, Math.atan2(-1, 0.05), (q) => this.stopPose(C, r, q, 'victory', 1)); }
     const U = this.ump, ur = this.umpRun;
     if (ur && t >= ur.start) { if (t < ur.end) this.runPose(U, ur, t, ['victory', 1], 0.35, Math.PI); else { const h = ur.heading(ur.end); this.rest(U, ur.end, t, h, Math.PI / 2, (q) => this.stopPose(U, ur, q, 'victory', 1)); } }
-    else { U.unpin(); U.root.position.set(b.mirror ? 0.42 : -0.42, 0, 2.5); U.root.rotation.y = Math.PI; } if (!ur || t < ur.start) U.pose('umpire', 1 + (Math.sin(t * 0.9) + 1) * 6, 'victory', 1, ur ? ss(ur.start - 0.6, ur.start - 0.05, t) : ss(tc + 0.4, tc + 1.1, t)); if (ur && t < ur.start) this.gather(U, ur.start);
+    else { U.unpin(); U.root.position.set(b.mirror ? UMPIRE.off : -UMPIRE.off, 0, UMPIRE.z); U.root.rotation.y = Math.PI; } if (!ur || t < ur.start) U.pose('umpire', 1 + (Math.sin(t * 0.9) + 1) * 6, 'victory', 1, ur ? ss(ur.start - 0.6, ur.start - 0.05, t) : ss(tc + 0.4, tc + 1.1, t)); if (ur && t < ur.start) this.gather(U, ur.start);
 
     if (B.caught) this.camp(t); else this.chase(t);
     // batter: stance, swing, out of the box

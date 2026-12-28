@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { EYE, seating, type SeatSpot } from './outline';
+import { MOUND_Z } from './diamond';
+import { EYE, fenceR, seating, WALL, type SeatSpot } from './outline';
 import { FONT } from './lettering';
 import { Player, type Team } from './player';
 
@@ -134,8 +135,8 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
     if (!label) return;
     g.textAlign = 'center'; g.textBaseline = 'middle';
     const text = (s: string, u: number, px: number, col: string) => { g.font = `900 ${px * h}px ${FONT}`; g.fillStyle = col; g.fillText(s, u * w, h * 0.55); };
-    text('122', 0.5, 0.42, '#f4f1ea'); for (const u of [0.3, 0.7]) text('2026 台灣大賽', u, 0.4, '#f0b81c'); for (const u of [0.13, 0.87]) text('臺北大巨蛋', u, 0.36, '#f4f1ea');
-    text('99', 0.02, 0.36, '#f4f1ea'); text('99', 0.98, 0.36, '#f4f1ea');
+    const far = (a: number) => String(Math.round(fenceR(a))), pole = far(Math.PI / 4); text(far(0), 0.5, 0.42, '#f4f1ea'); for (const u of [0.3, 0.7]) text('2026 台灣大賽', u, 0.4, '#f0b81c'); for (const u of [0.13, 0.87]) text('臺北大巨蛋', u, 0.36, '#f4f1ea');
+    text(pole, 0.02, 0.36, '#f4f1ea'); text(pole, 0.98, 0.36, '#f4f1ea');
   });
   const glass = canvasTex(1024, 128, (g) => { // 12 m of club-level windows
     g.fillStyle = '#0b1118'; g.fillRect(0, 0, 1024, 128); let s = 9; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -151,7 +152,7 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
   const led = new THREE.MeshBasicMaterial({ map: strip(`${teams.away} VS ${teams.home}`, false), side: THREE.DoubleSide }), concrete = tile(speck, 3, 3);
   const mats: Record<string, THREE.Material> = {
     Bowl: lit('#6d7480', concrete), Ledge: lit('#6d7480', concrete), Cap: lit('#e2aa10'), LEDCap: lit('#3a424e'), ClubWall: lit('#4a515c', concrete), Soffit: lit('#3a424e'), Rim: lit('#39414d'),
-    WallOF: lit('#ffffff', tile(pad(8192, 192, len.WallOF, true), len.WallOF, 2.6)), WallFoul: lit('#ffffff', tile(pad(960, 128, 24, false), 24, 1.5)),
+    WallOF: lit('#ffffff', tile(pad(8192, 192, len.WallOF, true), len.WallOF, WALL.fence)), WallFoul: lit('#ffffff', tile(pad(960, 128, 24, false), 24, WALL.foul)),
     Glass: new THREE.MeshBasicMaterial({ map: tile(glass, 12, 2.2), side: THREE.DoubleSide, color: '#c8c8c8' }), LED: led,
     Props: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(LEVEL, LEVEL, LEVEL), side: THREE.DoubleSide }),
     Lamps: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 6, 6.2) }), Screen: new THREE.MeshBasicMaterial({ map: bt, color: new THREE.Color(1.15, 1.15, 1.15) }),
@@ -175,7 +176,7 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
     root.traverse((o) => {
       const m = o as THREE.Mesh; if (!m.isMesh) return; const dark = (m.material as THREE.Material).name === 'dark'; if (!hq && dark) return;
       const im = new THREE.InstancedMesh(hq ? m.geometry : flatSeat(), new THREE.MeshLambertMaterial({ side: hq ? THREE.FrontSide : THREE.DoubleSide }), seen.length), M = new THREE.Matrix4(), c = new THREE.Color();
-      seen.forEach(({ s, lum: l }, i) => { const f = Math.atan2(-s.p.x, -18 - s.p.z); M.makeRotationY(f).setPosition(s.p.x, s.p.y, s.p.z - 0); if (hq) M.multiply(m.matrixWorld); im.setMatrixAt(i, M); im.setColorAt(i, c.set(dark ? '#1d232c' : '#2c5c9c').multiplyScalar(Math.min(1.1, l * 1.05))); });
+      seen.forEach(({ s, lum: l }, i) => { const f = Math.atan2(-s.p.x, MOUND_Z - s.p.z); M.makeRotationY(f).setPosition(s.p.x, s.p.y, s.p.z - 0); if (hq) M.multiply(m.matrixWorld); im.setMatrixAt(i, M); im.setColorAt(i, c.set(dark ? '#1d232c' : '#2c5c9c').multiplyScalar(Math.min(1.1, l * 1.05))); });
       im.frustumCulled = false; G.add(im);
     });
   }

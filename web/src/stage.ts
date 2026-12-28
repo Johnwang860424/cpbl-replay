@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { BASES, MOUND_H, SPOTS } from './diamond.ts';
-import { moundHeight } from './field';
+import { BASES, MOUND_H, moundHeight, PLATE_Z, SPOTS, spotOf } from './diamond.ts';
 import { batsLeft, throwsLeft } from './hands';
 import { FONT } from './lettering';
 import type { Ev, Game, Leg, PA } from './plan.ts';
@@ -21,7 +20,7 @@ export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const ss = (a: number, b: number, x: number) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 /** Angle folded into -PI..PI. */
 export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-export const PLATE_Z = -0.432, BALL_R = 0.0368;
+export const BALL_R = 0.0368;
 const RELEASE_F = 97;
 /** Swing clips: frame the barrel meets the ball, and frame the batter breaks into a run. */
 export const SWINGS = { hit_single: [63, 118], hit_double: [83, 110], hit_hr: [85, 150], swing_miss: [71, 400], bunt: [78, 100] } as const;
@@ -149,7 +148,7 @@ export abstract class Stage {
   protected tube(n: number, r: number, f: (u: number) => THREE.Vector3, col: string, op: number) { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: n }, (_, i) => f(i / (n - 1)))), n * 2, r, 8), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false })); this.group.add(m); return m; }
   /** Show the part of a trail between k - tail and k. */
   protected reveal(o: THREE.Mesh, k: number, tail = 9) { const n = o.geometry.index!.count / 48, a = Math.floor(n * THREE.MathUtils.clamp(k - tail, 0, 1)), e = Math.floor(n * THREE.MathUtils.clamp(k, 0, 1)); o.visible = e > a; o.geometry.setDrawRange(a * 48, (e - a) * 48); }
-  protected sizeBall(pc: THREE.PerspectiveCamera) { const m = this.ballMesh; m.scale.setScalar(Math.max(1, (m.position.distanceTo(pc.position) * Math.tan((pc.fov * Math.PI) / 360) * 0.0052) / BALL_R)); } // never smaller than ~3 px
+  protected sizeBall(pc: THREE.PerspectiveCamera) { const m = this.ballMesh; m.scale.setScalar(Math.max(1, (m.position.distanceTo(pc.position) * Math.tan((pc.fov * Math.PI) / 360) * 0.0052) / BALL_R)); } // never less across than 0.52 % of the height of the picture: 2 px at 360, 6 at 1080
 
   /** Bring this scene's cast on, sending off whoever else was there. */
   protected enter() { if (this.squad.on === this) return; this.squad.hideAll(); this.squad.on = this; for (const p of this.players) p.root.visible = true; }
@@ -256,7 +255,7 @@ export abstract class Stage {
     const go = this.after!, side = Math.sign(go), lean = Math.min(1, Math.abs(go)), step = Math.abs(go) - lean;
     const late = Math.max(low * (this.holds ? 0.3 : 1) /* less so with a ball in the mitt: he holds that a while as it is */, side > 0 ? 0.9 * lean : 0), leave = THREE.MathUtils.lerp(this.grab, ups, late), hold = ss(0.7, 1.3, t) * (1 - ss(leave, THREE.MathUtils.lerp(this.grab + 0.35, back, late), t)); // and he keeps his arm out until he is up again, or it would come by his face
     this.crouched = { squat: 1 - ss(rise - 0.3, rise, t), out: track * hold, high: track * hold * ss(0.9, 1.2, at.y), bowed: low * gone };
-    C.unpin(); C.root.position.set(SPOTS[1][1], 0, SPOTS[1][2]); C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); this.gather(C, rise);
+    C.unpin(); C.root.position.copy(spotOf(1)); C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); this.gather(C, rise);
     const feet = SIDES.map((k) => C.bonePos(k + 'Foot', V())), lead = side > 0 ? 1 : 0;
     if (step) { // out in one go, and back in one as he comes up, off the ground both ways
       const [out, home] = [[this.tRelease + 0.1, tc - 0.05], [THREE.MathUtils.lerp(ups, back, 0.25), THREE.MathUtils.lerp(ups, back, 0.9)]].map(([a, b]) => THREE.MathUtils.clamp((t - a) / (b - a), 0, 1)); // lifts it before it goes, and sets it down after
