@@ -90,7 +90,7 @@ function buildCrowd(tex: THREE.Texture, seats: { s: SeatSpot; lum: number; r: nu
 // ------------------------------------------------------------------ building
 /** What the main board and LED ribbon say. `rows` are runs by inning, away first; null = not batted yet. */
 export interface Board { rows: (number | null)[][]; text: string; big: boolean; ribbon: string }
-export interface Stadium { group: THREE.Group; /** The crowd's portraits: ask for their programs early, draw them once those are ready. */ crowd: { compile(): void; draw(): void }; show(b: Board): void; update(t: number, cheer: number, homeFans: boolean): void }
+export interface Stadium { group: THREE.Group; /** The crowd's portraits: ask for their programs early, draw them once those are ready. */ crowd: { compile(): void; draw(): void }; show(b: Board): void; /** What they say now, null before the first `show`. */ readonly board: Board | null; update(t: number, cheer: number, homeFans: boolean): void }
 export interface StadiumAssets { model: GLTF; light: THREE.Texture; field: THREE.Texture; meta: { bowl: [number, number][][]; len: Record<string, number>; pad: number } }
 
 export async function loadStadium(gltf: GLTFLoader, file: string, progress?: (e: ProgressEvent) => void): Promise<StadiumAssets> {
@@ -197,6 +197,7 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
   return {
     group: G, crowd: atlas,
     show(b) { const k = JSON.stringify(b); if (k === state) return; state = k; drawBoard(b); led.map = strip(b.ribbon, b.big); },
+    get board() { return state ? (JSON.parse(state) as Board) : null; },
     update(t, cheer, homeFans) { const u = (crowd.material as THREE.ShaderMaterial).uniforms; u.time.value = t; u.cheer.value = cheer; u.side.value = homeFans ? 1 : 0; led.map!.offset.x = t * 0.03; },
   };
 }
