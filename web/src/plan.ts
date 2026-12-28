@@ -85,8 +85,9 @@ export function campSpot(land: THREE.Vector3, who: number) {
   if (who === CATCHER) return land.clone().add(flat(0, 0.65));
   const home = Math.hypot(land.x, land.z) > 4 ? land : flat(0, 5); return land.clone().addScaledVector(home.clone().normalize(), 0.65);
 }
-/** Seconds after contact before a fielder sets off, and the catcher, who has to get up first. */
+/** Seconds after contact before whoever fields the ball sets off. */
 export const REACT = 0.35;
+/** The same for each position: the catcher has to get up first. */
 export const reaction = (who: number) => (who === CATCHER ? 0.95 : REACT);
 function jitter(seed: number) { const s = Math.sin(seed * 127.1) * 43758.5453; return s - Math.floor(s) - 0.5; }
 
@@ -107,9 +108,9 @@ export function planBall(pa: PA): BallPlan {
     return { grounder: false, homer, land, hang, pick: land.clone(), rest: hang, wall: null, fielder: who, reach: hang, caught: true, cut: false, zone: dir.clone().multiplyScalar(r) };
   }
   if (!isHit(pa) && (pa.traj === 'G' || pa.traj == null || !/^(E|SF_E|FO)$/.test(pa.result))) { // an infielder steps into its path
-    let who = 0, s = r, best = 1e9;
+    let who = PITCHER, s = r, best = 1e9;
     SPOTS.slice(0, LEFT).forEach(([, x, z], i) => { if ((i === PITCHER && r > 20) || (i === CATCHER && r > 12)) return; const q = THREE.MathUtils.clamp(x * dir.x + z * dir.z, r * 0.6, r), d = Math.hypot(x - dir.x * q, z - dir.z * q); if (d < best) { best = d; who = i; s = q; } });
-    const bunt = lastPitch(pa)?.code === 'BUNT' && r < 25, v = bunt ? 7 : { S: 14, M: 22, H: 29 }[hard] ?? 22, b = Math.min(s * (bunt ? 0.2 : 0.4), 14), hang = b / Math.max(bunt ? 8 : 18, v * 1.2), rest = hang + (s - b) / v, reach = Math.max(rest, (who === CATCHER ? 1 : 0) + REACT + 0.55 + best / 7);
+    const bunt = lastPitch(pa)?.code === 'BUNT' && r < 25, v = bunt ? 7 : { S: 14, M: 22, H: 29 }[hard] ?? 22, b = Math.min(s * (bunt ? 0.2 : 0.4), 14), hang = b / Math.max(bunt ? 8 : 18, v * 1.2), rest = hang + (s - b) / v, reach = Math.max(rest, (who === CATCHER ? 1 : 0) + REACT + 0.55 + best / 7); // the catcher gets 0.4 s more here than in `reaction`
     return { grounder: true, homer, land: dir.clone().multiplyScalar(b), hang, pick: dir.clone().multiplyScalar(s), rest: bunt ? rest : reach, wall: null, fielder: who, reach, caught: false, cut: true, zone: dir.clone().multiplyScalar(r) };
   }
   if (pa.traj === 'G') {

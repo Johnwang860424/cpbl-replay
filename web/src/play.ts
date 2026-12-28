@@ -3,7 +3,7 @@ import { BASES, CATCHER, facingOf, FIRST, MOUND_H, PITCHER, SPOTS } from './diam
 import { campSpot, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, reaction, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
 import { clearance } from './outline';
 import { SIDES, type Player } from './player';
-import { basePath, campRun, leadOff, Run, sprintAt, strides } from './run.ts';
+import { basePath, campRun, leadOff, Run, sprintAt, sprintFrames } from './run.ts';
 import { BALL_R, Pitch, PITCH, ss, Stage, SWINGS, TAKEN, V, wrap, type Mark, type Squad, type Swing, type Teams, type View } from './stage';
 
 /** Pace of the running pick-up clip (m/s and metres per frame), and the seconds taken to slow down to it. */
@@ -225,11 +225,11 @@ export class Play extends Stage {
     // after the pick-up: the clip's own steps, then a couple of shorter ones to a stop
     const ease = Math.min(1.3, this.room), steps = Math.min(40 * STEP, this.room - ease), pace = Math.max(0.1, c), tb = steps / pace, turn = wrap(this.chaseYaw - base); const gone = past < tb ? past * c : steps + ease * (1 - Math.exp((-(past - tb) * pace) / ease)), dist = past > 0 ? D + gone : cruise(u); this.tStop = tr + (steps < 40 * STEP ? Math.max(0.42, tb + ease / pace) : tb + (1.3 * ease) / pace);
     F.root.position.copy(this.chaseA).addScaledVector(this.chaseDir, dist); F.root.rotation.y = base + turn * ss(0, 0.5, u);
-    const stride = sprintAt(strides(dist)), short = steps < 40 * STEP, pick = past > 0 && !short ? 25 + gone / STEP : 25 + (t - tr) * 60;
+    const stride = sprintAt(sprintFrames(dist)), short = steps < 40 * STEP, pick = past > 0 && !short ? 25 + gone / STEP : 25 + (t - tr) * 60;
     if (pick < 1) F.pose('sprint', stride, pitching ? 'pitch_b' : 'field_idle', pitching ? pf : idle, 1 - ss(0, 0.3, u));
     else if (pick < 11) F.pose('sprint', stride, 'run_pickup', pick, pick / 11);
     else if (short) F.pose('run_pickup', Math.min(73, pick), 'field_idle', idle, ss(50, 85, pick)); // no room to run on: the whole pick-up, nearly on the spot
-    else { const run = sprintAt(25 + strides(gone - 40 * STEP)), k = ss(tb + (1.3 * ease) / c, tb + (1.3 * ease) / c + 0.45, past); if (past <= 0 || past < tb) F.pose('run_pickup', pick, 'sprint', run, ss(steps - 6 * STEP, steps, gone)); else F.pose('sprint', run, 'field_idle', idle, k); }
+    else { const run = sprintAt(25 + sprintFrames(gone - 40 * STEP)), k = ss(tb + (1.3 * ease) / c, tb + (1.3 * ease) / c + 0.45, past); if (past <= 0 || past < tb) F.pose('run_pickup', pick, 'sprint', run, ss(steps - 6 * STEP, steps, gone)); else F.pose('sprint', run, 'field_idle', idle, k); }
     F.pinHips(); this.down(ss(3, 23, pick) * (1 - ss(26, 48, pick)));
   }
   /** Glove to the ground, `w` of the way. How low that takes is found once, for the moment he has the ball: found anew on the way there, it would change by the frame. */

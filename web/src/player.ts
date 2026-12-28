@@ -60,7 +60,7 @@ const BLANK = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255,
 /** For a picture without relief of its own: it then shares a program with those that have one. */
 const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
 
-/** Moves a point of a mesh as far as the morphs that are on say: his build and his face. */
+/** Moves a point of a mesh as far as the morphs that are on say: his build, his face, and clothes lying flat under a catcher's guards. */
 const morph = (v: THREE.Vector3, i: number, morphs: (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[], on: number[]) => { for (let k = 0; k < morphs.length; k++) if (on[k]) { v.x += morphs[k].getX(i) * on[k]; v.y += morphs[k].getY(i) * on[k]; v.z += morphs[k].getZ(i) * on[k]; } };
 
 export class Player {

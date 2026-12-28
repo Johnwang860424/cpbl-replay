@@ -275,13 +275,13 @@ export abstract class Stage {
   /** The fielders other than pitcher and catcher, from first base on. */
   protected get others() { return this.players.slice(FIRST, SPOTS.length); }
 
-  /** When catcher and umpire get out of the way of a man coming home, and how they go. */
+  /** When catcher and umpire get out of the way of a man coming home, or the umpire of a catcher going for a fly ball, and how they go. */
   protected catchRun: Run | null = null; protected umpRun: Run | null = null;
   protected clearCatcher(start: number) { this.catchRun = new Run(new THREE.CatmullRomCurve3([spotOf(CATCHER), V(1.9, 0, 0.9), V(4.5, 0, -2.9)], false, 'centripetal'), start, 3.6, 3.5, 0.9); }
   /** `way`: 1 toward third base, -1 toward first. */
   protected clearUmpire(start: number, way = 1) { this.umpRun = new Run(new THREE.CatmullRomCurve3([this.umpireSpot, V(-1.9 * way, 0, 2.3), V(-3.4 * way, 0, 0.9)], false, 'centripetal'), start, 3, 3.5, 0.9); }
   private get umpireSpot() { return V(this.batter.mirror ? UMPIRE.off : -UMPIRE.off, 0, UMPIRE.z); }
-  /** The catcher in his crouch, up from it at `rise`, or out of the way, where he turns to `faces`, or stays as he came. */
+  /** The catcher in his crouch, up from it at `rise`, or when he sets off if he has to clear the way, and then out of it, where he turns to `faces`, or stays as he came. */
   protected catching(t: number, rise: number, faces?: number) {
     const C = this.catcher, r = this.catchRun; if (!r || t < r.start) return this.crouch(t, r?.start ?? rise, !!r); if (t < r.end) return this.runPose(C, r, t, ['field_idle', 1], 0.35, Math.PI);
     const h = r.heading(r.end); this.rest(C, r.end, t, h, faces ?? h, (q) => this.stopPose(C, r, q, 'victory', 1));
@@ -323,7 +323,7 @@ export abstract class Stage {
   protected grab = 0;
   /** Whether the pitch stays in his mitt. */
   private get holds() { return this.grab > this.tContact + 0.3; }
-  /** The way a runner stands off his base: side-on to the next one, watching the pitcher. */
+  /** The way a runner stands off his base: side-on to the next one, with his back to the infield (#49). */
   protected sideOn({ from, leg }: Mover) { const to = BASES[(leg.from + 1) % 4]; return Math.atan2(to.x - from.x, to.z - from.z) - Math.PI / 2; }
   /** Runners who have not set off: a lead, then back to the bag. */
   protected waiting(m: Mover, t: number, settleAt: number) {

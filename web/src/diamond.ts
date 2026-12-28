@@ -30,7 +30,7 @@ export const SPOTS: [string, number, number][] = [
 ];
 /** The same as a point at y = 0: the pitcher stands MOUND_H higher. */
 export const spotOf = (i: number) => new THREE.Vector3(SPOTS[i][1], 0, SPOTS[i][2]);
-/** The way each of them faces before the ball is hit: the catcher away from the plate, the others toward it. */
+/** The way each of them faces before the ball is hit: the pitcher and those behind him toward the plate, the catcher over it to the pitcher. */
 export const facingOf = (i: number) => (i === CATCHER ? Math.PI : i === PITCHER ? 0 : Math.atan2(-SPOTS[i][1], -SPOTS[i][2]));
 /** The umpire stands behind the catcher, off the middle on the side of the batter. */
 export const UMPIRE = { off: 0.42, z: 2.5 };
