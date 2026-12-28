@@ -7,7 +7,8 @@
 // the ribbon the word between 再見 and ！ is not looked at.
 // NOT CHECKED says what could not be looked at: the board and the ribbon in a version of the page that does not tell what they say, and the man
 // the board names when a runner's out ends the inning with the batter still up.
-// Set window.__only = [indices] first to limit it.
+// `out` has the first 40 faults and `bad` says how many there are. It stops after 95 s: then a line ['STOP', index] in `out` names the last plate
+// appearance it looked at. Set window.__only = [indices] first to look at just those, for instance the rest.
 async () => { const T0=Date.now(); while(!document.getElementById('load').classList.contains('off')) if(Date.now()-T0>30000) return 'LOADFAIL'; else await new Promise(r=>setTimeout(r,100));
  const S=document.getElementById('hits'), seek=document.getElementById('seek'), out=[]; let n=0; const run=[0,0]; const d0=window.__dbg.game; const T1=Date.now(), skipped=new Set();
  const read=()=>{ const b=document.getElementById('bug'); return [[...b.querySelectorAll('.team b')].map(x=>+x.textContent).join('-'),[...b.querySelectorAll('.bases rect')].map(r=>r.getAttribute('fill')!=='none'?1:0).join(''),b.querySelector('.count').textContent,b.querySelector('.outs').getAttribute('aria-label')].join(' '); };

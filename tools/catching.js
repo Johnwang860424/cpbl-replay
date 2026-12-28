@@ -2,10 +2,11 @@
 // begins to get up (or, if he stays down, until the scene ends). It lists, in metres:
 // `slides`, how far a foot went along the ground while it was down, all told, in either direction;
 // `spot`, how far he crouches from where he did it for the first pitch of all, before the ball is thrown;
-// `off the ball`, how far the pocket of his mitt is from the ball as it gets there (balls nobody hits only; one that hits the batter does not count);
+// `off the ball`, how far the pocket of his mitt is from the ball where the page says he takes it (balls nobody hits only; one that hits the batter does not count);
 // `jumps`, the most his hips' speed changes in one frame (m/s), until he is up.
 // `jerks`, the same for the wrist of his glove arm; `flips`, the most that hand turns in one frame (degrees).
-// An empty `wrong` means all is well. `most` has the worst of each. `steps` has every pitch for which a foot leaves the ground, with where the
+// An empty `wrong` means all is well, as long as `NOT CHECKED` says `none`: a version of the page that does not tell where he takes the ball leaves out
+// `off the ball`. `most` has the worst of each. `steps` has every pitch for which a foot leaves the ground, with where the
 // mitt goes for it (metres to the side, first base is +, and up), and how far the foot went; `reached` the ones farthest to each side that he went for without.
 // Leaves how far off the ball he was for each pitch he takes in window.__off, to hold against another version's.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game),
@@ -13,7 +14,7 @@
 async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
   if (document.getElementById('play').textContent !== '▶') document.getElementById('play').click();
-  const D = window.__dbg, V = D.camera.position.constructor, { squad, teams, hq } = D.ab.last, AtBat = D.ab.constructor, wrong = [], most = {}, steps = [], reached = [null, null], DT = 1 / 60, began = performance.now(); let pitches = 0, spot = null, rise; window.__off = [];
+  const D = window.__dbg, { TAKEN } = D, V = D.camera.position.constructor, { squad, teams, hq } = D.ab.last, AtBat = D.ab.constructor, wrong = [], most = {}, steps = [], reached = [null, null], DT = 1 / 60, began = performance.now(); let pitches = 0, spot = null, rise; window.__off = [];
   const LIMIT = { slides: 0.02, spot: 0.01, 'off the ball': 0.19 /* one along the ground is out of reach of a mitt that stays above it */, jumps: 1, jerks: 4, flips: 45 }, SIDES = ['Left', 'Right'], flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), r2 = (x) => +x.toFixed(2);
   for (const [name, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
     const game = await fetch(`games/${name}.json`).then((r) => r.json());
@@ -36,7 +37,7 @@ async () => {
           }
           was = now;
         }
-        if (caught) { const got = s.pitch.arrive + s.pitch.beyond(1.45); s.update(got, D.camera); const off = C.pocket(new V()).distanceTo(s.pitch.pos(got, new V())); note('off the ball', off, got); window.__off.push([where, +off.toFixed(3)]); }
+        if (caught && TAKEN) { const got = s.pitch.arrive + s.pitch.beyond(TAKEN); s.update(got, D.camera); const off = C.pocket(new V()).distanceTo(s.pitch.pos(got, new V())); note('off the ball', off, got); window.__off.push([where, +off.toFixed(3)]); }
         if (went) steps.push(`${where}: ${r2(went)}`); else { const k = s.mittAt.x > 0 ? 1 : 0; if (!reached[k] || Math.abs(s.mittAt.x) > Math.abs(reached[k].x)) reached[k] = { x: s.mittAt.x, where }; }
         for (const [what, { v, t }] of Object.entries(found)) { if (v > (most[what]?.v ?? 0)) most[what] = { v, where: `${where} at ${r2(t - tc)}` }; if (v > LIMIT[what]) wrong.push(`${what} ${v.toFixed(3)}: ${where} at ${r2(t - tc)}`); }
       }
@@ -44,5 +45,5 @@ async () => {
     }
   }
   D.load(D.game.pas[0]); const seen = {}, count = {}; for (const w of wrong) { const k = w.replace(/ [\d.]+:.*/, ''); count[k] = (count[k] ?? 0) + 1; }
-  return { pitches, seconds: Math.round((performance.now() - began) / 1000), count, wrong: window.__all ? wrong : wrong.filter((w) => { const k = w.replace(/ [\d.]+:.*/, ''); return (seen[k] = (seen[k] ?? 0) + 1) <= 8; }), most: Object.fromEntries(Object.entries(most).map(([k, { v, where }]) => [k, `${v.toFixed(3)} in ${where}`])), steps, reached: reached.map((r) => r?.where) };
+  return { 'NOT CHECKED': TAKEN ? 'none' : '`off the ball`: this version does not tell where the catcher takes the ball', pitches, seconds: Math.round((performance.now() - began) / 1000), count, wrong: window.__all ? wrong : wrong.filter((w) => { const k = w.replace(/ [\d.]+:.*/, ''); return (seen[k] = (seen[k] ?? 0) + 1) <= 8; }), most: Object.fromEntries(Object.entries(most).map(([k, { v, where }]) => [k, `${v.toFixed(3)} in ${where}`])), steps, reached: reached.map((r) => r?.where) };
 }

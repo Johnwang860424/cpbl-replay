@@ -1,5 +1,9 @@
-// Paste into the page (dev server) for draw calls and triangles per shot, and processor time per posed frame.
-// Set window.__cost = [[index, ["tv","fly","home","end","side"]], ...] first to choose the shots.
+// Paste into the page (dev server, opened with &t=0) for the draw calls and triangles of one frame in each of some shots, and the processor time per posed
+// frame (milliseconds, the mean of 60 from the ball's arrival on, in the last plate appearance looked at): `updateMs`, and `lateMs` for what is done once
+// the camera is in place. The shots: tv, just before the ball gets there; fly, 1.2 s after; home, just before the first runner scores; end, the end of
+// live play; side, 2 s into the replay.
+// Set window.__cost = [[index, ["tv","fly","home","end","side"]], ...] first to choose the shots; the
+// plate appearances have to end with a ball in play.
 async () => { const T0=Date.now(); while(!document.getElementById('load').classList.contains('off')) if(Date.now()-T0>40000) return 'LOADFAIL '+document.getElementById('loadText').textContent; else await new Promise(r=>setTimeout(r,100));
  const out=[], seek=document.getElementById('seek'), raf=()=>new Promise(r=>requestAnimationFrame(r)); if(document.getElementById('play').textContent!=='▶') document.getElementById('play').click();
  for(const [id,whens] of (window.__cost??[[87,['tv','fly','home','end','side']],[32,['tv','fly','home']]])){ window.__dbg.load(window.__dbg.game.pas[id]); const d=window.__dbg,p=d.play,R=d.renderer; for(const w of whens){ const t=w==='tv'?p.tContact-.1:w==='fly'?p.tContact+1.2:w==='home'?(p.scores[0]??p.tEnd)-.2:p.tEnd-.2, T=w==='side'?d.ab.live+2:d.ab.when(t); seek.value=T/d.TOTAL; seek.dispatchEvent(new Event('input')); await raf(); await raf(); R.info.autoReset=false; R.info.reset(); await raf(); await raf(); const f0=R.info.render.frame; R.info.reset(); const a=performance.now(); await raf(); R.info.autoReset=true; out.push([id,w,'calls',R.info.render.calls,'tris',R.info.render.triangles]); } }

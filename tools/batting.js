@@ -1,13 +1,15 @@
 // Paste into the page (dev server) to check how batters stand and swing, at every pitch of two games, from the start of the scene until the swing
-// is over (for a right-hander's single, which walks him out of the box, 0.2 s after he hits the ball). It lists, in metres:
-// `slides`, how far both feet went at once while both were down (somebody standing on a foot scores 0), or one foot along the ground;
+// is over (for the swing with which a right-hander hits singles and ground balls, which walks him out of the box, 0.2 s after he hits the ball; plays on
+// the bases between pitches count as pitches). It lists, in metres:
+// `slides`, how far one foot went along the ground in one go, or both at once while both were down (somebody standing on a foot scores 0), and that counts twice;
 // `leaves the box`, how far a whole foot was outside the lines, which count as inside;
 // `misses the ball`, how far the bat was from a ball it hits, less the thickness of both;
 // `moves`, how far from where he stood at the first pitch of the plate appearance he stands at this one;
 // `lets go`, how far a wrist came off the place where it holds the bat; `jumps`, the most his hips' speed changes in one frame (m/s), until he is on his way.
 // An empty `wrong` means all is well. `most` has the worst of each over everything, for swings only.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game),
-// and window.__all = true to list all of `wrong` instead of the first eight of each kind.
+// and window.__all = true to list all of `wrong` instead of the first eight of each kind (window.__wrong has them all
+// in any case).
 async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
   if (document.getElementById('play').textContent !== '▶') document.getElementById('play').click();

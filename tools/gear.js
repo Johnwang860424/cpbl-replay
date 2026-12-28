@@ -7,7 +7,8 @@
 // hand or bat goes through his cap or helmet, how deep and how long after the pitch comes in. Of batters and runners: whose helmet does not guard the ear that faces
 // the pitcher when he bats, or hides the other, or changes ears during a game. Of the catcher and the umpire: whose face comes through his mask,
 // whose eyes do not show through it, and where the catcher's neck, chest guard, arm, mitt or back gets into his, or his mitt into the ground; where his clothes come through his guards, where these stand off him, and where
-// they are pulled out of shape. An empty `wrong` means all is well.
+// they are pulled out of shape. An empty `wrong` means all is well, as long as `NOT CHECKED` says `none`: in a version of the page that does not tell
+// where the catcher takes a pitch, pitches are not looked at in his mitt or on their way through it.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game). Only games between the two
 // teams on the page: it dresses everybody in their colours.
 // To see that it notices, set one of these first: window.__swap = ["InfieldGlove", "OutfieldGlove"], and whoever wears the one is read as
@@ -23,7 +24,7 @@ async () => {
   const CLOTHES = ['Body', 'Eyelashes', 'Shoes', 'Socks', 'Pants', 'Jersey', 'Undershirt', 'Hair', 'BatMesh'];
   const FIELD = [['投手', 'PitcherGlove'], ['捕手', 'CatcherMitt'], ['一壘手', 'FirstBaseMitt'], ['二壘手', 'InfieldGlove'], ['三壘手', 'InfieldGlove'], ['游擊手', 'InfieldGlove'], ['左外野手', 'OutfieldGlove'], ['中外野手', 'OutfieldGlove'], ['右外野手', 'OutfieldGlove']]
     .map(([part, glove]) => [part, part === '捕手' ? ['CatcherMask', 'ChestGuard', 'ShinGuards', glove] : ['Cap', glove]]);
-  const { ab, camera } = window.__dbg, { squad, teams, hq } = ab.last, AtBat = ab.constructor, V = camera.position.constructor, began = performance.now(), wrong = new Map(), swap = window.__swap ?? [];
+  const { ab, camera, TAKEN } = window.__dbg, { squad, teams, hq } = ab.last, AtBat = ab.constructor, V = camera.position.constructor, began = performance.now(), wrong = new Map(), swap = window.__swap ?? [];
   const note = (what, where) => { if (!wrong.has(what)) wrong.set(what, new Set()); wrong.get(what).add(where); };
   const club = (name) => [teams.bat, teams.field].find((t) => name.includes(t.name)); // both games are between the two teams on the page
   const names = (p) => [...p.meshes].filter(([name, mesh]) => (mesh.visible || p.worn.has(name)) && !CLOTHES.includes(name)).map(([name]) => name); // the light version melts what he wears into one mesh and keeps the names in `worn`
@@ -247,7 +248,7 @@ async () => {
           for (const { p, part, hat, worst, from, to } of party) if (worst) note(`arm through his ${hat.toLowerCase()} as he celebrates`, `${at} ${part} ${p.name} ${worst.what} ${worst.deep.toFixed(1)} cm at ${(worst.t - s.tContact).toFixed(1)}, between ${(from - s.tContact).toFixed(1)} and ${(to - s.tContact).toFixed(1)}`);
         }
         // whoever ends up with the ball, and when he has it
-        const pitched = s.pitch && s.deed && !['foul', 'hurt'].includes(s.deed), B = s.ball, from = pitched ? s.tContact + s.pitch.beyond(1.45) + 0.08 : B && !B.homer ? s.tReach + 0.02 : null; if (from === null) continue;
+        const pitched = s.pitch && s.deed && !['foul', 'hurt'].includes(s.deed), B = s.ball, from = pitched ? (TAKEN ? s.tContact + s.pitch.beyond(TAKEN) + 0.08 : null) : B && !B.homer ? s.tReach + 0.02 : null; if (from === null) continue;
         const who = pitched ? s.catcher : s.fielder, kind = pitched ? 'pitch' : B.caught ? 'fly' : 'ground ball';
         if (kind !== 'fly' && pierces(s, who, from - (pitched ? 0.08 : 0.02))) note(`${kind} goes through the leather`, `${at} ${who.name}`);
         if (kind === 'ground ball') {
@@ -261,6 +262,6 @@ async () => {
     }
     if (!only) for (const [side, set] of sides) if (set.size < 3) note('team-mates\' gloves look alike', `${side}: ${set.size} colours`);
   }
-  return { checked: `${pas} plate appearances, ${pitches} pitches, ${people} people, ${held} looks at a held ball, ${hats} caps, helmets and masks, ${hq ? 'high' : 'light'} quality`, seconds: Math.round((performance.now() - began) / 1000),
+  return { 'NOT CHECKED': TAKEN ? 'none' : 'pitches in the mitt and on their way through it: this version does not tell where the catcher takes them', checked: `${pas} plate appearances, ${pitches} pitches, ${people} people, ${held} looks at a held ball, ${hats} caps, helmets and masks, ${hq ? 'high' : 'light'} quality`, seconds: Math.round((performance.now() - began) / 1000),
     wrong: Object.fromEntries([...wrong].map(([k, v]) => [k, `${v.size} times: ${[...v].slice(0, 6).join(', ')}${v.size > 6 ? ' …' : ''}`])) };
 }

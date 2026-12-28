@@ -1,6 +1,6 @@
 // Run in the page on the dev server (evaluate as a function) to capture what a helmet at the plate reflects, already
 // blurred for each roughness: the shaders that do the blurring are slow to compile on a visitor's machine.
-// Returns base64 to decode into web/public/glow.bin, which web/src/glow.ts reads. Redo it when the dome changes.
+// Returns, in `bin`, base64 to decode into web/public/glow.bin, which web/src/glow.ts reads. Redo it when the dome changes.
 async () => {
   while (!document.getElementById('load').classList.contains('off')) await new Promise((r) => setTimeout(r, 100));
   const T = await import('/node_modules/.vite/deps/three.js'), { scene, renderer } = window.__dbg;
