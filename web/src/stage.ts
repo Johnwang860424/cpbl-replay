@@ -324,8 +324,8 @@ export abstract class Stage {
   protected grab = 0;
   /** Whether the pitch stays in his mitt. */
   private get holds() { return this.grab > this.tContact + 0.3; }
-  /** The way a runner stands off his base: side-on to the next one, with his back to the infield (#49). */
-  protected sideOn({ from, leg }: Mover) { const to = BASES[(leg.from + 1) % 4]; return Math.atan2(to.x - from.x, to.z - from.z) - Math.PI / 2; }
+  /** The way a runner stands off his base: side-on to the next one, facing the infield. */
+  protected sideOn({ from, leg }: Mover) { const to = BASES[(leg.from + 1) % 4]; return Math.atan2(to.x - from.x, to.z - from.z) + Math.PI / 2; }
   /** Runners who have not set off: a lead, then back to the bag. */
   protected waiting(m: Mover, t: number, settleAt: number) {
     const { p, run, leg } = m; this.readyPose(p, m.from, this.sideOn(m), p.loop('field_idle', t + leg.from), run?.start); if (!run && t > settleAt) p.root.position.lerp(BASES[leg.from], ss(settleAt, settleAt + 3.2, t) * 0.85);
@@ -405,9 +405,17 @@ export abstract class Stage {
   }
   /** Whether a run of his ends in a celebration. */
   private winner(m: Mover) { return this.walkoff && !m.leg.out; }
-  /** A runner's eyes: up the line while he runs, `w` of the way, otherwise on `see`. If he celebrates at the end of it his head goes with his arms, or they would go through the brim of his helmet. */
+  /** A runner's eyes: up the line while he runs, `w` of the way, otherwise on `see`, which somebody coming off a base lets go of bit by bit in the first second of his run. If he celebrates at the end of it his head goes with his arms, or they would go through the brim of his helmet. */
   protected eyes(m: Mover, t: number, see: THREE.Vector3, w = 1) {
-    const { p, run } = m; if (!run || t < run.start || (t > run.end && !this.winner(m))) p.look(see, 0.85); else this.ahead(p, run, w * this.easing(run, t));
+    const { p, run } = m; if (!run || t < run.start) this.glance(m, see, 0.85); else if (t > run.end && !this.winner(m)) p.look(see, 0.85);
+    else { const k = m.leg.from ? ss(run.start, run.start + 1, t) : 1; this.glance(m, see, 0.85 * (1 - k)); this.ahead(p, run, w * k * this.easing(run, t)); }
+  }
+  /** The eyes of somebody on a lead, or just off it, on the ball: over the shoulder it went past him on, however far round it gets, and straight up at one that goes over his head, or his head would snap from side to side. */
+  private glance(m: Mover, ball: THREE.Vector3, w: number) {
+    const { p } = m, o = p.bonePos('Head', V()), way = (to: THREE.Vector3, from = o) => Math.atan2(to.x - from.x, to.z - from.z), home = way(BASES[0]), stood = this.sideOn(m), yaw = p.root.rotation.y, far = Math.hypot(ball.x - o.x, ball.z - o.z);
+    // it comes from home in a straight line, so it never gets more than half a turn round from there: which way round, he knows from where he led off, wherever he is now
+    const past = wrap(way(ball, m.from) - way(BASES[0], m.from)), round = (wrap(home - stood) + past + wrap(way(ball) - home - past) + wrap(stood - yaw)) * ss(0, 0.35, far / Math.max(0.01, ball.y - o.y));
+    const a = yaw + THREE.MathUtils.clamp(round, -2, 2) /* more than his neck can do */, d = Math.max(far, 1); p.look(V(o.x + Math.sin(a) * d, ball.y, o.z + Math.cos(a) * d), w);
   }
   /** How much of his mind is still on the run, 0-1, as he pulls up to celebrate. */
   protected easing(run: Run, t: number) { return 1 - ss(run.end, run.end + 0.4, t); }
