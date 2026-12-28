@@ -62,7 +62,7 @@ async function main() {
   const wanted = resume?.playing ?? !q.has('t'); controls.plays(wanted);
   playback.begin({ pa: String(resume?.pa ?? q.get('pa')), mode: (resume?.mode ?? q.get('mode')) === 'full' ? 'full' : 'reel', T: resume?.T ?? Number(q.get('t') ?? 0) }); mark('cast'); controls.cue();
 
-  /** Draws the moment that playback has come to, `dt` after the last one; `warm`: behind a card, only to have it on the graphics card. */
+  /** Draws the moment that playback has come to. `dt`: the seconds played since the last picture, for the camera; 0 when nothing plays. `warm`: behind a card, only to have it on the graphics card. */
   function draw(dt: number, warm = false) {
     const { atBat: ab, time: T, now: pa } = playback, { scene: play, t, replay } = ab.at(T); if (play !== on) { ab.scenes.forEach((x) => { x.group.visible = x === play; }); on = play; director.change(); } play.group.visible = true;
     play.update(t, camera); director.film(play, t, replay, dt); play.late(camera);
@@ -80,7 +80,7 @@ async function main() {
   // --- wait for the programs, then draw each kind of shot once
   doing('準備畫面中…'); compile(); renderer.getContext().flush(); mark('asked'); await breathe(); paintField(); mark('painted'); bar(0.75); await breathe();
   await programs(renderer); mark('compiled'); stadium.crowd.draw(); mark('crowd');
-  { const { atBat: ab } = playback, w = ab.last.tContact; await visit(scene, [0.2, ...[w - 0.1, w + 0.6].map((x) => ab.when(x)), ab.live - 0.3, Math.min(ab.total, ab.live + 1)], (T) => playback.glance(T, () => draw(0))); draw(0); }
+  { const { atBat: ab, time: T0 } = playback, w = ab.last.tContact; await visit(scene, [0.2, ...[w - 0.1, w + 0.6].map((x) => ab.when(x)), ab.live - 0.3, Math.min(ab.total, ab.live + 1)], (T) => { playback.visit(T); draw(playback.run(0)); }); playback.visit(T0); draw(playback.run(0)); }
   mark('visited'); bar(0.97); await settled(renderer); mark('settled'); bar(1);
   let last = performance.now();
   renderer.setAnimationLoop((now) => { const ms = now - last; last = now; draw(playback.run(Math.min(0.05, ms / 1000))); quality.watch(ms); });

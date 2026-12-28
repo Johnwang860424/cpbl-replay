@@ -15,7 +15,7 @@ export const resume = ((): Resume | null => { try { const r = JSON.parse(locatio
 /** Quality: chosen by hand, or brought down when the machine cannot keep up. */
 export class Quality {
   private pace = { frames: 0, time: 0, slow: 0, scale: 1 };
-  /** `state` says where playing stands, `rolling` whether time goes by on the field; `scale` draws so much fewer dots. */
+  /** `state` says where playing stands, `rolling` whether time goes by on the field; `scale(k)` draws at `k` times the usual number of dots a line (0-1). */
   constructor(private state: () => State, private rolling: () => boolean, private scale: (k: number) => void) {
     const b = $('quality'); b.textContent = hq ? '高畫質' : '輕量'; b.title = hq ? '改用輕量版（較順、較省電）' : '改用高畫質'; b.setAttribute('aria-label', `畫質：${hq ? '高畫質' : '輕量'}，按下切換`); b.onclick = () => this.switchTo(!hq);
   }
