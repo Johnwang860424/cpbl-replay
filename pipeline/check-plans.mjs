@@ -22,9 +22,9 @@ for (const f of readdirSync(dir)) {
     if (![b.hang, b.rest, b.reach, b.land.x, b.pick.z].every(Number.isFinite)) fail('not finite', id);
     if (!b.homer && clearance(b.pick.x, b.pick.z).gap < 1.4) fail('picked up against the wall', id);
     if (b.homer && Math.hypot(b.land.x, b.land.z) < P.wallAt(b.land.x, b.land.z)) fail('homer inside', id);
-    if (b.caught) { const at = P.campSpot(b.land, b.fielder), from = b.land.clone().set(x, 0, z), run = R.campRun(from, at, b.fielder === 1 ? 0.95 : 0.35, b.reach); if (run && run.end > b.reach) fail('not under the ball in time', `${id} ${p.loc} ${p.traj} ${(run.end - b.reach).toFixed(2)} s`); }
+    if (b.caught) { const at = P.campSpot(b.land, b.fielder), from = b.land.clone().set(x, 0, z), run = R.campRun(from, at, P.reaction(b.fielder), b.reach); if (run && run.end > b.reach) fail('not under the ball in time', `${id} ${p.loc} ${p.traj} ${(run.end - b.reach).toFixed(2)} s`); }
     if (b.cut && b.reach > 4) fail('slow to a grounder', `${id} ${p.loc} ${p.hard} ${b.reach.toFixed(1)}`); if (b.caught && b.hang > 6.6) fail('hangs too long', `${id} ${p.loc} ${b.hang.toFixed(1)}`);
-    if (P.isHit(p) && !b.homer && d / Math.max(0.1, b.hang - 0.35) < 5.5 && !b.grounder && Math.hypot(b.land.x - x, b.land.z - z) / Math.max(0.1, b.hang - 0.35) < 5.5) late++;
+    if (P.isHit(p) && !b.homer && d / Math.max(0.1, b.hang - P.REACT) < 5.5 && !b.grounder && Math.hypot(b.land.x - x, b.land.z - z) / Math.max(0.1, b.hang - P.REACT) < 5.5) late++;
   }
 }
 console.log('plate appearances', total, n, '| events before the last', steps, 'with runners moving', mid, '| fastest fielder', maxV.toFixed(1), 'm/s | mean time to field', (sumReach / reached).toFixed(1), 's | could look catchable', late);

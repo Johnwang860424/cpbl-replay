@@ -21,13 +21,17 @@ export const moundHeight = (x: number, z: number) => {
 export const DIRT = { path: 1.6, home: 3.96, mound: 2.75, infield: 28.96, back: 1.2 };
 /** Index 0 is home, 1-3 the bases. Home is the middle of the plate, where a runner's foot should land. */
 export const BASES = [new THREE.Vector3(0, 0, PLATE_Z / 2), new THREE.Vector3(BASE, 0, -BASE), new THREE.Vector3(0, 0, -2 * BASE), new THREE.Vector3(-BASE, 0, -BASE)];
-/** Position label, x, z in scoring order: spots[i] is position i + 1. */
+/** The nine as they are counted here, from 0 in scoring order: SPOTS, `field` in the game files and a stage's first players all go by it. The outfielders come last. */
+export const PITCHER = 0, CATCHER = 1, FIRST = 2, SECOND = 3, THIRD = 4, SHORT = 5, LEFT = 6, CENTRE = 7;
+/** Position label, x, z of each. */
 export const SPOTS: [string, number, number][] = [
   ['投手', 0, MOUND_Z + 0.3], ['捕手', 0, 1.55], ['一壘手', 17, -24], ['二壘手', 11.5, -39], ['三壘手', -17.5, -23.5],
   ['游擊手', -10.5, -40], ['左外野手', -46, -78], ['中外野手', 0, -98], ['右外野手', 46, -78],
 ];
 /** The same as a point at y = 0: the pitcher stands MOUND_H higher. */
 export const spotOf = (i: number) => new THREE.Vector3(SPOTS[i][1], 0, SPOTS[i][2]);
+/** The way each of them faces before the ball is hit: the catcher away from the plate, the others toward it. */
+export const facingOf = (i: number) => (i === CATCHER ? Math.PI : i === PITCHER ? 0 : Math.atan2(-SPOTS[i][1], -SPOTS[i][2]));
 /** The umpire stands behind the catcher, off the middle on the side of the batter. */
 export const UMPIRE = { off: 0.42, z: 2.5 };
 

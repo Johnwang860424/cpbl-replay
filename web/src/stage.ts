@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { BASES, MOUND_H, moundHeight, PLATE_Z, SPOTS, spotOf } from './diamond.ts';
+import { BASES, CATCHER, facingOf, FIRST, MOUND_H, moundHeight, PITCHER, PLATE_Z, SPOTS, spotOf, UMPIRE } from './diamond.ts';
 import { batsLeft, throwsLeft } from './hands';
 import { FONT } from './lettering';
 import type { Ev, Game, Leg, PA } from './plan.ts';
@@ -125,10 +125,10 @@ export abstract class Stage {
     squad.on = null; squad.hideAll(); this.southpaw = (pitchEv.ph ?? pa.ph) === 'L';
     this.stance = standFor(pa); this.bn = pa.half ? game.numbers.home : game.numbers.away; const fn = pa.half ? game.numbers.away : game.numbers.home, names = pitchEv.field ?? pa.field ?? [];
     SPOTS.forEach(([role, x, z], i) => {
-      const n = (i === 0 ? pitchEv.pitcher || pa.pitcher : names[i]) ?? '', p = this.add(squad.get(teams.field, n, role, KIT_AT[i], fn[n] ?? '', i ? throwsLeft(n) : this.southpaw));
-      p.root.position.set(x, i ? 0 : MOUND_H, z); p.root.rotation.y = i === 1 ? Math.PI : i === 0 ? 0 : Math.atan2(-x, -z);
+      const n = (i === PITCHER ? pitchEv.pitcher || pa.pitcher : names[i]) ?? '', p = this.add(squad.get(teams.field, n, role, KIT_AT[i], fn[n] ?? '', i === PITCHER ? this.southpaw : throwsLeft(n)));
+      p.root.position.set(x, i === PITCHER ? MOUND_H : 0, z); p.root.rotation.y = facingOf(i);
     });
-    [this.pitcher, this.catcher] = this.players;
+    this.pitcher = this.players[PITCHER]; this.catcher = this.players[CATCHER];
     this.batter = this.add(squad.get(teams.bat, pa.batter, '打者', 'bat', this.bn[pa.batter] ?? '', pa.bh === 'L'));
     this.ump = this.add(squad.get(teams.crew, '', '', 'ump', '')); this.ump.tagged = false;
     this.pitcher.pose('pitch_b', RELEASE_F); this.pitcher.bonePos('RightHandMiddle3', this.p0);
@@ -255,7 +255,7 @@ export abstract class Stage {
     const go = this.after!, side = Math.sign(go), lean = Math.min(1, Math.abs(go)), step = Math.abs(go) - lean;
     const late = Math.max(low * (this.holds ? 0.3 : 1) /* less so with a ball in the mitt: he holds that a while as it is */, side > 0 ? 0.9 * lean : 0), leave = THREE.MathUtils.lerp(this.grab, ups, late), hold = ss(0.7, 1.3, t) * (1 - ss(leave, THREE.MathUtils.lerp(this.grab + 0.35, back, late), t)); // and he keeps his arm out until he is up again, or it would come by his face
     this.crouched = { squat: 1 - ss(rise - 0.3, rise, t), out: track * hold, high: track * hold * ss(0.9, 1.2, at.y), bowed: low * gone };
-    C.unpin(); C.root.position.copy(spotOf(1)); C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); this.gather(C, rise);
+    C.unpin(); C.root.position.copy(spotOf(CATCHER)); C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); this.gather(C, rise);
     const feet = SIDES.map((k) => C.bonePos(k + 'Foot', V())), lead = side > 0 ? 1 : 0;
     if (step) { // out in one go, and back in one as he comes up, off the ground both ways
       const [out, home] = [[this.tRelease + 0.1, tc - 0.05], [THREE.MathUtils.lerp(ups, back, 0.25), THREE.MathUtils.lerp(ups, back, 0.9)]].map(([a, b]) => THREE.MathUtils.clamp((t - a) / (b - a), 0, 1)); // lifts it before it goes, and sets it down after
@@ -270,6 +270,27 @@ export abstract class Stage {
     if (hold >= 0.001) C.partly(hold, () => { for (let i = 0; i < 4; i++) { // then nudge the wrist until the pocket itself is where the ball will be
       if (i) wrist.addScaledVector(C.pocket(V()).sub(pick).clampLength(0, 0.3), -track); C.reach('Left', wrist, 1); C.palm('Left', V(0, 0.05, -1), up, 1); if (track < 0.01) break;
     } });
+  }
+
+  /** The fielders other than pitcher and catcher, from first base on. */
+  protected get others() { return this.players.slice(FIRST, SPOTS.length); }
+
+  /** When catcher and umpire get out of the way of a man coming home, and how they go. */
+  protected catchRun: Run | null = null; protected umpRun: Run | null = null;
+  protected clearCatcher(start: number) { this.catchRun = new Run(new THREE.CatmullRomCurve3([spotOf(CATCHER), V(1.9, 0, 0.9), V(4.5, 0, -2.9)], false, 'centripetal'), start, 3.6, 3.5, 0.9); }
+  /** `way`: 1 toward third base, -1 toward first. */
+  protected clearUmpire(start: number, way = 1) { this.umpRun = new Run(new THREE.CatmullRomCurve3([this.umpireSpot, V(-1.9 * way, 0, 2.3), V(-3.4 * way, 0, 0.9)], false, 'centripetal'), start, 3, 3.5, 0.9); }
+  private get umpireSpot() { return V(this.batter.mirror ? UMPIRE.off : -UMPIRE.off, 0, UMPIRE.z); }
+  /** The catcher in his crouch, up from it at `rise`, or out of the way, where he turns to `faces`, or stays as he came. */
+  protected catching(t: number, rise: number, faces?: number) {
+    const C = this.catcher, r = this.catchRun; if (!r || t < r.start) return this.crouch(t, r?.start ?? rise, !!r); if (t < r.end) return this.runPose(C, r, t, ['field_idle', 1], 0.35, Math.PI);
+    const h = r.heading(r.end); this.rest(C, r.end, t, h, faces ?? h, (q) => this.stopPose(C, r, q, 'victory', 1));
+  }
+  /** The umpire behind the plate, at a frame of his clip and `up` (0-1) of the way to standing straight, or out of the way: `from` is how he stood as he set off, `faces` as for the catcher. */
+  protected umpiring(t: number, frame: number, up: number, from: [string, number] = ['victory', 1], faces?: number) {
+    const U = this.ump, r = this.umpRun; if (r && t >= r.end) { const h = r.heading(r.end); return this.rest(U, r.end, t, h, faces ?? h, (q) => this.stopPose(U, r, q, 'victory', 1)); }
+    if (r && t >= r.start) return this.runPose(U, r, t, from, 0.35, Math.PI);
+    U.unpin(); U.root.position.copy(this.umpireSpot); U.root.rotation.y = Math.PI; U.pose('umpire', frame, 'victory', 1, up); if (r) this.gather(U, r.start);
   }
 
   /** A walk-off: team-mates pour out of the dugout and ring the man who scored at `last`. */
@@ -302,10 +323,11 @@ export abstract class Stage {
   protected grab = 0;
   /** Whether the pitch stays in his mitt. */
   private get holds() { return this.grab > this.tContact + 0.3; }
+  /** The way a runner stands off his base: side-on to the next one, watching the pitcher. */
+  protected sideOn({ from, leg }: Mover) { const to = BASES[(leg.from + 1) % 4]; return Math.atan2(to.x - from.x, to.z - from.z) - Math.PI / 2; }
   /** Runners who have not set off: a lead, then back to the bag. */
   protected waiting(m: Mover, t: number, settleAt: number) {
-    const { p, run, leg } = m, to = BASES[(leg.from + 1) % 4], face = Math.atan2(to.x - m.from.x, to.z - m.from.z) - Math.PI / 2; // side-on, watching the pitcher
-    this.readyPose(p, m.from, face, p.loop('field_idle', t + leg.from), run?.start); if (!run && t > settleAt) p.root.position.lerp(BASES[leg.from], ss(settleAt, settleAt + 3.2, t) * 0.85); return face;
+    const { p, run, leg } = m; this.readyPose(p, m.from, this.sideOn(m), p.loop('field_idle', t + leg.from), run?.start); if (!run && t > settleAt) p.root.position.lerp(BASES[leg.from], ss(settleAt, settleAt + 3.2, t) * 0.85);
   }
 
   /** `yaw0` is the way he faced before setting off; the turn is spread over the fade. */
@@ -402,10 +424,10 @@ export abstract class Stage {
   setTags(shot: string) { const r = this.movers.map((m) => m.p); this.only = shot === 'tv' ? new Set([this.pitcher, this.batter, this.catcher]) : shot === 'fly' || shot === 'field' ? new Set([...this.active, ...r]) : shot === 'run' ? new Set(r) : null; }
   hideTags() { for (const p of this.players) p.tag.visible = false; }
 
-  /** Runner worth watching at time t: the next one to score, else whoever is still going furthest. */
-  star(t: number): { p: Player; to: number } {
-    const live = this.movers.filter((m) => m.run && !(m.leg.to === 4 && t > m.run.when(BASES[0]) + (this.walkoff ? 99 : this.linger)));
-    const scoring = live.filter((m) => m.leg.to === 4).sort((x, y) => x.run!.when(BASES[0]) - y.run!.when(BASES[0]))[0], m = scoring ?? live.sort((x, y) => y.leg.to - x.leg.to || y.leg.from - x.leg.from).find((q) => t < q.run!.end + 0.6) ?? this.movers.find((q) => q.p === this.batter);
+  /** Runner worth watching at time t, of those given: the next one to score, else whoever is still going furthest. */
+  star(t: number, movers = this.movers): { p: Player; to: number } {
+    const live = movers.filter((m) => m.run && !(m.leg.to === 4 && t > m.run.when(BASES[0]) + (this.walkoff ? 99 : this.linger)));
+    const scoring = live.filter((m) => m.leg.to === 4).sort((x, y) => x.run!.when(BASES[0]) - y.run!.when(BASES[0]))[0], m = scoring ?? live.sort((x, y) => y.leg.to - x.leg.to || y.leg.from - x.leg.from).find((q) => t < q.run!.end + 0.6) ?? movers.find((q) => q.p === this.batter);
     return m ? { p: m.p, to: m.leg.to } : { p: this.batter, to: 1 };
   }
   dispose() { this.squad.on = null; this.squad.hideAll(); this.group.removeFromParent(); this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const q = m.material as THREE.MeshBasicMaterial; q.map?.dispose(); q.dispose(); } }); }

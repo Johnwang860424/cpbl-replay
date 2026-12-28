@@ -60,6 +60,9 @@ const BLANK = (() => { const t = new THREE.DataTexture(new Uint8Array([255, 255,
 /** For a picture without relief of its own: it then shares a program with those that have one. */
 const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 255, 255]), 1, 1); t.needsUpdate = true; return t; })();
 
+/** Moves a point of a mesh as far as the morphs that are on say: his build and his face. */
+const morph = (v: THREE.Vector3, i: number, morphs: (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[], on: number[]) => { for (let k = 0; k < morphs.length; k++) if (on[k]) { v.x += morphs[k].getX(i) * on[k]; v.y += morphs[k].getY(i) * on[k]; v.z += morphs[k].getZ(i) * on[k]; } };
+
 export class Player {
   root = new THREE.Group();
   tag: THREE.Sprite; tagged = true;
@@ -144,7 +147,7 @@ export class Player {
       const j0 = sk.bones.findIndex((b) => ref.bones.includes(b)); M.copy(ref.boneInverses[ref.bones.indexOf(sk.bones[j0])]).invert().multiply(sk.boneInverses[j0]); const Mi = M.clone().invert();
       const map = sk.bones.map((b, i) => { let k = slot.get(b); if (k === undefined) { k = bones.length; slot.set(b, k); bones.push(b); inverses.push(sk.boneInverses[i].clone().multiply(Mi)); } return k; });
       for (let i = 0; i < P.count; i++) {
-        v.fromBufferAttribute(P, i); if (mp) for (let k = 0; k < mp.length; k++) if (inf[k]) { v.x += mp[k].getX(i) * inf[k]; v.y += mp[k].getY(i) * inf[k]; v.z += mp[k].getZ(i) * inf[k]; }
+        v.fromBufferAttribute(P, i); if (mp) morph(v, i, mp, inf);
         v.applyMatrix4(M).toArray(pos, (at + i) * 3); v.fromBufferAttribute(N, i).normalize().toArray(nor, (at + i) * 3); color.toArray(col, (at + i) * 3); uv.set(pictured ? [g.attributes.uv.getX(i), g.attributes.uv.getY(i)] : WHITE, (at + i) * 2);
         for (let k = 0; k < 4; k++) { ji[(at + i) * 4 + k] = map[J.getComponent(i, k)]; jw[(at + i) * 4 + k] = W.getComponent(i, k); }
       }
@@ -156,7 +159,7 @@ export class Player {
   /** Write a mesh's morphs into its own copy of the positions, so the graphics card need not. */
   private bake(m: THREE.SkinnedMesh) {
     const g = m.geometry, mp = g.morphAttributes.position, inf = m.morphTargetInfluences ?? []; if (!mp) return; const P = g.attributes.position, out = new Float32Array(P.count * 3), v = new THREE.Vector3();
-    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); for (let k = 0; k < mp.length; k++) if (inf[k]) { v.x += mp[k].getX(i) * inf[k]; v.y += mp[k].getY(i) * inf[k]; v.z += mp[k].getZ(i) * inf[k]; } v.toArray(out, i * 3); }
+    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); morph(v, i, mp, inf); v.toArray(out, i * 3); }
     const c = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) if (k !== 'position') c.setAttribute(k, a); c.setAttribute('position', new THREE.BufferAttribute(out, 3)); c.setIndex(g.index); m.geometry = c; m.morphTargetInfluences = undefined; m.morphTargetDictionary = undefined; this.own.push(c);
   }
   private glove: string; private hollow?: THREE.Object3D;

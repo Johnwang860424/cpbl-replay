@@ -5,7 +5,9 @@ import { BASES, PATH } from './diamond.ts';
  * A run along a path: accelerates, eases to a stop over the last `brake` metres, and nudges
  * stride length so a foot lands on every base it touches.
  */
-const PLANT = 0.0, STRIDE = 2.96; // metres per 32-frame sprint cycle; a foot is planted every half cycle
+const STRIDE = 2.96, CYCLE = 32; // metres and frames of a sprint cycle; a foot is planted every half cycle
+/** How many frames of the sprint clip go by in so many metres, and the frame that is after `f` of them. */
+export const strides = (metres: number) => (metres / STRIDE) * CYCLE, sprintAt = (f: number) => 1 + (((f % CYCLE) + CYCLE) % CYCLE);
 export class Run {
   // plain fields: node runs this file as it is for pipeline/check-plans.mjs
   curve: THREE.Curve<THREE.Vector3>; start: number; vmax: number; acc: number; brake: number; len: number; private marks: { d: number; f: number }[] = [];
@@ -13,7 +15,7 @@ export class Run {
     this.curve = curve; this.start = start; this.vmax = vmax; this.acc = acc;
     curve.arcLengthDivisions = 800; curve.updateArcLengths(); this.len = curve.getLength(); this.brake = Math.min(brake, this.len * 0.45);
     this.marks.push({ d: 0, f: 0 });
-    for (const p of touch) { const d = this.nearest(p) + PLANT, last = this.marks[this.marks.length - 1], raw = last.f + ((d - last.d) / STRIDE) * 32; this.marks.push({ d, f: Math.round((raw - 13) / 16) * 16 + 13 }); }
+    for (const p of touch) { const d = this.nearest(p), last = this.marks[this.marks.length - 1], raw = last.f + strides(d - last.d); this.marks.push({ d, f: Math.round((raw - 13) / 16) * 16 + 13 }); }
   }
   private found = new Map<string, number>();
   /** Distance along the path to its closest point to p. A long search, asked for every frame: remember the answers. */
@@ -27,8 +29,8 @@ export class Run {
   get end() { return this.brake ? this.time(this.len + this.brake * 1.2) : this.time(this.len); }
   frame(t: number) {
     const d = this.dist(t); let i = 0; while (i < this.marks.length - 2 && d > this.marks[i + 1].d) i++;
-    const a = this.marks[i], b = this.marks[i + 1]; const f = !b || d > b.d ? (b ?? a).f + ((d - (b ?? a).d) / STRIDE) * 32 : a.f + ((d - a.d) / Math.max(0.01, b.d - a.d)) * (b.f - a.f);
-    return 1 + (((f % 32) + 32) % 32);
+    const a = this.marks[i], b = this.marks[i + 1]; const f = !b || d > b.d ? (b ?? a).f + strides(d - (b ?? a).d) : a.f + ((d - a.d) / Math.max(0.01, b.d - a.d)) * (b.f - a.f);
+    return sprintAt(f);
   }
   at(t: number) { return this.curve.getPointAt(Math.min(1, this.dist(t) / this.len)); }
   heading(t: number) { const d = this.curve.getTangentAt(Math.min(1, this.dist(t) / this.len)); return Math.atan2(d.x, d.z); }

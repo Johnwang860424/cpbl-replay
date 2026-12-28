@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BASES, SPOTS, zoneCenter } from './diamond.ts';
+import { BASES, CATCHER, CENTRE, FIRST, LEFT, PITCHER, SECOND, SHORT, SPOTS, THIRD, zoneCenter } from './diamond.ts';
 import { clearance, edge, EYE, TIERS, TREAD } from './outline.ts';
 
 export interface Move { n: string; t: string; out: boolean; run: boolean }
@@ -82,10 +82,12 @@ export function wallAt(x: number, z: number) { // walk the outline; plenty accur
 }
 /** Where a man stands to take a fly ball coming down at `land`: just behind it, facing the plate. */
 export function campSpot(land: THREE.Vector3, who: number) {
-  if (who === 1) return land.clone().add(flat(0, 0.65));
+  if (who === CATCHER) return land.clone().add(flat(0, 0.65));
   const home = Math.hypot(land.x, land.z) > 4 ? land : flat(0, 5); return land.clone().addScaledVector(home.clone().normalize(), 0.65);
 }
-const REACT = 0.35;
+/** Seconds after contact before a fielder sets off, and the catcher, who has to get up first. */
+export const REACT = 0.35;
+export const reaction = (who: number) => (who === CATCHER ? 0.95 : REACT);
 function jitter(seed: number) { const s = Math.sin(seed * 127.1) * 43758.5453; return s - Math.floor(s) - 0.5; }
 
 export function planBall(pa: PA): BallPlan {
@@ -101,13 +103,13 @@ export function planBall(pa: PA): BallPlan {
   if (isCaught(pa)) {
     const deep = r > 50, who = nearest(dir.clone().multiplyScalar(r), deep, r > 8), [, sx, sz] = SPOTS[who], land = dir.clone().multiplyScalar(r), to = flat(sx - land.x, sz - land.z), gap = to.length();
     land.addScaledVector(to.normalize(), Math.min(gap * (pa.traj === 'L' && !deep ? 0.85 : 0.6), deep ? 4 : pa.traj === 'L' ? 4.5 : 2.2)); // somewhere in the zone he can get to
-    const at = campSpot(land, who), d = Math.hypot(at.x - sx, at.z - sz), natural = pa.traj === 'L' ? Math.max(0.5, r / 34) : pa.traj === 'P' ? 3.8 : 2.6 + r / 42, hang = Math.max(natural, who === 1 ? 2.6 : 0, (who === 1 ? 0.95 : REACT) + 0.35 + (d < 2.2 ? 0.45 : d < 4.5 ? Math.sqrt((d + 1.7) / 3) : 1.43 + (d - 4.5) / 8.4)); // time to run there and set himself
+    const at = campSpot(land, who), d = Math.hypot(at.x - sx, at.z - sz), natural = pa.traj === 'L' ? Math.max(0.5, r / 34) : pa.traj === 'P' ? 3.8 : 2.6 + r / 42, hang = Math.max(natural, who === CATCHER ? 2.6 : 0, reaction(who) + 0.35 + (d < 2.2 ? 0.45 : d < 4.5 ? Math.sqrt((d + 1.7) / 3) : 1.43 + (d - 4.5) / 8.4)); // time to run there and set himself
     return { grounder: false, homer, land, hang, pick: land.clone(), rest: hang, wall: null, fielder: who, reach: hang, caught: true, cut: false, zone: dir.clone().multiplyScalar(r) };
   }
   if (!isHit(pa) && (pa.traj === 'G' || pa.traj == null || !/^(E|SF_E|FO)$/.test(pa.result))) { // an infielder steps into its path
     let who = 0, s = r, best = 1e9;
-    SPOTS.slice(0, 6).forEach(([, x, z], i) => { if ((i === 0 && r > 20) || (i === 1 && r > 12)) return; const q = THREE.MathUtils.clamp(x * dir.x + z * dir.z, r * 0.6, r), d = Math.hypot(x - dir.x * q, z - dir.z * q); if (d < best) { best = d; who = i; s = q; } });
-    const bunt = lastPitch(pa)?.code === 'BUNT' && r < 25, v = bunt ? 7 : { S: 14, M: 22, H: 29 }[hard] ?? 22, b = Math.min(s * (bunt ? 0.2 : 0.4), 14), hang = b / Math.max(bunt ? 8 : 18, v * 1.2), rest = hang + (s - b) / v, reach = Math.max(rest, (who === 1 ? 1 : 0) + REACT + 0.55 + best / 7);
+    SPOTS.slice(0, LEFT).forEach(([, x, z], i) => { if ((i === PITCHER && r > 20) || (i === CATCHER && r > 12)) return; const q = THREE.MathUtils.clamp(x * dir.x + z * dir.z, r * 0.6, r), d = Math.hypot(x - dir.x * q, z - dir.z * q); if (d < best) { best = d; who = i; s = q; } });
+    const bunt = lastPitch(pa)?.code === 'BUNT' && r < 25, v = bunt ? 7 : { S: 14, M: 22, H: 29 }[hard] ?? 22, b = Math.min(s * (bunt ? 0.2 : 0.4), 14), hang = b / Math.max(bunt ? 8 : 18, v * 1.2), rest = hang + (s - b) / v, reach = Math.max(rest, (who === CATCHER ? 1 : 0) + REACT + 0.55 + best / 7);
     return { grounder: true, homer, land: dir.clone().multiplyScalar(b), hang, pick: dir.clone().multiplyScalar(s), rest: bunt ? rest : reach, wall: null, fielder: who, reach, caught: false, cut: true, zone: dir.clone().multiplyScalar(r) };
   }
   if (pa.traj === 'G') {
@@ -123,8 +125,8 @@ export function planBall(pa: PA): BallPlan {
   return finish({ grounder: false, homer, land, hang: fall, pick, rest: fall + 0.6 + dist / 9, wall }, outfield);
 }
 function nearest(p: THREE.Vector3, outfield: boolean, far = p.length() > 19) {
-  let best = 1e9, who = 7;
-  SPOTS.forEach(([, x, z], i) => { if (outfield ? i < 6 : i > 5 || (i === 0 && far) || (i === 1 && p.length() > 19)) return; const d = Math.hypot(p.x - x, p.z - z); if (d < best) { best = d; who = i; } });
+  let best = 1e9, who = CENTRE;
+  SPOTS.forEach(([, x, z], i) => { if (outfield ? i < LEFT : i >= LEFT || (i === PITCHER && far) || (i === CATCHER && p.length() > 19)) return; const d = Math.hypot(p.x - x, p.z - z); if (d < best) { best = d; who = i; } });
   return who;
 }
 function finish(b: Omit<BallPlan, 'fielder' | 'reach' | 'caught' | 'cut' | 'zone'>, outfield: boolean): BallPlan {
@@ -138,8 +140,8 @@ export const cutShort = (pa: PA, leg: Leg, legs: Leg[]) => !isHit(pa) && !isCaug
 
 /** Who covers which base while the ball is in play. */
 export function covers(ball: BallPlan): [number, number][] {
-  if (ball.caught) return []; const side = ball.pick.x, second = side > 0 ? 5 : 3;
-  return ([[2, 1], [second, 2], [4, 3]] as [number, number][]).filter(([who]) => who !== ball.fielder);
+  if (ball.caught) return []; const side = ball.pick.x, second = side > 0 ? SHORT : SECOND;
+  return ([[FIRST, 1], [second, 2], [THIRD, 3]] as [number, number][]).filter(([who]) => who !== ball.fielder);
 }
 /** Where he stands for it. `cut`: the side he comes from when a man may be forced there. */
 export const coverSpot = (base: number, cut = 0) => BASES[base].clone().add(base === 1 ? flat(-2.2, 0.6) : base === 2 ? (cut ? (cut > 0 ? flat(1.6, -1) : flat(-1.7, 0.6)) : flat(0, 1.7)) : flat(2.2, 0.6));
