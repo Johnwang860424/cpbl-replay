@@ -75,7 +75,7 @@ async () => { const free = await window.hold?.(); try { // no rebuild meanwhile
   };
   const wrote = {}, sides = {}, pages = [], unknown = new Set(); for (const s of SIDES) wrote[s] = { bug: new Map(), call: new Map(), pitch: new Map(), both: new Map(), replay: new Map(), card: new Map(), menu: '', nth: '' };
   for (const game of games) await Promise.all(SIDES.map(async (s) => { const p = await open(s, game); await gather(p, wrote[s]); if (sides[s]) p.f.remove(); else { sides[s] = p; pages.push(p); } }));
-  for (const s of SIDES) { const { w, $ } = sides[s], still = w.document.createElement('style'); still.textContent = '*,*::before,*::after { transition:none !important; animation:none !important; }'; w.document.head.append(still); $('hits').innerHTML = wrote[s].menu; $('toast').textContent = '無法複製，請從網址列複製' /* the longest that main.ts says */; $('toast').classList.add('on'); $('nth').textContent = wrote[s].nth; $('quality').textContent = '高畫質'; }
+  for (const s of SIDES) { const { w, $ } = sides[s], still = w.document.createElement('style'); still.textContent = '*,*::before,*::after { transition:none !important; animation:none !important; }'; w.document.head.append(still); $('hits').innerHTML = wrote[s].menu; $('toast').textContent = '無法複製，請從網址列複製' /* the longest that panels.ts says */; $('toast').classList.add('on'); $('nth').textContent = wrote[s].nth; $('quality').textContent = '高畫質'; }
   const moved = new Map(), faults = { overlaps: new Map(), spills: new Map() }, measured = new Set(), px = (x) => `${x > 0 ? '+' : ''}${Math.round(x)}`; let looks = 0;
   for (const [W, H] of sizes) {
     const size = `${W}x${H}`; for (const p of pages) { p.f.style.width = `${W}px`; p.f.style.height = `${H}px`; } await sleep(40);
