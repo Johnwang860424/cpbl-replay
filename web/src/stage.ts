@@ -1,44 +1,22 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { BASES, CATCHER, facingOf, FIRST, MOUND_H, moundHeight, PITCHER, PLATE_Z, SPOTS, spotOf, STRIKE, UMPIRE } from './diamond.ts';
-import BAT from './bat.json';
 import { batsLeft, throwsLeft } from './hands';
-import { BALL_R, plateSpot, type Pitch } from './flight';
+import { DroppedBat } from './droppedbat';
+import { BALL_R, type Pitch } from './flight';
+import { Footwork, gather, readyPose, runPose, stopPose } from './footwork';
 import { FONT } from './lettering';
 import { ss, V, wrap } from './maths';
-import { codeOf, type BallPlan, type Ev, type Game, type Leg, type PA } from './plan.ts';
-import { BOX } from './outline';
+import type { BallPlan, Ev, Game, Leg, PA } from './plan.ts';
 import { NECK, Player, SIDES, type Kit, type Team } from './player';
 import { pickDistinct } from './looks';
 import { Run } from './run.ts';
+import { Batting } from './swing';
 
 const RELEASE_F = 97;
-/** Swing clips: frame the barrel meets the ball, and frame the batter breaks into a run. */
-export const SWINGS = { hit_single: [63, 118], hit_double: [83, 110], hit_hr: [85, 150], swing_miss: [71, 400], bunt: [78, 100] } as const;
-export type Swing = keyof typeof SWINGS;
-/** A swing made to fit a pitch: how far he leans (radians) and dips, how far he bends his knees for a low one (metres), how far he goes for the ball with his arms and back, his hips and his front foot (metres toward the plate), and where and when bat and ball meet. */
-export interface Swung { clip: Swing; lean: number; dip: number; squat: number; arms: number; hips: number; stride: number; at: THREE.Vector3; time: number }
-/** How far a batter reaches from where he stands to the middle of the barrel, and how far from the middle of the plate he may stand (metres); then how far in front of its back corner, so that his front foot is behind the line, and where he stands if he never swings, or is hit by a pitch in the end, which has to get to him. */
-const REACH = 0.82, STAND = [0.62, 1.2] as const, STAND_Z = -0.55, WATCHES = 0.87;
-/** How much of what is missing his arms and back make up for, how far his hips go over his feet before the front one has to step, and how far they go at the most (metres). */
-const ARMS = 0.12, SHIFT = 0.12, FAR = 0.32;
-/** Whether the bat goes by a pitch, or touches it. */
-const missed = (ev: Ev) => codeOf(ev)?.bat === 'miss', touched = (ev: Ev) => ['tip', 'foul', 'fair'].includes(codeOf(ev)?.bat ?? '');
-/** Where the batter stands for the whole of a plate appearance: where the pitches he hits, or failing that the ones he misses, are the least trouble. */
-function standFor(pa: PA) {
-  const side = pa.bh === 'L' ? 1 : -1, seen = pa.events.filter((e) => e.t === 'PITCH' && e.x != null), hit = seen.filter(touched), xs = (hit.length ? hit : seen.filter(missed)).map((e) => plateSpot(e).x * side + REACH);
-  return V((xs.length && pa.result !== 'HBP' ? THREE.MathUtils.clamp((Math.min(...xs) + Math.max(...xs)) / 2, ...STAND) : WATCHES) * side, 0, STAND_Z);
-}
 export interface Teams { bat: Team; field: Team; crew: Team }
 /** What the director should show. */
 export type View = 'tv' | 'fly' | 'field' | 'home' | 'base' | 'plate' | 'side';
-
-/** A step: when the foot lifts, when it is down, and the moment for which it comes down in the right place under him. */
-interface Step { up: number; down: number; land: number }
-/** Where a foot (its ankle) stands, when it goes there, and how far it swings out to clear the other, the most of it `pass` (0-1) of the way. */
-interface Foothold { up: number; down: number; at: THREE.Vector3; yaw: number; round: THREE.Vector3; pass: number }
-/** A man's way on his feet: since when, which foot goes first, where each stands in turn, and how far he lets his hips down. */
-interface Footwork { at: number; first: number; feet: Foothold[][]; low: number }
 
 /** The catcher, in metres: how low his mitt goes without getting into the ground, how near to the ball is near enough, and how much nearer not worth leaning farther; how far off it leaves him no choice but to step, if that gets him so much nearer; how far he steps at the most, and how far his hips come up for a high one. */
 const LOWEST = 0.15, CLOSE = 0.01, WORTH = 0.05, STEP = 0.6, UP = 0.3;
@@ -90,6 +68,8 @@ export abstract class Stage {
   protected ballMesh: THREE.Mesh; protected zone = new THREE.Group(); protected dot: THREE.Mesh | null = null; protected pitchTrail: THREE.Mesh | null = null;
   protected p0 = V(); protected mittAt = V(); protected now = 0; protected bn: Record<string, string>;
   mates: { p: Player; run: Run }[] = [];
+  /** What everybody does on his feet, and the batter with his bat. */
+  protected readonly feet = new Footwork(); protected readonly batting: Batting; protected get swung() { return this.batting.swung; }
   protected add = (p: Player) => { this.players.push(p); return p; };
 
   /** A man already on base, wearing the helmet he bats in. */
@@ -97,13 +77,13 @@ export abstract class Stage {
 
   constructor(protected squad: Squad, protected game: Game, readonly pa: PA, protected teams: Teams, readonly pitchEv: Ev, marks: Mark[], protected hq: boolean) {
     squad.on = null; squad.hideAll(); this.southpaw = (pitchEv.ph ?? pa.ph) === 'L';
-    this.stance = standFor(pa); this.bn = pa.half ? game.numbers.home : game.numbers.away; const fn = pa.half ? game.numbers.away : game.numbers.home, names = pitchEv.field ?? pa.field ?? [];
+    this.bn = pa.half ? game.numbers.home : game.numbers.away; const fn = pa.half ? game.numbers.away : game.numbers.home, names = pitchEv.field ?? pa.field ?? [];
     SPOTS.forEach(([role, x, z], i) => {
       const n = (i === PITCHER ? pitchEv.pitcher || pa.pitcher : names[i]) ?? '', p = this.add(squad.get(teams.field, n, role, KIT_AT[i], fn[n] ?? '', i === PITCHER ? this.southpaw : throwsLeft(n)));
       p.root.position.set(x, i === PITCHER ? MOUND_H : 0, z); p.root.rotation.y = facingOf(i);
     });
     this.pitcher = this.players[PITCHER]; this.catcher = this.players[CATCHER];
-    this.batter = this.add(squad.get(teams.bat, pa.batter, '打者', 'bat', this.bn[pa.batter] ?? '', pa.bh === 'L'));
+    this.batter = this.add(squad.get(teams.bat, pa.batter, '打者', 'bat', this.bn[pa.batter] ?? '', pa.bh === 'L')); this.batting = new Batting(this.batter, pa);
     this.ump = this.add(squad.get(teams.crew, '', '', 'ump', '')); this.ump.tagged = false;
     this.pitcher.pose('pitch_b', RELEASE_F); this.pitcher.bonePos('RightHandMiddle3', this.p0);
 
@@ -127,70 +107,13 @@ export abstract class Stage {
   /** Bring this scene's cast on, sending off whoever else was there. */
   protected enter() { if (this.squad.on === this) return; this.squad.hideAll(); this.squad.on = this; for (const p of this.players) p.root.visible = true; }
 
-  /** How far the batter's head leans with his back around the moment the ball comes in, 1 being as far: held upright, the flap of his helmet would sit in his front shoulder. Upright again by `end`. */
-  protected leaning(t: number, end = this.tContact + 0.6) { return 1.05 * ss(this.tContact - 0.2, this.tContact - 0.06, t) * (1 - ss(Math.min(this.tContact + 0.25, end - 0.17), end, t)); }
   /** To be called first of all at every moment. */
   protected begin(t: number) { this.now = t; this.enter(); this.crouched = STANDING; }
-  /** Where the batter stands, at every pitch. */
-  protected readonly stance: THREE.Vector3;
-  /** World position of the barrel's sweet spot in the batter's current pose. */
-  protected sweet() { const o = this.batter.bone('Bat'), at = o.getWorldPosition(V()), up = V().setFromMatrixColumn(o.matrixWorld, 1).normalize(); return at.addScaledVector(up, 0.7); }
-  /** Fit a swing to a pitch from where he stands: the bat meets it where it crosses the way of the ball, `over` metres above it. */
-  protected fit(clip: Swing, pitch: Pitch, over = 0): Swung {
-    const b = this.batter, f = SWINGS[clip][0], side = b.mirror ? 1 : -1, r: Swung = { clip, lean: 0, dip: 0, squat: 0, arms: 0, hips: 0, stride: 0, at: V(), time: 0 }, pose = (lean: number, dip = 0) => { r.lean = lean; r.dip = dip; this.stroke(r, f, 1, 1); return this.sweet(); };
-    r.time = pitch.arrive + pitch.beyond(pose(0).z - PLATE_Z); pitch.pos(r.time, r.at); const want = r.at.y + over, rises = pose(0.1).y > pose(-0.1).y;
-    for (let k = 0; k < 4; k++) {
-      let lo = -0.42, hi = 0.42; for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (pose(m).y < want === rises) lo = m; else hi = m; } const lean = (lo + hi) / 2;
-      const short = want - pose(lean).y, s = pose(lean, THREE.MathUtils.clamp(short, -0.2, 0.16)); if (k === 3) break; r.squat = THREE.MathUtils.clamp(r.squat - short - 0.2, 0, 0.3);
-      const far = THREE.MathUtils.clamp(r.arms + r.hips + (s.x - r.at.x) * side, -ARMS - FAR, ARMS + FAR); r.arms = THREE.MathUtils.clamp(far, -ARMS / 2, ARMS); r.hips = far - r.arms; r.stride = Math.sign(r.hips) * Math.max(0, Math.abs(r.hips) - SHIFT);
-    }
-    return r;
-  }
-  /** Pose the batter at a frame of his swing, `w` (0-1) of the way to the ball, with the front foot `step` of the way through its stride, `k` of him still waiting at frame `idle` of his stance. His feet stay where the swing has them, and in the box until he leaves it. Says how far that is from where they were, for each. */
-  private stroke(r: Swung, frame: number, w: number, step: number, idle = 1, k = 0) {
-    const b = this.batter, side = b.mirror ? 1 : -1, lifts = this.scuffs(r.clip, frame), stay = r.clip === 'hit_single' ? 1 - ss(74, 88, frame) : 1; /* that one walks him out of the box by itself */ b.unpin(); b.root.rotation.y = Math.PI; b.root.position.copy(this.stance); b.pose(r.clip, frame, 'bat_idle', idle, k);
-    const were = SIDES.map((s) => b.bonePos(s + 'Foot')), feet = were.map((q) => q.clone()), high = Math.max(0, b.short(were)); feet[0].x -= side * r.stride * step * stay; feet[0].y += 0.25 * Math.abs(r.stride) * Math.sin(Math.PI * step); lifts.forEach((up, i) => { feet[i].y += up * (1 - k); });
-    for (const q of feet) q.x = THREE.MathUtils.lerp(q.x, side * THREE.MathUtils.clamp(q.x * side, BOX.near, BOX.far), stay);
-    b.root.position.x -= side * r.hips * w; b.sink(r.squat * w + THREE.MathUtils.clamp(b.short(feet) - high - r.squat * w, 0, 0.2)); SIDES.forEach((s, i) => b.place(s, feet[i], 0));
-    b.lean(r.lean * w, r.dip * w); b.stretch(r.arms * w); return feet.map((q, i) => q.sub(were[i]));
-  }
 
-  /** The swing he takes, and when it starts. */
-  protected swung: Swung | null = null; protected tSwing = 0;
-  /** Take a swing: bat and ball meet at its time. */
-  protected swings(r: Swung) { this.swung = r; this.tSwing = r.time - (SWINGS[r.clip][0] - 1) / 60; }
-  /** The batter from his stance through his swing, which goes no farther than frame `last`. He is upright again by then, and `returns` is whether he also takes back the stride he took to reach the ball. */
-  protected swinging(t: number, last: number, returns = false) {
-    const r = this.swung!, cf = SWINGS[r.clip][0], sf = 1 + (t - this.tSwing) * 60, w = ss(cf - 21, cf - 3, sf) * (1 - ss(cf + 7, Math.min(cf + 27, last), sf)), step = ss(cf - 24, cf - 6, sf) * (returns ? 1 - ss(cf + 50, cf + 80, sf) : 1);
-    return this.stroke(r, THREE.MathUtils.clamp(sf, 1, last), w, step, this.batter.loop('bat_idle', t), 1 - ss(this.tSwing - 0.05, this.tSwing + 0.2, t));
-  }
-
-  private static skims = new Map<Swing, number[][]>();
-  /** How far to lift each foot at a frame of a swing (metres): the recorded ones have him skim the ground with a foot on its way. To be asked before he is posed. */
-  private scuffs(clip: Swing, frame: number) {
-    const b = this.batter, EVERY = 4, NEAR = 2, all = Stage.skims; let up = all.get(clip);
-    if (!up) { // worked out once for each swing, with him anywhere: only how fast a foot goes counts
-      const at = Array.from({ length: Math.ceil(b.frames(clip) / EVERY) + 1 }, (_, i) => { b.pose(clip, 1 + i * EVERY); return SIDES.map((s) => [b.bonePos(s + 'Foot'), b.bonePos(s + 'ToeBase')]); }), end = at.length - 1;
-      const pace = at.map((_, i) => SIDES.map((_, j) => { const a = at[Math.max(0, i - NEAR)][j], c = at[Math.min(end, i + NEAR)][j]; return Math.min(...a.map((q, n) => Math.hypot(q.x - c[n].x, q.z - c[n].z))) / (2 * NEAR * EVERY); })); // a foot that only turns on its toes stays down
-      all.set(clip, (up = pace.map((p) => p.map((v) => 0.04 * ss(0.001, 0.004, v)))));
-    }
-    const i = THREE.MathUtils.clamp((frame - 1) / EVERY, 0, up.length - 1), a = up[Math.floor(i)], c = up[Math.ceil(i)]; return a.map((v, j) => THREE.MathUtils.lerp(v, c[j], i % 1));
-  }
-
-  private drop: { mesh: THREE.Mesh; at: number; from: THREE.Vector3; q0: THREE.Quaternion; q1: THREE.Quaternion; drift: THREE.Vector3; axis: THREE.Vector3; spin: number; v: THREE.Vector3 } | null = null;
-  /** Let go of the bat at time `at`. `pose` puts the batter as he is at a given moment; the bat keeps the turn and speed it had. */
-  protected letGo(at: number, drift: THREE.Vector3, pose: (t: number) => void) {
-    const held = (t: number) => { pose(t); this.batter.root.updateWorldMatrix(true, true); const m = this.batter.bone('Bat').matrixWorld, up = V().setFromMatrixColumn(m, 1).normalize(); return { up, from: V().setFromMatrixPosition(m).addScaledVector(up, 0.45) }; }, dt = 1 / 60, was = held(at - dt), { up, from } = held(at);
-    const axis = was.up.clone().cross(up), spin = Math.min(9, was.up.angleTo(up) / dt), v = from.clone().sub(was.from).divideScalar(dt).clampLength(0, 3); if (axis.lengthSq() < 1e-10) axis.set(0, 1, 0); axis.normalize();
-    const prof = BAT.map(([x, y]) => new THREE.Vector2(x, y)); // the outline Blender turns the one in his hands from
-    const mesh = new THREE.Mesh(new THREE.LatheGeometry(prof, 18).translate(0, -0.45, 0), this.batter.wood.clone()); mesh.castShadow = true; this.group.add(mesh);
-    const flat = V(up.x, 0, up.z); if (flat.lengthSq() < 0.02) flat.set(0.8, 0, 0.6);
-    this.drop = { mesh, at, from, q0: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), up), q1: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), flat.normalize()), drift, axis, spin, v };
-  }
-  protected fallingBat(t: number) {
-    const d = this.drop; if (!d) return; d.mesh.visible = t >= d.at; if (!d.mesh.visible) return;
-    const fall = Math.sqrt(Math.max(0.05, d.from.y - 0.035) / 4.905), k = Math.min(1, (t - d.at) / fall), carry = 0.1 * (1 - Math.exp(-(t - d.at) / 0.1)); d.mesh.position.copy(d.from).addScaledVector(d.drift, ss(0, 1, k)).addScaledVector(d.v, carry); d.mesh.position.y = Math.max(0.035, d.from.y - (d.from.y - 0.035) * k * k); d.mesh.quaternion.setFromAxisAngle(d.axis, d.spin * carry).multiply(d.q0).slerp(d.q1, ss(0, 1, k));
-  }
+  /** The bat he has let go of, or will. */
+  private dropped: DroppedBat | null = null;
+  protected letGo(at: number, drift: THREE.Vector3, pose: (t: number) => void) { this.dropped = new DroppedBat(this.batter, at, drift, pose); this.group.add(this.dropped.mesh); }
+  protected fallingBat(t: number) { this.dropped?.fall(t); }
 
   // What every kind of scene has to say for itself, so that nobody has to ask which kind it is.
   /** The ball that is hit into play, or undefined: the scripts in tools/ go by that too. */
@@ -241,7 +164,7 @@ export abstract class Stage {
     const go = this.after!, side = Math.sign(go), lean = Math.min(1, Math.abs(go)), step = Math.abs(go) - lean;
     const late = Math.max(low * (this.holds ? 0.3 : 1) /* less so with a ball in the mitt: he holds that a while as it is */, side > 0 ? 0.9 * lean : 0), leave = THREE.MathUtils.lerp(this.grab, ups, late), hold = ss(0.7, 1.3, t) * (1 - ss(leave, THREE.MathUtils.lerp(this.grab + 0.35, back, late), t)); // and he keeps his arm out until he is up again, or it would come by his face
     this.crouched = { squat: 1 - ss(rise - 0.3, rise, t), out: track * hold, high: track * hold * ss(0.9, 1.2, at.y), bowed: low * gone };
-    C.unpin(); C.root.position.copy(spotOf(CATCHER)); C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); this.gather(C, rise);
+    C.unpin(); C.root.position.copy(spotOf(CATCHER)); C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); gather(C, rise, t);
     const feet = SIDES.map((k) => C.bonePos(k + 'Foot', V())), lead = side > 0 ? 1 : 0;
     if (step) { // out in one go, and back in one as he comes up, off the ground both ways
       const [out, home] = [[this.tRelease + 0.1, tc - 0.05], [THREE.MathUtils.lerp(ups, back, 0.25), THREE.MathUtils.lerp(ups, back, 0.9)]].map(([a, b]) => THREE.MathUtils.clamp((t - a) / (b - a), 0, 1)); // lifts it before it goes, and sets it down after
@@ -269,14 +192,14 @@ export abstract class Stage {
   private get umpireSpot() { return V(this.batter.mirror ? UMPIRE.off : -UMPIRE.off, 0, UMPIRE.z); }
   /** The catcher in his crouch, up from it at `rise`, or when he sets off if he has to clear the way, and then out of it, where he turns to `faces`, or stays as he came. */
   protected catching(t: number, rise: number, faces?: number) {
-    const C = this.catcher, r = this.catchRun; if (!r || t < r.start) return this.crouch(t, r?.start ?? rise, !!r); if (t < r.end) return this.runPose(C, r, t, ['field_idle', 1], 0.35, Math.PI);
-    const h = r.heading(r.end); this.rest(C, r.end, t, h, faces ?? h, (q) => this.stopPose(C, r, q, 'victory', 1));
+    const C = this.catcher, r = this.catchRun; if (!r || t < r.start) return this.crouch(t, r?.start ?? rise, !!r); if (t < r.end) return runPose(C, r, t, ['field_idle', 1], 0.35, Math.PI);
+    const h = r.heading(r.end); this.feet.rest(C, r.end, t, h, faces ?? h, (q) => stopPose(C, r, q, 'victory', 1));
   }
   /** The umpire behind the plate, at a frame of his clip and `up` (0-1) of the way to standing straight, or out of the way: `from` is how he stood as he set off, `faces` as for the catcher. */
   protected umpiring(t: number, frame: number, up: number, from: [string, number] = ['victory', 1], faces?: number) {
-    const U = this.ump, r = this.umpRun; if (r && t >= r.end) { const h = r.heading(r.end); return this.rest(U, r.end, t, h, faces ?? h, (q) => this.stopPose(U, r, q, 'victory', 1)); }
-    if (r && t >= r.start) return this.runPose(U, r, t, from, 0.35, Math.PI);
-    U.unpin(); U.root.position.copy(this.umpireSpot); U.root.rotation.y = Math.PI; U.pose('umpire', frame, 'victory', 1, up); if (r) this.gather(U, r.start);
+    const U = this.ump, r = this.umpRun; if (r && t >= r.end) { const h = r.heading(r.end); return this.feet.rest(U, r.end, t, h, faces ?? h, (q) => stopPose(U, r, q, 'victory', 1)); }
+    if (r && t >= r.start) return runPose(U, r, t, from, 0.35, Math.PI);
+    U.unpin(); U.root.position.copy(this.umpireSpot); U.root.rotation.y = Math.PI; U.pose('umpire', frame, 'victory', 1, up); if (r) gather(U, r.start, t);
   }
 
   /** A walk-off: team-mates pour out of the dugout and ring the man who scored at `last`. */
@@ -293,14 +216,12 @@ export abstract class Stage {
   }
   protected cheering(t: number) {
     for (const { p, run } of this.mates) {
-      p.root.visible = t > run.start; if (!p.root.visible) continue; if (t < run.end) { this.runPose(p, run, t); continue; }
-      const c = this.movers.find((m) => m.leg.to === 4 && !m.leg.out)!.p.root.position; this.stopPose(p, run, t, 'victory', 1 + ((t - run.end) * 66) % 220); const y = Math.atan2(c.x - p.root.position.x, c.z - p.root.position.z), h = run.heading(run.end); p.root.rotation.y = h + wrap(y - h) * ss(run.end, run.end + 0.75, t);
+      p.root.visible = t > run.start; if (!p.root.visible) continue; if (t < run.end) { runPose(p, run, t); continue; }
+      const c = this.movers.find((m) => m.leg.to === 4 && !m.leg.out)!.p.root.position; stopPose(p, run, t, 'victory', 1 + ((t - run.end) * 66) % 220); const y = Math.atan2(c.x - p.root.position.x, c.z - p.root.position.z), h = run.heading(run.end); p.root.rotation.y = h + wrap(y - h) * ss(run.end, run.end + 0.75, t);
     }
   }
   /** Eyes on the way he is running. */
   protected ahead(p: Player, run: Run, w = 1) { const h = run.heading(Math.min(this.now, run.end)), at = p.root.position; p.look(V(at.x + Math.sin(h) * 12, 1.35, at.z + Math.cos(h) * 12), 0.85 * w); }
-  /** Bring the hips over the feet just before a run, so it starts without a hitch. */
-  protected gather(p: Player, start: number) { const k = ss(start - 0.5, start, this.now); if (k > 0) p.pinHips(k); }
   /** Bases taken at time t, as a mask: each runner holds the last one he has touched. */
   bases(t: number) {
     return this.movers.reduce((m, { run, leg }) => { let b = leg.from; if (leg.out ? t > this.outAt : false) return m; if (run && !leg.out) for (let k = b + 1; k <= leg.to; k++) if (t > (k === leg.to && k < 4 ? Math.min(run.when(BASES[k]), run.end - 0.6) : run.when(BASES[k % 4]))) b = k; return b > 0 && b < 4 ? m | (1 << (b - 1)) : m; }, 0);
@@ -313,80 +234,13 @@ export abstract class Stage {
   protected sideOn({ from, leg }: Mover) { const to = BASES[(leg.from + 1) % 4]; return Math.atan2(to.x - from.x, to.z - from.z) + Math.PI / 2; }
   /** Runners who have not set off: a lead, then back to the bag. */
   protected waiting(m: Mover, t: number, settleAt: number) {
-    const { p, run, leg } = m; this.readyPose(p, m.from, this.sideOn(m), p.loop('field_idle', t + leg.from), run?.start); if (!run && t > settleAt) p.root.position.lerp(BASES[leg.from], ss(settleAt, settleAt + 3.2, t) * 0.85);
+    const { p, run, leg } = m; readyPose(p, m.from, this.sideOn(m), p.loop('field_idle', t + leg.from), t, run?.start); if (!run && t > settleAt) p.root.position.lerp(BASES[leg.from], ss(settleAt, settleAt + 3.2, t) * 0.85);
   }
 
-  /** `yaw0` is the way he faced before setting off; the turn is spread over the fade. */
-  protected runPose(p: Player, run: Run, t: number, from?: [string, number], fade = 0.18, yaw0?: number) {
-    const k = from ? ss(run.start, run.start + fade, t) : 1, h = run.heading(t); p.root.position.copy(run.at(t)); p.root.rotation.y = yaw0 === undefined ? h : yaw0 + wrap(h - yaw0) * k;
-    p.pose('sprint', run.frame(t), from?.[0], from?.[1], 1 - k); p.pinHips();
-  }
-  /** Come to rest from a run. The sprint clip travels, so the hips stay pinned until it has faded out. */
-  protected stopPose(p: Player, run: Run, t: number, stand: string, frame: number) {
-    p.root.position.copy(run.at(t)); p.root.rotation.y = run.heading(t); p.pose(stand, frame, 'sprint', run.frame(t), 1 - ss(run.end, run.end + 0.35, t)); p.pinHips(1 - ss(run.end + 0.35, run.end + 1, t));
-  }
-  private steps = new Map<Player, Footwork>();
-  /**
-   * Come to rest at `at` and turn from one heading to another on his feet.
-   * `pose` puts him as he would stand at a given moment, feet sliding; his heading is set here.
-   */
-  protected rest(p: Player, at: number, t: number, yaw0: number, yaw1: number, pose: (t: number) => void) {
-    const d = wrap(yaw1 - yaw0), n = Math.abs(d) > 1.7 ? 4 : 2, all = n === 4 ? 1 : 0.6, until = at + 1.05, half = at + all / 2;
-    this.onFeet(p, t, at, until, false, () => Array.from({ length: n }, (_, j) => ({ up: at + (j * all) / n, down: at + ((j + 1) * all) / n, land: j < n - 2 ? half : until })), (q) => { pose(q); p.root.rotation.y = yaw0 + d * ss(at, at + all, q); });
-  }
-  /** Go a step or two on his feet from `at` to `there`, and keep them where they are until `until`. `pose` as in `rest`, but with his heading, and easing (`ss`) from one place to the other. */
-  protected shift(p: Player, t: number, at: number, there: number, until: number, pose: (t: number) => void) {
-    this.onFeet(p, t, at, until, true, (far, turn) => { // strides of the same length: the first and the last foot goes only half as far as the others, and in less time, but the first has his turn to make as well
-      const n = Math.max(2, Math.ceil(Math.max(far / 0.55, Math.abs(turn) / 0.9)) + 1), when = (k: number) => at + (there - at) * k, mark = (j: number) => (n === 2 ? j / 2 : j === n ? 1 : j ? (j - 0.1) / (n - 0.5) : 0), inverse = (k: number) => 0.5 - Math.sin(Math.asin(1 - 2 * k) / 3);
-      return Array.from({ length: n }, (_, j) => ({ up: when(mark(j)), down: when(mark(j + 1)), land: j < n - 2 ? when(inverse((j + 1) / (n - 1))) : until }));
-    }, pose);
-  }
-  /**
-   * Move a man on his feet: from `at` on they take turns, one planted while the other goes. `going` is whether he goes anywhere, or only turns. `plan` lays out the steps for so many metres and radians. `pose` puts him as he is at a given moment, feet sliding.
-   */
-  private onFeet(p: Player, t: number, at: number, until: number, going: boolean, plan: (far: number, turn: number) => Step[], pose: (t: number) => void) {
-    if (t >= until) return pose(t);
-    let s = this.steps.get(p);
-    if (!s || s.at !== at) {
-      const stand = (q: number) => { pose(q); return { c: p.root.position.clone(), yaw: p.root.rotation.y, feet: SIDES.map((k) => p.bonePos(k + 'Foot', V())) }; };
-      const from = stand(at), end = stand(until), go = end.c.clone().sub(from.c).setY(0), ahead = V(Math.sin(end.yaw), 0, Math.cos(end.yaw));
-      // the foot on the side he goes to leads; after a run, the one in the air comes down first
-      const first = going && go.length() > 0.2 ? (end.feet[0].clone().sub(end.feet[1]).dot(go) > 0 ? 0 : 1) : from.feet[0].y > from.feet[1].y ? 0 : 1;
-      const feet: Foothold[][] = from.feet.map((q) => [{ up: at, down: at, at: q, yaw: from.yaw, round: V(), pass: 0.5 }]);
-      const steps = plan(go.length(), wrap(end.yaw - from.yaw)); steps.forEach(({ up, down, land }, j) => {
-        const i = (first + j) % 2, b = land < until ? stand(land) : end, spot = end.feet[i].clone().sub(end.c).applyAxisAngle(V(0, 1, 0), wrap(b.yaw - end.yaw)).add(going ? b.c : end.c);
-        // round the planted foot, not through it
-        const a = feet[i].at(-1)!.at, other = feet[1 - i].at(-1)!.at, way = new THREE.Line3(a.clone().setY(0), spot.clone().setY(0)), pass = way.closestPointToPointParameter(other.clone().setY(0), true), near = way.at(pass, V()).sub(other).setY(0), gap = near.length();
-        feet[i].push({ up, down, at: spot, yaw: b.yaw, round: (gap > 0.02 ? near.divideScalar(gap) : ahead.clone()).multiplyScalar(going ? Math.max(0, 0.3 - gap) : 0), pass: THREE.MathUtils.clamp(pass, 0.2, 0.8) });
-      });
-      s = { at, first, feet, low: 0 }; this.steps.set(p, s); const last = steps.at(-1)!.down;
-      if (going) for (let q = at; q < last; q += 1 / 30) { pose(q); s.low = THREE.MathUtils.clamp(p.short(this.ankles(p, s, q).map((f) => f.at)), s.low, 0.18); } // one depth for the whole way, or he would bob
-    }
-    pose(t); const w = ss(at, at + 0.15, t) * (1 - ss(until - 0.2, until, t)), up = s.feet.flat().reduce((m, f) => Math.max(m, f.down), at);
-    if (going) p.sink(s.low * ss(at, at + 0.25, t) * (1 - ss(up - 0.1, up + 0.2, t)));
-    this.ankles(p, s, t).forEach((f, i) => p.place(SIDES[i], f.at, f.yaw, w));
-  }
-  /** Where each ankle is at a moment on the way, and how far the foot is turned from the way he faces. */
-  private ankles(p: Player, { at, first, feet }: Footwork, t: number) {
-    return feet.map((holds, i) => {
-      const j = Math.max(0, holds.filter((h) => t >= h.up).length - 1), b = holds[j], a = holds[Math.max(0, j - 1)], k = j ? ss(b.up, b.down, t) : 0, low = holds.at(-1)!.at.y;
-      const q = a.at.clone().lerp(b.at, k).addScaledVector(b.round, Math.sin(Math.PI * k ** (Math.log(0.5) / Math.log(b.pass)))); q.y = (j > 1 ? low : THREE.MathUtils.lerp(holds[0].at.y, low, i === first ? k : ss(at, at + 0.12, t))) + 0.09 * Math.sin(Math.PI * k);
-      return { at: q, yaw: wrap(a.yaw + wrap(b.yaw - a.yaw) * k - p.root.rotation.y) };
-    });
-  }
-  /** Stand ready, easing the hips over the feet just before a run so it starts without a hitch. */
-  protected readyPose(p: Player, at: THREE.Vector3, yaw: number, frame: number, start = 1e9) {
-    p.unpin(); p.root.position.copy(at); p.root.rotation.y = yaw; p.pose('field_idle', frame); this.gather(p, start);
-  }
-  /** Run, then settle into a standing pose. */
-  protected runAndStand(p: Player, run: Run, t: number, from: [string, number], stand: string, frame: number, yaw0: number) {
-    if (t < run.end) return this.runPose(p, run, t, from, 0.35, yaw0);
-    this.stopPose(p, run, t, stand, frame);
-  }
 
   /** The end of a run: celebrate a walk-off, otherwise stand on the bag. */
   protected settle(m: Mover, t: number) {
-    const run = m.run!; this.stopPose(m.p, run, t, 'victory', this.winner(m) ? Math.min(225, 1 + (t - run.end) * 60) : 1);
+    const run = m.run!; stopPose(m.p, run, t, 'victory', this.winner(m) ? Math.min(225, 1 + (t - run.end) * 60) : 1);
   }
   /** Whether a run of his ends in a celebration. */
   private winner(m: Mover) { return this.walkoff && !m.leg.out; }

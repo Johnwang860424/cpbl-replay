@@ -12,7 +12,7 @@ export const SIDES = ['Left', 'Right'] as const;
 const FPS = 60;
 /** The lowest a fielder gets for a ball on the ground: hips down in metres, back forward in radians. */
 const SINK = 0.4, BEND = 0.55;
-/** In the recording of `hit_single` his top hand rolls over the bat all at once, in the frame after `at`. Here that is spread from frame `from`, just after the bat has met the ball (SWINGS in stage.ts), to frame `to`. */
+/** In the recording of `hit_single` his top hand rolls over the bat all at once, in the frame after `at`. Here that is spread from frame `from`, just after the bat has met the ball (SWINGS in swing.ts), to frame `to`. */
 const ROLL = { from: 64, at: 71, to: 80 };
 /** How far a neck turns to either side of the chest, and up, in radians. */
 export const NECK = { round: 1.4, up: 0.6 };

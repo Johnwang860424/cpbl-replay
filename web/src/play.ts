@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { BASES, CATCHER, facingOf, FIRST, PITCHER, SPOTS } from './diamond.ts';
 import { campSpot, codeOf, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, reaction, isHit, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
 import { BALL_R, Pitch, TAKEN } from './flight';
+import { readyPose, runAndStand, runPose, stopPose } from './footwork';
 import { ss, V, wrap } from './maths';
 import { clearance } from './outline';
 import { PITCH } from './pitchtypes';
 import { SIDES, type Player } from './player';
 import { basePath, campRun, leadOff, Run, sprintAt, sprintFrames } from './run.ts';
-import { Stage, SWINGS, type Mark, type Squad, type Swing, type Teams, type View } from './stage';
+import { Stage, type Mark, type Squad, type Teams, type View } from './stage';
+import { SWINGS, type Swing } from './swing';
 
 /** Pace of the running pick-up clip (m/s and metres per frame), and the seconds taken to slow down to it. */
 const SCOOP = 4.3, STEP = SCOOP / 60, SLOW = 0.4;
@@ -33,7 +35,7 @@ export class Play extends Stage {
 
     // --- batter: choose the swing that needs the least adjusting to meet the ball
     const options: Swing[] = pa.result === 'HR' ? ['hit_hr', 'hit_double'] : codeOf(this.pitchEv)?.bunt ? ['bunt'] : !lefty && (pa.result === '1B' || this.ball.grounder) ? ['hit_single'] /* it steps toward first, for a right-hander */ : ['hit_double'];
-    const best = options.map((c) => this.fit(c, pitch)).sort((x, y) => Math.abs(x.lean) - Math.abs(y.lean))[0]; this.swings(best);
+    const best = options.map((c) => this.batting.fit(c, pitch)).sort((x, y) => Math.abs(x.lean) - Math.abs(y.lean))[0]; this.batting.take(best);
     this.swing = best.clip; this.contact.copy(best.at); this.tContact = best.time; this.grab = this.tContact + 0.15;
 
     // --- batted ball
@@ -48,8 +50,8 @@ export class Play extends Stage {
 
     // --- batter breaks out of the box
     const full = this.swing === 'hit_single'; // the single clip carries a right-hander out of the box by itself
-    this.cutFrame = SWINGS[this.swing][1]; this.tCut = this.tSwing + (this.cutFrame - 1) / 60;
-    const DT = 1 / 60; this.swinging(this.tCut - DT, this.cutFrame); const pace = b.bonePos('Hips').setY(0).negate(); this.astray = this.swinging(this.tCut, this.cutFrame); const hips = b.bonePos('Hips').setY(0); this.letGo(this.tCut, V(0.75, 0, 0.45), (t) => this.swinging(t, this.cutFrame));
+    this.cutFrame = SWINGS[this.swing][1]; this.tCut = this.batting.tSwing + (this.cutFrame - 1) / 60;
+    const DT = 1 / 60; this.batting.pose(this.tCut - DT, this.cutFrame); const pace = b.bonePos('Hips').setY(0).negate(); this.astray = this.batting.pose(this.tCut, this.cutFrame); const hips = b.bonePos('Hips').setY(0); this.letGo(this.tCut, V(0.75, 0, 0.45), (t) => this.batting.pose(t, this.cutFrame));
     const legs = legsOf(pa), mine = legs[legs.length - 1], trot = B.homer;
     pace.add(hips).divideScalar(DT); const quick = pace.length(), back = hips.clone().addScaledVector(pace, -quick / 10); // already moving by then: his run begins as far behind him as it takes to get up to that
     const steps = full ? [back, hips, hips.clone().add(V(2.2, 0, -0.9)), hips.clone().lerp(BASES[1], 0.5).add(V(0.7, 0, 0.7))] : [hips, hips.clone().add(V(0.35, 0, -1.1)), hips.clone().add(V(2.1, 0, -3.1)), hips.clone().lerp(BASES[1], 0.5).add(V(0.5, 0, 0.5))];
@@ -140,8 +142,8 @@ export class Play extends Stage {
     const covering = new Map(this.cover.map((c) => [c.p, c]));
     this.others.forEach((p, i) => {
       if (p === F) return; const c = covering.get(p), [, x, z] = SPOTS[FIRST + i], base = facingOf(FIRST + i);
-      if (c && t >= c.run.start) { if (t < c.run.end) this.runAndStand(p, c.run, t, ['field_idle', idle(p, i)], 'field_idle', idle(p, i), base); else { const e = c.run.at(1e3); /* turns to where the ball ends up, not after it: his way round must not change */ this.rest(p, c.run.end, t, c.run.heading(1e3), Math.atan2(B.pick.x - e.x, B.pick.z - e.z), (q) => this.stopPose(p, c.run, q, 'field_idle', p.loop('field_idle', q + i))); } return; }
-      this.readyPose(p, V(x, 0, z), 0, c ? idle(p, i) : p.loop('field_idle', t * (0.8 + i * 0.05) + i * 0.7), c?.run.start);
+      if (c && t >= c.run.start) { if (t < c.run.end) runAndStand(p, c.run, t, ['field_idle', idle(p, i)], 'field_idle', idle(p, i), base); else { const e = c.run.at(1e3); /* turns to where the ball ends up, not after it: his way round must not change */ this.feet.rest(p, c.run.end, t, c.run.heading(1e3), Math.atan2(B.pick.x - e.x, B.pick.z - e.z), (q) => stopPose(p, c.run, q, 'field_idle', p.loop('field_idle', q + i))); } return; }
+      readyPose(p, V(x, 0, z), 0, c ? idle(p, i) : p.loop('field_idle', t * (0.8 + i * 0.05) + i * 0.7), t, c?.run.start);
       const last = wrap(Math.atan2(B.pick.x - x, B.pick.z - z) - base); // the body turns steadily to where the ball ends up; the head does the tracking
       p.root.rotation.y = c ? base : base + last * ss(tc + 0.25 + i * 0.05, tc + 1.3 + i * 0.06, t);
     });
@@ -154,9 +156,9 @@ export class Play extends Stage {
     // batter: stance, swing, out of the box
     const bm = this.movers.find((m) => m.p === b)!, br = bm.run!;
     if (t < this.tCut) {
-      this.swinging(t, this.cutFrame);
+      this.batting.pose(t, this.cutFrame);
     } else if (t < br.end) {
-      const at = this.swing === 'hit_single' ? t : Math.max(br.start, t - 0.45 + 0.45 * ss(this.tCut, this.tCut + 0.8, t)), k = ss(this.tCut, this.tCut + 0.32, t); this.runPose(b, br, at);
+      const at = this.swing === 'hit_single' ? t : Math.max(br.start, t - 0.45 + 0.45 * ss(this.tCut, this.tCut + 0.8, t)), k = ss(this.tCut, this.tCut + 0.32, t); runPose(b, br, at);
       if (k < 1) { b.root.rotation.y = Math.PI + wrap(br.heading(at) - Math.PI) * k; b.pose('sprint', br.frame(at), this.swing, this.cutFrame, 1 - k); b.pinHips(); SIDES.forEach((side, i) => { if (this.astray[i].lengthSq() > 1e-6) b.place(side, b.bonePos(side + 'Foot').addScaledVector(this.astray[i], 1 - k), 0); }); }
     } else this.settle(bm, t);
     b.show('BatMesh', t < this.tCut);
@@ -164,7 +166,7 @@ export class Play extends Stage {
     for (const m of this.movers) {
       if (m.p === b) continue; const { p, run, leg } = m;
       if (!run || t < run.start) this.waiting(m, t, tc + 0.8);
-      else if (t < run.end) this.runPose(p, run, t, ['field_idle', idle(p, leg.from)], 0.35, this.sideOn(m)); else this.settle(m, t);
+      else if (t < run.end) runPose(p, run, t, ['field_idle', idle(p, leg.from)], 0.35, this.sideOn(m)); else this.settle(m, t);
     }
     this.cheering(t);
     this.footing(); this.props(t, camera as THREE.PerspectiveCamera); this.heads(t); this.tags(camera as THREE.PerspectiveCamera);
@@ -173,16 +175,16 @@ export class Play extends Stage {
   /** When he is set after a step or two over `far` metres: `spare` seconds before he has the ball, sooner if that is a stroll, a little later if he has to be quick. */
   private setBy(start: number, far: number, spare: number) { const all = this.tReach - start; return start + Math.min(Math.max(all - spare, Math.min(all - 0.1, far / 2.2)), 0.4 + far / 1.7); }
   /** Get under a fly ball and catch it. */
-  private camp(t: number) { const g = this.glide; if (g && t >= g.end) this.rest(this.fielder, g.end, t, this.catchYaw, this.catchYaw, (q) => this.under(q)); else this.under(t); }
+  private camp(t: number) { const g = this.glide; if (g && t >= g.end) this.feet.rest(this.fielder, g.end, t, this.catchYaw, this.catchYaw, (q) => this.under(q)); else this.under(t); }
   private under(t: number) {
     const { fielder: F, glide: g } = this, [, x, z] = SPOTS[this.ball.fielder], idle = this.stanceFrame(t), who = this.ball.fielder, base = this.facing, { f, up } = this.reaching(t);
     const before: [string, number] = who === PITCHER ? ['pitch_b', this.pitchFrame(t)] : ['field_idle', idle];
-    if (t < this.chaseStart) { if (who >= FIRST) this.readyPose(F, V(x, 0, z), base, idle, this.chaseStart); return; }
+    if (t < this.chaseStart) { if (who >= FIRST) readyPose(F, V(x, 0, z), base, idle, t, this.chaseStart); return; }
     if (g && t < g.end) {
-      this.runPose(F, g, t, before, 0.55, base); const k = ss(g.end - 0.55, g.end, t), h = F.root.rotation.y; F.root.rotation.y = h + wrap(this.catchYaw - h) * k;
+      runPose(F, g, t, before, 0.55, base); const k = ss(g.end - 0.55, g.end, t), h = F.root.rotation.y; F.root.rotation.y = h + wrap(this.catchYaw - h) * k;
       if (k > 0) { F.pose('sprint', g.frame(t), 'field_idle', idle, k); if (up > 0) F.blendTo('catch_high', f, up * k); /* arms already on the way up as he arrives */ F.pinHips(); } return;
     }
-    if (g) this.camped(t); else this.shift(F, t, this.chaseStart, this.tSet, this.tReach + 1, (q) => this.camped(q));
+    if (g) this.camped(t); else this.feet.shift(F, t, this.chaseStart, this.tSet, this.tReach + 1, (q) => this.camped(q));
   }
   /** Where he waits for a fly ball, or on the step or two there. */
   private camped(t: number) {
@@ -201,15 +203,15 @@ export class Play extends Stage {
   private chase(t: number) {
     const F = this.fielder, r = this.trot;
     if (r && t >= this.chaseStart) { // a home run: he goes back to the wall, slows down and pulls up
-      const base = Math.atan2(-this.chaseA.x, -this.chaseA.z), h = r.heading(1e3); if (t < r.end) this.runPose(F, r, t, ['field_idle', F.loop('field_idle', t)], 0.6, base); else this.rest(F, r.end, t, h, h, (q) => this.stopPose(F, r, q, 'field_idle', F.loop('field_idle', q))); return;
+      const base = Math.atan2(-this.chaseA.x, -this.chaseA.z), h = r.heading(1e3); if (t < r.end) runPose(F, r, t, ['field_idle', F.loop('field_idle', t)], 0.6, base); else this.feet.rest(F, r.end, t, h, h, (q) => stopPose(F, r, q, 'field_idle', F.loop('field_idle', q))); return;
     }
-    if (!this.pickAnim) return this.sidestep(t); const want = this.chaseYaw; if (t >= this.tStop) this.rest(F, this.tStop, t, want, want, (q) => this.pursue(q)); else this.pursue(t);
+    if (!this.pickAnim) return this.sidestep(t); const want = this.chaseYaw; if (t >= this.tStop) this.feet.rest(F, this.tStop, t, want, want, (q) => this.pursue(q)); else this.pursue(t);
   }
   /** A ground ball a step or two away: he goes there on his feet, then bends down to it. */
   private sidestep(t: number) {
     const F = this.fielder, { chaseStart: start, tReach: tr } = this; if (t < start) return this.poised(t);
     const turn = wrap(this.chaseYaw - this.facing);
-    this.shift(F, t, start, this.tSet, tr + 1, (q) => {
+    this.feet.shift(F, t, start, this.tSet, tr + 1, (q) => {
       F.unpin(); F.root.position.copy(this.chaseA).lerp(this.stand, ss(start, this.tSet, q)); F.root.rotation.y = this.facing + turn * ss(start, Math.min(this.tSet, start + Math.max(0.5, 0.65 * (this.tSet - start))), q);
       const idle = this.stanceFrame(q); if (F === this.pitcher && q < start + 0.4) F.pose('pitch_b', this.pitchFrame(q), 'field_idle', idle, ss(start, start + 0.4, q)); else F.pose('field_idle', idle);
       F.blendTo('scoop', 40, this.bent(q)); F.pinHips();
@@ -219,7 +221,7 @@ export class Play extends Stage {
   private bent(t: number) { return ss(-0.45, 0, t - this.tReach) * (1 - ss(0.15, 0.7, t - this.tReach)); }
   /** Until he sets off after the ball. Not for the catcher and the pitcher: they are in the crouch (`crouch`) and at the pitch (`pitching`) meanwhile. */
   private poised(t: number) {
-    const F = this.fielder; if (F !== this.catcher && F !== this.pitcher) this.readyPose(F, this.chaseA, this.facing, F.loop('field_idle', t), this.chaseStart);
+    const F = this.fielder; if (F !== this.catcher && F !== this.pitcher) readyPose(F, this.chaseA, this.facing, F.loop('field_idle', t), t, this.chaseStart);
   }
   private pursue(t: number) {
     if (t < this.chaseStart) return this.poised(t); const { fielder: F, tReach: tr, facing: base } = this, idle = F.loop('field_idle', t), pitching = F === this.pitcher, pf = this.pitchFrame(t);
@@ -252,7 +254,7 @@ export class Play extends Stage {
     const tc = this.tContact, b = this.batter, bp = this.ballPos(this.ball.homer ? t : Math.min(t, this.tReach + 0.3), V()), done = this.walkoff && t > this.scores[this.scores.length - 1], see = done ? V(1, 1.4, 1) : bp;
     if (this.fielder !== this.pitcher) this.pitcher.look(t < tc ? V(0, 1.1, 0) : bp, t < this.tRelease ? 0.9 : ss(this.tRelease + 0.25, this.tRelease + 0.6, t) * 0.9);
     if (t < this.tCut) { // he keeps his head down a moment, then finds the ball
-      const end = this.tCut, lean = this.leaning(t, Math.min(tc + 0.6, end)); b.look(t < tc ? bp : this.contact, 0.92 * (1 - ss(tc + 0.02, tc + 0.16, t)), lean);
+      const end = this.tCut, lean = this.batting.leaning(t, tc, Math.min(tc + 0.6, end)); b.look(t < tc ? bp : this.contact, 0.92 * (1 - ss(tc + 0.02, tc + 0.16, t)), lean);
       b.look(bp, 0.92 * ss(tc + 0.05, tc + 0.25, t) * (1 - ss(this.ball.homer ? end - 0.25 : Math.min(tc + 0.35, end - 0.17), end, t)), lean); // and has let go of it by the time he runs
     }
     this.watch(bp); this.ump.look(t < tc + 0.8 || !done ? bp : V(0, 0.6, 0), 0.85);
