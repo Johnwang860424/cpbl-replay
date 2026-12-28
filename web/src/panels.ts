@@ -17,25 +17,27 @@ interface Now { /** Batting side's runs when the scene opened. */ base: number; 
 /** The bases on a plan of the diamond: `at` says where first, second and third are, `on` who is there (1, 2, 4). */
 const bags = (on: number, size: number, at: [number, number][]) => at.map(([x, y], i) => `<rect x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}" transform="rotate(45 ${x} ${y})" fill="${on & (1 << i) ? '#f5b700' : 'none'}" stroke="#f5b700" stroke-width="1.5"/>`).join('');
 
-/** What is on screen: a moment `t` of one scene of a plate appearance, live or as a replay. `secret`: drawn behind a title card or the loading screen, only to warm up. */
-export interface Moment { ab: AtBat; play: Stage; t: number; replay: boolean; secret: boolean }
+/** What is on screen: a moment `t` of one scene of the plate appearance, live or as a replay. `next`: the plate appearance whose title card is up, if one is. `secret`: behind a card or the loading screen, where nothing may be read out. */
+export interface Moment { play: Stage; t: number; replay: boolean; next: PA | null; secret: boolean }
 
-/** Everything that is written on the screen about the game: scoreboard, caption, pitch panel, title card and menu, and the texts for the main board and the ribbon in the dome. It is told what there is to show, and changes nothing of that. */
+/** Writes the scoreboard, caption, pitch panel, title card, menu, short message and page title, and the texts for the main board and the ribbon in the dome. It is told what there is to show, and changes nothing of that. */
 export class Panels {
   private readonly title: RegExpExecArray | null;
-  /** The caption of each scene, and what was last written: nothing is written twice, as screen readers read out what changes. */
-  private calls: string[] = []; private callKey = -1; private bugKey = ''; private pitchKey = '';
+  /** The plate appearance on the field, and the caption of each of its scenes. */
+  private ab!: AtBat; private calls: string[] = [];
+  /** What is up now, so that it is not written again while it stays the same: screen readers read out what changes. -1 or empty: nothing, or to be written anew. */
+  private callKey = -1; private bugKey = ''; private pitchKey = '';
   /** `reel` and `shown`: the key plate appearances and all that can be played. `show` puts texts on the main board and the ribbon. */
   constructor(private game: Game, private reel: PA[], private shown: PA[], private show: Stadium['show']) {
     const title = (this.title = /TaiwanSeries-G(\d+)/.exec(game.id));
     document.title = `${title ? `${game.date.slice(0, 4)} 台灣大賽第 ${title[1]} 戰` : `${game.season} ${game.away} VS ${game.home}`} 3D 重播`;
     $('hits').innerHTML = shown.map((p) => `<option value="${p.i}">${this.entry(p, true)}</option>`).join('');
   }
-  /** Write everything anew the next time. */
+  /** Writes caption, pitch panel and scoreboard anew the next time. */
   forget() { this.bugKey = this.pitchKey = ''; this.callKey = -1; }
-  /** Another plate appearance is on: works out its captions. */
+  /** Another plate appearance is on the field: works out its captions. */
   load(ab: AtBat) {
-    const { game } = this, { pa } = ab; this.forget();
+    const { game } = this, { pa } = ab; this.ab = ab; this.forget();
     const last = ab.last, side = pa.half, team_ = side ? game.home : game.away, we = side ? pa.homeWE : 1 - pa.homeWE, names = last.scorers.filter((n) => n !== pa.batter), runs = last.scores.length, code = codeOf(last.pitchEv), pitches = pa.events.filter((e) => e.t === 'PITCH').length;
     const gone = (finalEvent(pa)?.moves ?? []).filter((m) => m.out && m.n !== pa.batter).map((m) => m.n);
     const too = pa.result === 'SO' || pa.result === 'uBB' ? (finalEvent(pa)?.moves ?? []).filter((m) => m.n !== pa.batter && (pa.result === 'SO' || m.t !== 'ADVANCE')).map((m) => `，${m.n} ${ranLabel(m)}`).join('') : '';
@@ -46,8 +48,8 @@ export class Panels {
     if (thrown) this.calls[this.calls.length - 1] = `<h1>${thrown.n} ${ranLabel(thrown)}</h1><p>三人出局，${pa.batter} 的打席下一局重新開始<br>${team_}勝率 <b>${(we * 100).toFixed(1)}%</b> → <b>${THREE.MathUtils.clamp((we + pa.wpa) * 100, 0, 100).toFixed(1).replace(/\.0$/, '')}%</b></p>`;
     else this.calls[this.calls.length - 1] = `<h1>${pa.batter} ${last.walkoff ? '再見' : ''}${last.walkoff && pa.result === '1B' ? '安打' : labelOf(pa)}</h1><p>${how_}${pa.result === 'HR' ? '，' + (runs > 1 ? `${runs} 分砲` : '陽春砲') : names.length ? `，${names.join('、')} 回本壘得分` : ''}<br>${team_}勝率 <b>${(we * 100).toFixed(1)}%</b> → <b>${THREE.MathUtils.clamp((we + pa.wpa) * 100, 0, 100).toFixed(1).replace(/\.0$/, '')}%</b></p>`;
   }
-  private scoreboard(ab: AtBat, { base, scored, on, b, s: st, outs, last, done: over }: Now) {
-    const { game, title } = this, { pa } = ab;
+  private scoreboard({ base, scored, on, b, s: st, outs, last, done: over }: Now) {
+    const { game, title, ab } = this, { pa } = ab;
     const n = scored.length, rbi = last ? Math.min(n, pa.rbi) : 0, who = rbi ? pa.batter : scored.join('、'); // when he is credited with only some of the runs, the game file does not say which (convert.py leaves out the source's isRBI): the first ones count as his
     const s = [...pa.score0]; s[pa.half] = base + n; const walk = last && ab.last.walkoff && n > 0;
     $('bug').innerHTML = `<div class="teams"><div class="team" style="--t:${team(game.away).jersey}">${game.away}<b>${s[0]}</b></div><div class="team" style="--t:${team(game.home).jersey}">${game.home}<b>${s[1]}</b></div></div><div class="state"><span>${pa.inn} 局${pa.half ? '下' : '上'}</span><svg class="bases" viewBox="0 0 44 32">${bags(on, 12, [[33, 21], [22, 10], [11, 21]])}</svg><span class="count">${b}–${st}</span><span class="outs" aria-label="${outs} 出局">${[0, 1].map((i) => `<i class="${i < outs ? 'on' : ''}"></i>`).join('')}</span></div>`;
@@ -57,8 +59,8 @@ export class Panels {
   }
 
   /** The panel for the latest pitch thrown, or for none yet. */
-  private pitch(ab: AtBat, sc: Stage | undefined, landed: boolean) {
-    const { pa } = ab;
+  private pitch(sc: Stage | undefined, landed: boolean) {
+    const { ab } = this, { pa } = ab;
     // the zone from the pitcher's side, as the broadcast camera sees it; in the units of the game file
     const all = ab.scenes.filter((x) => x.pitchEv.t === 'PITCH'), n = sc ? all.indexOf(sc) + 1 : 0, upto = n - (landed || !n ? 0 : 1), dots = all.slice(0, upto).map((x, i) => ({ e: x.pitchEv, i })).filter(({ e }) => e.x != null && e.y != null && e.t === 'PITCH');
     const cl = (v: number, m: number) => Math.max(-m, Math.min(m, v)), dot = ({ e, i }: { e: Stage['pitchEv']; i: number }) => { const x = cl(e.x!, 118), y = -cl(e.y!, 118), now = i === upto - 1 && landed; return `<g opacity="${now || !landed ? 1 : 0.72}"><circle cx="${x}" cy="${y}" r="${now ? 15 : 12}" fill="${PITCH[e.type ?? '']?.[1] ?? '#fff'}" stroke="${now ? '#fff' : 'rgba(0,0,0,.5)'}" stroke-width="${now ? 3.5 : 1.5}"/><text x="${x}" y="${y + 5.5}" text-anchor="middle" font-size="16" font-weight="800" fill="#10141c">${i + 1}</text></g>`; };
@@ -81,9 +83,9 @@ export class Panels {
 
   private entry(p: PA, told: boolean) { return `${this.reel.includes(p) ? '★ ' : ''}${p.inn}${p.half ? '下' : '上'} ${p.batter}${told ? ` ${labelOf(p)}` : ''}`; }
   private hushed = new Set<number>();
-  /** The menu keeps the result of the plate appearance on screen to itself until it has happened (`told`), and that of the `next` one while its card is up. */
-  menu(pa: PA, next: PA, told: boolean) {
-    const pick = $('hits'); for (const p of new Set([pa, next])) { const o = pick.querySelector(`option[value="${p.i}"]`), s = this.entry(p, told && p === pa); if (o && o.textContent !== s) o.textContent = s; }
+  /** The menu keeps the result of the plate appearance on the field to itself until it has happened (`told`), and, while a card is up, that of the `next` one as well. */
+  private menu(told: boolean, next: PA) {
+    const { pa } = this.ab, pick = $('hits'); for (const p of new Set([pa, next])) { const o = pick.querySelector(`option[value="${p.i}"]`), s = this.entry(p, told && p === pa); if (o && o.textContent !== s) o.textContent = s; }
     for (const o of pick.querySelectorAll('option')) { const i = Number(o.value); if (i !== pa.i && i !== next.i && this.hushed.delete(i)) o.textContent = this.entry(this.game.pas[i], true); } this.hushed.add(pa.i); this.hushed.add(next.i);
   }
 
@@ -92,15 +94,16 @@ export class Panels {
   say(what: keyof typeof MESSAGES) { $('toast').textContent = MESSAGES[what]; $('toast').classList.add('on'); clearTimeout(this.saying); this.saying = window.setTimeout(() => $('toast').classList.remove('on'), 5000); }
 
   /** What there is to read at this moment. */
-  update({ ab, play, t, replay, secret }: Moment) {
-    const last = play === ab.last;
+  update({ play, t, replay, next, secret }: Moment) {
+    const { ab } = this, last = play === ab.last;
     const landed = t > play.tContact - 0.03, told = play.told, i = ab.scenes.indexOf(play), earlier = ab.scenes.slice(0, Math.max(0, i)).reverse().find((x) => x.pitchEv.t === 'PITCH'), before = earlier?.pitchEv, ev = play.pitchEv, thrown = !!play.pitch;
     { // the caption is written when it is shown, not before: screen readers announce it the moment it is in the page
       const show = !replay && t > told && !secret, k = show ? i : -1; if (k !== this.callKey) { this.callKey = k; if (show && this.calls[i]) $('call').innerHTML = this.calls[i]; } $('call').classList.toggle('on', show); } $('replayTag').classList.toggle('on', replay);
     $('pitch').classList.toggle('on', !secret); if (!secret) { // the last pitch stays up until the next one is on its way; a replay shows it as it ended
-      const own = replay || (thrown && t > play.tRelease + 0.1), latest = own ? play : earlier, there = !own || replay || landed, pk = `${latest ? ab.scenes.indexOf(latest) : -1}|${there}`; if (pk !== this.pitchKey) { this.pitchKey = pk; this.pitch(ab, latest, there); } }
+      const own = replay || (thrown && t > play.tRelease + 0.1), latest = own ? play : earlier, there = !own || replay || landed, pk = `${latest ? ab.scenes.indexOf(latest) : -1}|${there}`; if (pk !== this.pitchKey) { this.pitchKey = pk; this.pitch(latest, there); } }
     const st = ab.states[i], moved = !replay && t > play.still, out = !replay && t > play.outAt, count = landed && thrown && !play.ball ? ev : before; // one that is hit into play changes no count
     const now: Now = { base: st.runs, scored: replay ? [] : play.scored(t), on: moved ? st.on1 : replay ? st.on0 : play.bases(t), b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: out ? st.outs1 : st.outs0, last, done: last && !replay && t > play.known };
-    const k = JSON.stringify(now); if (k !== this.bugKey) { this.bugKey = k; this.scoreboard(ab, now); }
+    const k = JSON.stringify(now); if (k !== this.bugKey) { this.bugKey = k; this.scoreboard(now); }
+    this.menu(last && !next && (replay || t > told), next ?? ab.pa);
   }
 }

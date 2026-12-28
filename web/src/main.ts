@@ -155,7 +155,7 @@ async function main() {
     stadium.update(replay || !last ? T : t, replay ? 0 : Math.min(1, big * play.noise(t)), (pa.wpa >= 0) === (pa.half === 1));
     director.light();
     seek.value = String(Math.min(1, T / until())); if (!hidden) curve.move(card ? (card.loaded || card.to.i === pa.i ? card.to.i : pa.i + 0.999) : pa.i + Math.min(1, T / Math.max(LIVE, 0.1)) * 0.999);
-    panels.update({ ab, play, t, replay, secret: secret() }); panels.menu(pa, here(), last && !card && (replay || t > play.told));
+    panels.update({ play, t, replay, next: card?.to ?? null, secret: secret() });
     if (hq) composer.render(); else renderer.render(scene, camera);
   }
   // --- the first card doubles as the rest of the loading screen
