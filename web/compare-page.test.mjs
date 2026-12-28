@@ -66,7 +66,7 @@ describe('the page of npm run compare', () => {
   });
   test('loads itself again before a second check, and then goes on with what was asked', async () => {
     const serve = finds({ old: [], new: [] }), store = new Map(), p = page({ serve, store }); await p.window.start('motion'); await p.over(); assert.ok(!p.events.includes('reload'));
-    p.window.__games = [[G4, [3]]]; p.window.__quality = 'high'; assert.match(await p.window.start('motion', 'new'), /starts in a moment/); assert.equal(p.window.result().state, 'running'); await until(() => p.events.includes('reload')); assert.equal(p.events.filter((e) => /tools/.test(e)).length, 1, 'not before it is loaded again');
+    p.window.__games = [[G4, [3]]]; p.window.__quality = 'high'; assert.match(await p.window.start('motion', 'new'), /starts in a moment/); assert.equal(p.window.result().state, 'running'); await assert.rejects(p.window.rebuild(), /motion is still running/, 'nor a rebuild in between'); await until(() => p.events.includes('reload')); assert.equal(p.events.filter((e) => /tools/.test(e)).length, 1, 'not before it is loaded again');
     const next = page({ serve, store }), r = await next.over(); assert.deepEqual(plain(r.found), { 'TaiwanSeries-G4': { 'NOT CHECKED': 'none', from: 'new' } }); assert.deepEqual(next.events.filter((e) => /^opened/.test(e)), [`opened /new/?q=high&t=0&game=${G4}`]); assert.match(page({ serve, store }).window.result().state, /nothing was started/, 'only once');
   });
   test('holds the problems of both versions against each other', async () => {

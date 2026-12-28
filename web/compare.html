@@ -60,6 +60,6 @@
     await held; /* or a rebuild asked for right after this could still come first */ return `${check} is running. See result().`;
   };
   window.result = () => { if (!last) return { state: 'nothing was started since this page was loaded' }; const { began, took, at, ...r } = last; return { ...r, ...(at && r.state === 'running' ? { progress: at() } : {}), seconds: Math.round((took ?? performance.now() - began) / 1000) }; };
-  window.rebuild = async () => { const r = await get('/rebuild', { method: 'POST' }), text = await r.text(); if (!r.ok) throw new Error(text); return text; };
+  window.rebuild = async () => { if (last?.state === 'running') throw new Error(`${last.check} is still running, so the new version stays until it is over. See result().`); /* the server does not know of one that waits for this page to load itself again */ const r = await get('/rebuild', { method: 'POST' }), text = await r.text(); if (!r.ok) throw new Error(text); return text; };
   const next = JSON.parse(sessionStorage.getItem('next')); sessionStorage.removeItem('next'); if (next) { Object.assign(window, next.set); window.start(next.check, next.only).catch(() => {}); /* result() tells */ }
 </script>
