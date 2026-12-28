@@ -17,7 +17,7 @@ const through = (from: THREE.Quaternion, to: THREE.Quaternion, w: number) => {
 };
 
 /** What it takes to be posed: the model with its bones and its meshes by name, which glove he wears, if any, and the recorded clips. */
-export interface Body { model: THREE.Object3D; bones: Map<string, THREE.Bone>; meshes: Map<string, THREE.Object3D>; glove: string; clips: THREE.AnimationClip[] }
+export interface Figure { model: THREE.Object3D; bones: Map<string, THREE.Bone>; meshes: Map<string, THREE.Object3D>; glove: string; clips: THREE.AnimationClip[] }
 
 /** Somebody who can be put into any pose: clips mixed together, then hands, feet, back and head set to where they have to be. What he looks like is for `Player`. */
 export class Puppet {
@@ -25,7 +25,7 @@ export class Puppet {
   protected model: THREE.Object3D; protected bones: Map<string, THREE.Bone>; protected meshes: Map<string, THREE.Object3D>; private glove: string; private hollow?: THREE.Object3D;
   private mixer: THREE.AnimationMixer; private actions = new Map<string, THREE.AnimationAction>();
   private leaned: [THREE.Bone, THREE.Matrix4][] = [];
-  constructor({ model, bones, meshes, glove, clips }: Body, readonly mirror: boolean) {
+  constructor({ model, bones, meshes, glove, clips }: Figure, readonly mirror: boolean) {
     this.model = model; this.bones = bones; this.meshes = meshes; this.glove = glove; this.hollow = model.getObjectByName(`${glove}Pocket`); this.root.add(model); if (mirror) this.root.scale.x = -1;
     this.mixer = new THREE.AnimationMixer(model); for (const c of clips) { const a = this.mixer.clipAction(c); a.play(); a.weight = 0; this.actions.set(c.name, a); }
   }

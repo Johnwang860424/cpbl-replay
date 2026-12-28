@@ -4,7 +4,7 @@ import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { capTexture, helmetTexture, WHITE } from './headwear';
 import { FONT, letter } from './lettering';
 import { gloveLeather, lookFor, playerLook, skinMaterial } from './looks';
-import { Puppet, type Body } from './puppet';
+import { Puppet, type Figure } from './puppet';
 
 export { NECK, SIDES } from './puppet';
 export type Kit = 'bat' | 'run' | 'pitch' | 'catch' | 'first' | 'infield' | 'outfield' | 'ump' | 'fan';
@@ -61,8 +61,8 @@ const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 
 /** Moves a point of a mesh as far as the morphs that are on say: his build, his face, and clothes lying flat under a catcher's guards. */
 const morph = (v: THREE.Vector3, i: number, morphs: (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[], on: number[]) => { for (let k = 0; k < morphs.length; k++) if (on[k]) { v.x += morphs[k].getX(i) * on[k]; v.y += morphs[k].getY(i) * on[k]; v.z += morphs[k].getZ(i) * on[k]; } };
 
-/** A body from the file of models, dressed: the recorded clips with it, how tall he is, and what his bat is made of. */
-function dress(gltf: GLTF, team: Team, name: string, num: string, kit: Kit, hq: boolean, seed: number, mirror: boolean): Body & { height: number; wood: THREE.Material } {
+/** A body from the file of models, dressed: the recorded clips with it, by what factor he is taller than the model, and what his bat is made of. */
+function dress(gltf: GLTF, team: Team, name: string, num: string, kit: Kit, hq: boolean, seed: number, mirror: boolean): Figure & { height: number; wood: THREE.Material } {
   const model = clone(gltf.scene), bones = new Map<string, THREE.Bone>(), meshes = new Map<string, THREE.Object3D>();
   // Every distinct set of features is another program to compile, and each takes the driver a while: keep the sets few.
   const std = (color: string, rough: number, normal?: THREE.Texture | null) =>
@@ -106,12 +106,12 @@ function dress(gltf: GLTF, team: Team, name: string, num: string, kit: Kit, hq: 
   return { model, bones, meshes, glove, clips, height: look.height, wood: mats.wood };
 }
 
-/** One of the people on the field: his body, his clothes and gear, and his name tag. How he moves is in `Puppet`. */
+/** One of the people on the field or in the stands: his body, his clothes and gear, and his name tag. How he moves is in `Puppet`. */
 export class Player extends Puppet {
   tag: THREE.Sprite; tagged = true;
   /** What his bat is made of, for the one he drops. */
   wood: THREE.Material;
-  /** Whether what he wears is in as few meshes as it is going to be, what went into the one of the light version, and the geometry that is his alone. */
+  /** Whether what he wears is in as few meshes as it is going to be, what went into the one of the light version as a whole (a helmet's shell stays out), and the geometry that is his alone. */
   private fused: boolean; private worn = new Set<string>(); private own: THREE.BufferGeometry[] = [];
 
   constructor(gltf: GLTF, public team: Team, public name: string, num: string, role: string, kit: Kit, hq: boolean, seed: number, mirror = false, whole = hq) {
