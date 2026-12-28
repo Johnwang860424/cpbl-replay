@@ -3,7 +3,7 @@ import { BASES, MOUND_Z } from './diamond.ts';
 import { ss } from './maths';
 import type { Stage } from './stage';
 
-/** The director: puts the camera where a shot needs it, and the main light with its shadows over what it shows, and picks whose names are up. Which shot it is, the scene says (`view`). */
+/** The director: puts the camera where a shot needs it, and the main light with its shadows over what it shows, and tells the scene which shot its name tags are to suit. Which shot it is, the scene says (`view`). */
 export class Director {
   readonly camera = new THREE.PerspectiveCamera(30, 1, 0.1, 600);
   /** The main light, which casts the shadows. */
@@ -48,7 +48,7 @@ export class Director {
     if (name !== this.shot || !follow || dt === 0) smooth.copy(look); else smooth.lerp(look, 1 - Math.exp(-follow * dt)); this.shot = name;
     camera.position.copy(pos); camera.fov = Math.min(75, fov * this.portrait); camera.updateProjectionMatrix(); camera.lookAt(smooth);
   }
-  /** Tells the scene whose names to show in this shot, from the next picture on; in a replay and in the shot of the plate it hides them all at once. To be called after the scene's `late`, which puts them up again. */
+  /** Tells the scene which shot its name tags are to suit, from the next picture on; in a replay and in the shot of the plate it hides them all at once. To be called after the scene's `late`, which puts them up again. */
   names(play: Stage, replay: boolean) { const { shot } = this; play.setTags(shot.startsWith('base') || shot === 'home' ? 'run' : shot); if (replay || shot === 'plate') play.hideTags(); }
   /** Bring the light over what the camera shows, with narrower and so sharper shadows in the close replay (`side`) and in the view from centre field (`tv`). */
   light() {
