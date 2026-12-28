@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
-import { BASES, CATCHER, facingOf, FIRST, MOUND_H, moundHeight, PITCHER, PLATE_Z, SPOTS, spotOf, UMPIRE } from './diamond.ts';
+import { BASES, CATCHER, facingOf, FIRST, MOUND_H, moundHeight, PITCHER, PLATE_Z, SPOTS, spotOf, STRIKE, UMPIRE } from './diamond.ts';
 import { batsLeft, throwsLeft } from './hands';
 import { FONT } from './lettering';
-import type { Ev, Game, Leg, PA } from './plan.ts';
+import { codeOf, type Ev, type Game, type Leg, type PA } from './plan.ts';
 import { BOX } from './outline';
 import { Player, SIDES, type Kit, type Team } from './player';
 import { pickDistinct } from './looks';
@@ -31,8 +31,8 @@ export interface Swung { clip: Swing; lean: number; dip: number; squat: number; 
 const REACH = 0.82, STAND = [0.62, 1.2] as const, STAND_Z = -0.55, WATCHES = 0.87;
 /** How much of what is missing his arms and back make up for, how far his hips go over his feet before the front one has to step, and how far they go at the most (metres). */
 const ARMS = 0.12, SHIFT = 0.12, FAR = 0.32;
-/** Whether the bat touches a pitch, or goes by it. */
-const touched = (ev: Ev) => ['F', 'FT', 'FOUL_BUNT', 'BUNT', 'H'].includes(ev.code ?? ''), missed = (ev: Ev) => ev.code === 'SW' || ev.code === 'TRY_BUNT';
+/** Whether the bat goes by a pitch, or touches it. */
+const missed = (ev: Ev) => codeOf(ev)?.bat === 'miss', touched = (ev: Ev) => !missed(ev) && (codeOf(ev)?.bat ?? 'take') !== 'take';
 /** Where the batter stands for the whole of a plate appearance: where the pitches he hits, or failing that the ones he misses, are the least trouble. */
 function standFor(pa: PA) {
   const side = pa.bh === 'L' ? 1 : -1, seen = pa.events.filter((e) => e.t === 'PITCH' && e.x != null), hit = seen.filter(touched), xs = (hit.length ? hit : seen.filter(missed)).map((e) => plateSpot(e).x * side + REACH);
@@ -82,7 +82,7 @@ export interface Mover { p: Player; leg: Leg; run: Run | null; from: THREE.Vecto
 export interface Shot { a: number; b: number; rate: number; replay: boolean }
 
 /** Where a pitch crossed the front of the plate. The data can put it below ground; the ball cannot go there. */
-export const plateSpot = (ev: Ev, o = V()) => o.set(-(ev.x ?? 0) * 0.005, Math.max(0.12, 0.762 + (ev.y ?? 0) * 0.005), PLATE_Z);
+export const plateSpot = (ev: Ev, o = V()) => o.set(-(ev.x ?? 0) * STRIKE.unit, Math.max(0.12, STRIKE.middle + (ev.y ?? 0) * STRIKE.unit), PLATE_Z);
 /** How far behind the front of the plate the catcher takes a pitch, in metres. */
 export const TAKEN = 1.45;
 /** Flight of one pitch, from the hand to the recorded location at the front of the plate. */
@@ -136,14 +136,14 @@ export abstract class Stage {
     this.ballMesh = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 20, 14), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.55, emissive: '#ffffff', emissiveIntensity: 0.25 })); this.ballMesh.castShadow = true; this.group.add(this.ballMesh);
     const line = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }), thin = line.clone(); thin.opacity = 0.3;
     const bar = (w: number, h: number, x: number, y: number, m: THREE.Material) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(x, y, 0); this.zone.add(o); };
-    for (const k of [-1, 1]) { bar(0.508, 0.01, 0, k * 0.305, line); bar(0.01, 0.61, k * 0.254, 0, line); bar(0.508, 0.005, 0, k * 0.1017, thin); bar(0.005, 0.61, k * 0.0847, 0, thin); }
-    this.zone.position.set(0, 0.762, PLATE_Z); this.group.add(this.zone); marks.forEach((m) => this.mark(m, 0.62));
+    const { wide, high } = STRIKE; for (const k of [-1, 1]) { bar(wide, 0.01, 0, (k * high) / 2, line); bar(0.01, high, (k * wide) / 2, 0, line); bar(wide, 0.005, 0, (k * high) / 6, thin); bar(0.005, high, (k * wide) / 6, 0, thin); }
+    this.zone.position.set(0, STRIKE.middle, PLATE_Z); this.group.add(this.zone); marks.forEach((m) => this.mark(m, 0.62));
   }
   protected mark(m: Mark, opacity: number) {
     const cv = document.createElement('canvas'); cv.width = cv.height = 96; const g = cv.getContext('2d')!; g.fillStyle = m.color; g.beginPath(); g.arc(48, 48, 44, 0, 7); g.fill(); g.lineWidth = 5; g.strokeStyle = '#ffffff'; g.stroke();
     g.fillStyle = '#10141c'; g.font = `800 54px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(m.n), 48, 51);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; const o = new THREE.Mesh(new THREE.PlaneGeometry(0.082, 0.082).rotateY(Math.PI), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
-    o.position.set(m.at.x, m.at.y - 0.762, -0.003 * m.n); this.zone.add(o); return o;
+    o.position.set(m.at.x, m.at.y - STRIKE.middle, -0.003 * m.n); this.zone.add(o); return o;
   }
   protected tube(n: number, r: number, f: (u: number) => THREE.Vector3, col: string, op: number) { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: n }, (_, i) => f(i / (n - 1)))), n * 2, r, 8), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, depthWrite: false })); this.group.add(m); return m; }
   /** Show the part of a trail between k - tail and k. */

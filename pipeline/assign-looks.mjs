@@ -50,5 +50,4 @@ writeFileSync(OUT, JSON.stringify(salts));
 for (const w of [CLEAR, APART]) { const left = muddled().filter((m) => m[3] === w); console.log(w === CLEAR ? 'start together' : 'play together', 'and closer than', w, ':', left.length, left.slice(0, 4).map(([d, a, b]) => `${a}/${b} ${d.toFixed(2)}`).join(' ')); }
 console.log('new faces', changed.size);
 for (const [t, s] of teams) { const L = [...s].map((n) => [n, lookFor(n, salts[n])]); let w = [9]; for (let i = 0; i < L.length; i++) for (let j = 0; j < i; j++) { const d = distance(L[i][1], L[j][1]); if (d < w[0]) w = [d, L[i][0], L[j][0]]; } console.log(t, s.size, 'closest pair', w[0].toFixed(2), w[1], w[2]); }
-const old = (a, b) => distance(lookFor(a), lookFor(b)).toFixed(2), now = (a, b) => distance(lookFor(a, salts[a]), lookFor(b, salts[b])).toFixed(2);
-console.log('added', added, '| 曾頌恩/王威晨', old('曾頌恩', '王威晨'), '->', now('曾頌恩', '王威晨'), '| 李凱威/張政禹', old('李凱威', '張政禹'), '->', now('李凱威', '張政禹'));
+console.log('added', added);

@@ -1,11 +1,12 @@
-// For the tests: throwaway clones that push to a throwaway remote on this disk, never to the real one. They hold the scripts, tools, .gitignore, page and build settings as they are in
-// the working folder, committed or not, and their own copies of the models. The packages are only linked to.
+// For the tests: throwaway clones that push to a throwaway remote on this disk, never to the real one. What the tests cover (TESTED) is in them as it
+// is in the working folder, committed or not, the rest as in the last commit, and they have their own copies of the models. The packages are only linked to.
 import { execFile, spawn } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TESTED } from './commit-build.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url)), PACKAGES = join(ROOT, 'web/node_modules'), top = realpathSync(mkdtempSync(join(tmpdir(), 'cpbl-test-'))), clones = [];
 writeFileSync(join(top, 'gitconfig'), '[user]\n\tname = test\n\temail = test@example.invalid\n[receive]\n\tdenyDeleteCurrent = ignore\n[init]\n\tdefaultBranch = main\n');
@@ -27,7 +28,7 @@ export const otherThree = (s) => { const j = JSON.parse(s); j.packages['node_mod
 
 const base = (async () => {
   const from = join(top, 'base'); await git(top, 'clone', '-q', '--no-hardlinks', ROOT, from); await git(from, 'switch', '-q', '-C', 'main');
-  for (const f of ['.githooks', '.gitignore', 'tools', 'web/package.json', 'web/package-lock.json', 'web/models.json', 'web/index.html', 'web/vite.config.ts', 'web/tsconfig.json', ...readdirSync(join(ROOT, 'web')).filter((n) => /\.mjs$|^compare\.html$/.test(n)).map((n) => `web/${n}`)]) cpSync(join(ROOT, f), join(from, f), { recursive: true });
+  for (const f of (await git(ROOT, 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...TESTED)).split('\0').filter(Boolean)) if (existsSync(join(ROOT, f))) cpSync(join(ROOT, f), join(from, f)); else rmSync(join(from, f), { force: true });
   await git(from, 'add', '-A'); await git(from, 'commit', '-q', '--allow-empty', '-m', 'as in the working folder'); return from;
 })();
 

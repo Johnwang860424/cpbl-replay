@@ -22,7 +22,7 @@ async () => {
       let ab; try { ab = new AtBat(squad, game, game.pas[i], teams, hq); } catch (e) { if (only || game.pas[i].result) wrong.push(`${name.slice(-2)}#${i}: did not load: ${e.message}`); continue; } let first = null;
       for (const s of ab.scenes) {
         const b = s.batter, side = b.mirror ? 1 : -1, play = s.ball !== undefined, clip = (s.swung ?? s.swing)?.clip ?? s.swing, shot = s.shots.find((q) => !q.replay), code = s.pitchEv.code, tc = s.tContact; scenes++; if (clip) swings++;
-        const end = play ? (clip === 'hit_single' ? tc + 0.2 : s.tCut - DT) : Math.min(s.tEnd, s.tDrop), hits = play || ['F', 'FT', 'FOUL_BUNT'].includes(code), found = {}, note = (what, v, t) => { if (v > (found[what]?.v ?? 0)) found[what] = { v, t }; };
+        const end = play ? (clip === 'hit_single' ? tc + 0.2 : s.tCut - DT) : Math.min(s.tEnd, s.tDrop), hits = play || ['tip', 'foul'].includes(s.deed), found = {}, note = (what, v, t) => { if (v > (found[what]?.v ?? 0)) found[what] = { v, t }; };
         const at = (t) => { s.update(t, D.camera); const p = (n) => b.bonePos(n, new V()), bat = b.bone('Bat'), size = new V().setFromMatrixScale(bat.matrixWorld).x; return { hip: p('Hips'), root: b.root.position.clone(), feet: SIDES.map((k) => ['Foot', 'ToeBase', 'Toe_End'].map((n) => p(k + n))), hands: SIDES.map((k) => bat.worldToLocal(p(k + 'Hand')).multiplyScalar(size)) }; };
         const begin = play || s.last ? 0 : shot.a, start = at(begin); first ??= start; note('moves', flat(start.root, first.root), begin);
         let was = null, speed, both = 0; const along = [0, 0];

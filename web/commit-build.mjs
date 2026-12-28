@@ -68,5 +68,7 @@ function npm(web, command, failed) {
 
 /** Type check and build, as on the server, into dist/ or another folder. */
 export const build = (web, out) => npm(web, `run --silent build${out ? ` -- --emptyOutDir --outDir "${out}"` : ''}`, 'The build failed');
+/** What `npm test` covers, apart from the site's own src/ and public/, which it only builds, as git pathspecs from the top of the repository: a push that changes any of it has to pass the tests (pre-push.mjs), and they run on it as it is in the working folder (throwaway.mjs). */
+export const TESTED = [':/.githooks', ':/.gitignore', ':(top,glob)web/*.mjs', ':/web/compare.html', ':/web/package.json', ':/web/package-lock.json', ':/web/models.json', ':/web/index.html', ':/web/vite.config.ts', ':/web/tsconfig.json', ':/tools/compare.js', ':/tools/layout.js'];
 /** The tests of these scripts, which need a repository to clone: not for the folder of checkout(). */
 export const runTests = (web) => npm(web, 'test --silent', 'The tests failed');

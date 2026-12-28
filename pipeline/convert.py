@@ -133,7 +133,6 @@ def convert(game, stats):
         struck_by = max((i for i, e in enumerate(events) if e["type"] == "PITCH"), default=-1) if p["result"] == "HBP" else -1
         balls = strikes = 0
         evs = []
-        start = list(on)
         arrives = not p["isPH"] and p["batterName"] not in played[half]   # new to the game: one of the substitutions is his own
         for i, e in enumerate(events):
             rs = e.get("runners") or []
@@ -255,7 +254,7 @@ def convert(game, stats):
         out.append({
             "i": idx, "inn": inning, "half": half, "batter": p["batterName"], "bh": p["batterHand"],
             "pitcher": p["pitcherName"], "ph": p["pitcherHand"], "field": p["fielderNames"],
-            "bases0": p["bases"], "bases1": end_mask, "onStart": start, "onEnd": list(on),
+            "bases0": p["bases"], "bases1": end_mask, "onEnd": list(on),
             "score0": [p["awayScores"], p["homeScores"]], "score1": [p["endAwayScores"], p["endHomeScores"]],
             "outs0": p["outs"], "outs1": p["endOuts"], "result": p["result"], "rbi": p["RBI"],
             "loc": p["locationCode"] or None, "traj": p["trajectory"] or None, "hard": p["hardness"] or None,
@@ -268,7 +267,6 @@ def convert(game, stats):
             del ev["_moves"]
             if ev["pitcher"] != o["pitcher"]:
                 ev["ph"] = hand.get(ev["pitcher"], o["ph"])
-        o["onStart"] = [r.at((o["i"], -1)) for r in o["onStart"]]
         o["onEnd"] = [r.at((o["i"], 99)) for r in o["onEnd"]]
     for k, side in enumerate(("away", "home")):
         total = sum(int(s) for s in game[side + "Scores"] if str(s).isdigit())
@@ -283,7 +281,7 @@ def convert(game, stats):
     numbers = {side: {b["playerName"]: b["playerNumber"]
                       for box in ("BatterBox", "PitcherBox") for b in game[side + box] or []}
                for side in ("away", "home")}
-    return {"id": game["_file"][:-5], "season": game["season"], "seq": game["seq"], "date": game["date"],
+    return {"id": game["_file"][:-5], "season": game["season"], "date": game["date"],
             "stadium": game["stadium"], "away": game["awayTeam"], "home": game["homeTeam"],
             "awayScores": game["awayScores"], "homeScores": game["homeScores"], "numbers": numbers,
             "source": "野球革命 rebas.tw Open Data (ODC-By)", "key": sorted(keys), "pas": out}

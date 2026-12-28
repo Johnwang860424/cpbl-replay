@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { BASES, facingOf, FIRST, PITCHER, PLATE_Z, SECOND, SHORT, SPOTS, spotOf, THIRD } from './diamond.ts';
-import { coverSpot, legsAt, legsOf, walkOff, type Ev, type Game, type Leg, type PA } from './plan.ts';
+import { BASES, facingOf, FIRST, PITCHER, PLATE_Z, SECOND, SHORT, SPOTS, spotOf, STRIKE, THIRD } from './diamond.ts';
+import { codeOf, coverSpot, legsAt, legsOf, walkOff, type Ev, type Game, type Leg, type PA } from './plan.ts';
 import { SIDES, type Player } from './player';
 import { basePath, leadOff, Run } from './run.ts';
 import { BALL_R, Pitch, PITCH, ss, Stage, TAKEN, V, type Mark, type Squad, type Teams, type View } from './stage';
@@ -11,10 +11,8 @@ const deedOf = (ev: Ev, pa: PA, last: boolean): Deed => {
   if (ev.t === 'BASE') return 'watch'; // something happened on the bases, no pitch
   if (last && pa.result === 'IBB') return 'pass';
   if (last && pa.result === 'HBP') return 'hurt';
-  switch (ev.code) { case 'SW': case 'TRY_BUNT': return 'miss'; case 'FT': return 'tip'; case 'F': case 'FOUL_BUNT': return 'foul'; default: return 'take'; }
+  const bat = codeOf(ev)?.bat; return !bat || bat === 'fair' ? 'take' : bat; // one put in play is shown by Play
 };
-/** Pitches the umpire calls a strike with his arm, unless one is the third: taken, missed, or tipped into the mitt. */
-const SIGNALLED = new Set(['S', 'SW', 'TRY_BUNT', 'FT']);
 /** His strike signal: the frame of his clip with the arm out to the side, on its way up to ring up a strikeout, and, in seconds after `tContact`, when the arm starts, is out, comes back and is down, and when the scene may end. */
 const SIGNAL = { frame: 50, from: 0.2, out: 0.65, back: 0.85, down: 1.35, end: 1.4 };
 const rand = (n: number) => { const s = Math.sin(n * 91.7 + 13.1) * 43758.5453; return s - Math.floor(s); };
@@ -32,11 +30,11 @@ export class Quiet extends Stage {
     super(squad, game, pa, teams, ev, marks, hq);
     const side = pa.bh === 'L' ? 1 : -1, deed = (this.deed = deedOf(ev, pa, last)), b = this.batter; this.linger = 9; this.walkoff = last && walkOff(pa); this.active = [];
     // --- the pitch
-    const body = V(Math.max(0.62, Math.abs((ev.x ?? 0) * 0.005)) * side, THREE.MathUtils.clamp(0.762 + (ev.y ?? 40) * 0.005, 0.5, 1.4), this.stance.z + 0.04);
+    const body = V(Math.max(0.62, Math.abs((ev.x ?? 0) * STRIKE.unit)) * side, THREE.MathUtils.clamp(STRIKE.middle + (ev.y ?? 40) * STRIKE.unit, 0.5, 1.4), this.stance.z + 0.04);
     const pitch = (this.pitch = deed === 'pass' || deed === 'watch' ? null : new Pitch(ev, this.p0, this.tRelease, this.southpaw, deed === 'hurt' ? body : undefined));
     // --- the swing: over a low one that he misses, under a high one. A foul ball gets the swing that keeps his feet where they are
-    if (deed === 'miss' || deed === 'tip') this.swings(this.fit(ev.code === 'TRY_BUNT' ? 'bunt' : 'swing_miss', pitch!, deed === 'tip' ? 0 : pitch!.end.y < 0.75 ? 0.2 : -0.2));
-    else if (deed === 'foul') this.swings(this.fit(ev.code === 'FOUL_BUNT' ? 'bunt' : 'hit_double', pitch!));
+    if (deed === 'miss' || deed === 'tip') this.swings(this.fit(codeOf(ev)?.bunt ? 'bunt' : 'swing_miss', pitch!, deed === 'tip' ? 0 : pitch!.end.y < 0.75 ? 0.2 : -0.2));
+    else if (deed === 'foul') this.swings(this.fit(codeOf(ev)?.bunt ? 'bunt' : 'hit_double', pitch!));
     this.tContact = this.swung?.time ?? pitch?.arrive ?? (deed === 'watch' ? 0.8 : 1.2); const tc = this.tContact, color = PITCH[ev.type ?? '']?.[1] ?? '#ffffff'; this.mittAt.set(-0.05, 0.75, PLATE_Z + TAKEN);
     if (pitch) {
       if (deed !== 'hurt') pitch.pos(pitch.arrive + pitch.beyond(TAKEN), this.mittAt);
@@ -70,7 +68,7 @@ export class Quiet extends Stage {
     this.scores = this.movers.filter((m) => m.leg.to === 4 && m.run).map((m) => m.run!.when(BASES[0]));
     if (this.scores.length) { this.clearCatcher(tc + 1.1); this.clearUmpire(tc + (last ? 1.5 : 0.3)); }
     if (this.walkoff && this.scores.length) this.party(this.scores[0]);
-    this.signals = !!pitch && SIGNALLED.has(ev.code ?? '') && !(last && pa.result) && !this.scores.length; // with a man coming home he gets out of the way instead
+    this.signals = !!pitch && !!codeOf(ev)?.signal && !(last && pa.result) && !this.scores.length; // with a man coming home he gets out of the way instead
     // --- shots
     const over = this.ran.length ? Math.max(...this.ran.map((x) => (x.leg.to === 4 ? x.run.when(BASES[0]) + 1.4 : x.run.end + 0.7))) : 0;
     if (!last) { this.tEnd = Math.max(tc + (this.signals ? SIGNAL.end : 0.45), over); this.shots.push({ a: pitch ? this.tRelease - 0.32 : 0, b: this.tEnd, rate: 1, replay: false }); return; }

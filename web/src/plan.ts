@@ -10,6 +10,17 @@ export interface PA {
 }
 export interface Game { id: string; season: string; date: string; stadium: string; away: string; home: string; awayScores: string[]; homeScores: string[]; numbers: { away: Record<string, string>; home: Record<string, string> }; key: number[]; pas: PA[] }
 
+/** What the code of a pitch in the game files means. */
+interface Code { /** On the pitch panel. */ said: string; /** What the batter does about it: lets it go, misses, or touches it, into the mitt (tip), foul or fair. */ bat: 'take' | 'miss' | 'tip' | 'foul' | 'fair'; bunt?: true; /** The umpire calls it a strike with his arm, unless it is the third. */ signal?: true; /** In the caption, when it is the third strike. */ out?: string }
+const CODES: Record<string, Code> = {
+  B: { said: '壞球', bat: 'take' }, S: { said: '好球', bat: 'take', signal: true, out: '沒有揮棒，被三振' },
+  SW: { said: '揮空', bat: 'miss', signal: true, out: '揮棒落空' }, TRY_BUNT: { said: '觸擊落空', bat: 'miss', bunt: true, signal: true, out: '揮棒落空' },
+  FT: { said: '擦棒被捕', bat: 'tip', signal: true, out: '擦棒被捕，三振出局' },
+  F: { said: '界外', bat: 'foul' }, FOUL_BUNT: { said: '觸擊界外', bat: 'foul', bunt: true, out: '兩好球後觸擊界外，三振出局' },
+  H: { said: '擊出', bat: 'fair' }, BUNT: { said: '觸擊', bat: 'fair', bunt: true },
+};
+export const codeOf = (ev?: Ev): Code | undefined => CODES[ev?.code ?? ''];
+
 export const HITS: Record<string, string> = { '1B': '一壘安打', '2B': '二壘安打', '3B': '三壘安打', HR: '全壘打', IHR: '場內全壘打' };
 export const isHit = (p: PA) => p.result in HITS && !!p.loc;
 export const lastPitch = (p: PA) => { for (let i = p.events.length - 1; i >= 0; i--) if (p.events[i].t === 'PITCH') return p.events[i]; return undefined; };
@@ -110,7 +121,7 @@ export function planBall(pa: PA): BallPlan {
   if (!isHit(pa) && (pa.traj === 'G' || pa.traj == null || !/^(E|SF_E|FO)$/.test(pa.result))) { // an infielder steps into its path
     let who = PITCHER, s = r, best = 1e9;
     SPOTS.slice(0, LEFT).forEach(([, x, z], i) => { if ((i === PITCHER && r > 20) || (i === CATCHER && r > 12)) return; const q = THREE.MathUtils.clamp(x * dir.x + z * dir.z, r * 0.6, r), d = Math.hypot(x - dir.x * q, z - dir.z * q); if (d < best) { best = d; who = i; s = q; } });
-    const bunt = lastPitch(pa)?.code === 'BUNT' && r < 25, v = bunt ? 7 : { S: 14, M: 22, H: 29 }[hard] ?? 22, b = Math.min(s * (bunt ? 0.2 : 0.4), 14), hang = b / Math.max(bunt ? 8 : 18, v * 1.2), rest = hang + (s - b) / v, reach = Math.max(rest, (who === CATCHER ? 1 : 0) + REACT + 0.55 + best / 7); // the catcher gets 0.4 s more here than in `reaction`
+    const bunt = !!codeOf(lastPitch(pa))?.bunt && r < 25, v = bunt ? 7 : { S: 14, M: 22, H: 29 }[hard] ?? 22, b = Math.min(s * (bunt ? 0.2 : 0.4), 14), hang = b / Math.max(bunt ? 8 : 18, v * 1.2), rest = hang + (s - b) / v, reach = Math.max(rest, (who === CATCHER ? 1 : 0) + REACT + 0.55 + best / 7); // the catcher gets 0.4 s more here than in `reaction`
     return { grounder: true, homer, land: dir.clone().multiplyScalar(b), hang, pick: dir.clone().multiplyScalar(s), rest: bunt ? rest : reach, wall: null, fielder: who, reach, caught: false, cut: true, zone: dir.clone().multiplyScalar(r) };
   }
   if (pa.traj === 'G') {

@@ -35,6 +35,9 @@ export const facingOf = (i: number) => (i === CATCHER ? Math.PI : i === PITCHER 
 /** The umpire stands behind the catcher, off the middle on the side of the batter. */
 export const UMPIRE = { off: 0.42, z: 2.5 };
 
+/** The strike zone, as it is drawn: how wide and high, and how far above the ground its middle is. `unit`: metres to one unit of a pitch's `x` and `y` in the game files, which are counted from that middle, as the pitcher sees it: to his right and up. */
+export const STRIKE = { wide: 0.508, high: 0.61, middle: 0.762, unit: 0.005 };
+
 /** rebas.tw location codes, read off the published zone chart (pixels; 12.3 px = 1 m, home at 965,1690). */
 const PX: Record<string, [number, number]> = {
   '7LHR': [68, 668], '7HR': [153, 315], '78HR': [489, 119], '8HR': [963, 72], '89HR': [1449, 119], '9HR': [1773, 315], '9LHR': [1851, 668],
@@ -49,5 +52,4 @@ const PX: Record<string, [number, number]> = {
 // foul strips on the chart are bands of depth beside each line
 const FOUL: [string, number, number, number][] = [['7LDF', -1, 835, 5], ['7LF', -1, 930, 6], ['7LSF', -1, 1065, 6], ['5DF', -1, 1235, 5], ['5F', -1, 1390, 4], ['25F', -1, 1530, 4], ['9LDF', 1, 835, 5], ['9LF', 1, 930, 6], ['9LSF', 1, 1065, 6], ['3DF', 1, 1235, 5], ['3F', 1, 1390, 4], ['23F', 1, 1530, 4]];
 for (const [code, side, y, off] of FOUL) { const depth = (1690 - y) / 12.3; PX[code] = [965 + side * (depth + off) * 12.3, y]; }
-export const ZONES = Object.keys(PX);
 export function zoneCenter(code: string) { const p = PX[code]; if (!p) throw new Error(`unknown location code ${code}`); return new THREE.Vector3((p[0] - 965) / 12.3, 0, (p[1] - 1690) / 12.3); }

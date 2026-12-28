@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BASES, CATCHER, facingOf, FIRST, MOUND_H, PITCHER, SPOTS } from './diamond.ts';
-import { campSpot, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, reaction, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
+import { campSpot, codeOf, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, reaction, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
 import { clearance } from './outline';
 import { SIDES, type Player } from './player';
 import { basePath, campRun, leadOff, Run, sprintAt, sprintFrames } from './run.ts';
@@ -29,7 +29,7 @@ export class Play extends Stage {
     const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, this.southpaw)); pitch.pos(pitch.arrive + pitch.beyond(TAKEN), this.mittAt);
 
     // --- batter: choose the swing that needs the least adjusting to meet the ball
-    const options: Swing[] = pa.result === 'HR' ? ['hit_hr', 'hit_double'] : this.pitchEv.code === 'BUNT' ? ['bunt'] : !lefty && (pa.result === '1B' || this.ball.grounder) ? ['hit_single'] /* it steps toward first, for a right-hander */ : ['hit_double'];
+    const options: Swing[] = pa.result === 'HR' ? ['hit_hr', 'hit_double'] : codeOf(this.pitchEv)?.bunt ? ['bunt'] : !lefty && (pa.result === '1B' || this.ball.grounder) ? ['hit_single'] /* it steps toward first, for a right-hander */ : ['hit_double'];
     const best = options.map((c) => this.fit(c, pitch)).sort((x, y) => Math.abs(x.lean) - Math.abs(y.lean))[0]; this.swings(best);
     this.swing = best.clip; this.contact.copy(best.at); this.tContact = best.time; this.grab = this.tContact + 0.15;
 
