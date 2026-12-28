@@ -1,9 +1,6 @@
-// Run `npm run compare` in web/ and call start('motion') in the console of the page it names, then result(): it runs this in the old and in the new version and
-// lists what is wrong only in the new one, then what is there more often or worse, and of the rest only how much there is. start('motion', 'new') looks at
-// the new version only and gives what this gives when it is pasted, for each game by its id. There it goes on until all plate appearances of
-// two games are done, and result() says how far it is; choose with window.__games = [[game id, [indices]], ...] (leave out the indices for the whole game).
-// How often: for `heads` and `hands` how many times it happens, for everything else in how many frames (60 a second).
-// `feet` is not held against each other: window.__found has what this gave for both versions.
+// Run it with start('motion') in the page of `npm run compare`: README.md says how, and how to read what it lists there.
+// How often: for `heads` and `hands` how many times it happens, for everything else in how many frames (60 a second). `feet` is not held against each other.
+// In that page it goes on until it has done every plate appearance of two games; choose with window.__games = [[game id, [indices]], ...] (leave out the indices for the whole game).
 // Or paste it into the page (dev server, or old/ and new/ of `npm run compare`, with ?q=low&t=0): it then takes the game of that page, for 50 s.
 // It samples live play in every scene of every plate appearance at 60 Hz. Lists hips that go too fast, change speed at once or run sideways, bodies that spin, heads that jump up or down, people whose lower foot is
 // off or under the ground (the other one is not looked at), people in one another, a ball too fast or under the ground, and, for the last scene of each

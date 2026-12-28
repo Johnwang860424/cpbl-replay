@@ -80,6 +80,16 @@ describe('npm run compare', { concurrency: 4 }, () => {
       assert.equal((await page('/check')).status, 409); assert.equal((await rebuild(1000)).status, 409, 'a second one'); assert.equal((await going).status, 200); assert.match((await page('/new/')).text, /<title>second/);
     });
   });
+  test('keeps what a check found for whoever waits for it, and says so when there is nothing to wait for', async () => {
+    const c = await clone(); await serving(c, [], async ({ at, page }) => {
+      const tell = (id, body) => ask(`${at}/result?id=${id}`, { method: 'POST', body: JSON.stringify(body) }), wait = () => { const w = { over: false }; w.answer = ask(`${at}/result`, {}, 2 * LIMIT).then((r) => { w.over = true; return r; }); return w; }, still = async (w) => { await new Promise((r) => setTimeout(r, 500)); assert.equal(w.over, false); };
+      let r = await page('/result'); assert.equal(r.status, 404); assert.match(r.text, /No check was started/);
+      await tell('a', { state: 'running' }); let release = await holding(at); const first = [wait(), wait()]; await still(first[0]); release(); await tell('a', { state: 'done', found: '甲' });
+      for (const w of first) { r = await w.answer; assert.equal(r.status, 200); assert.deepEqual(JSON.parse(r.text), { state: 'done', found: '甲' }); } assert.match((await page('/result')).text, /甲/, 'later on too');
+      await tell('b', { state: 'running' }); const second = wait(); await tell('a', { state: 'done', found: 'late' }); await still(second); await tell('b', { state: 'failed', error: 'no luck' }); assert.deepEqual(JSON.parse((await second.answer).text), { state: 'failed', error: 'no luck' });
+      await tell('c', { state: 'running' }); release = await holding(at); const third = wait(); await still(third); release(); r = await third.answer; assert.equal(r.status, 410); assert.match(r.text, /closed or loaded again/); assert.equal((await page('/result')).status, 410);
+    });
+  });
   test('has the games that are only on this disk in both versions, and leaves them out of git', async () => {
     const c = await clone(), game = (n) => `web/public/games/${n}.json`; c.write(game('here'), '{"here":1}'); const tracked = await c.git('ls-files'), known = tracked.split('\n').find((f) => f.startsWith('web/public/games/')), was = readFileSync(join(c.web, '..', known), 'utf8'); c.write(known, '{"changed":1}');
     await serving(c, [], async ({ page, rebuild }) => {

@@ -1,7 +1,4 @@
-// Run `npm run compare` in web/ and call start('batting') in the console of the page it names, then result(): it runs this in the old and in the new version and
-// lists what is wrong only in the new one, then what is there more often or worse, and of the rest only how much there is. start('batting', 'new') looks at
-// the new version only and gives what this gives when it is pasted. Set what is said below about window.__... in that page first.
-// window.__found has what this gave for both versions (`most` is only there), and window.__compared all that the lists cut short.
+// Run it with start('batting') in the page of `npm run compare`: README.md says how, and how to read what it lists there.
 // Or paste it into the page (dev server, or old/ and new/ of `npm run compare`). The lines of the box it reads from src/outline.ts of that same version.
 // It checks how batters stand and swing, at every pitch of two games. A ball in play it follows until the swing
 // is over (for the swing with which a right-hander hits singles and ground balls, which walks him out of the box, 0.2 s after he hits the ball), any

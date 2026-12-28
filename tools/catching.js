@@ -1,7 +1,4 @@
-// Run `npm run compare` in web/ and call start('catching') in the console of the page it names, then result(): it runs this in the old and in the new version and
-// lists what is wrong only in the new one, then what is there more often or worse, and of the rest only how much there is. start('catching', 'new') looks at
-// the new version only and gives what this gives when it is pasted. Set what is said below about window.__... in that page first.
-// window.__found has what this gave for both versions (`most`, `steps` and `reached` are only there), and window.__compared all that the lists cut short.
+// Run it with start('catching') in the page of `npm run compare`: README.md says how, and how to read what it lists there.
 // Or paste it into the page (dev server, or old/ and new/ of `npm run compare`, with ?q=low&t=0).
 // It checks how the catcher takes every pitch of two games, from the first moment shown until he
 // is up (or, if he stays down, until the shot ends). It lists, in metres:

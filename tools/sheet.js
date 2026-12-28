@@ -1,6 +1,5 @@
-// Run `npm run compare` in web/, set window.__sheet (below) in the page it names and call start('sheet') in its console, then result(): every moment is
-// there twice, the old version on the left and the new one beside it. start('sheet', 'new') shows the new one only. It takes the first of window.__games, or
-// else CPBL-2026-TaiwanSeries-G4, in high quality unless window.__quality = 'low'.
+// Run it with start('sheet') in the page of `npm run compare`: README.md says how, and how to read what it lists there.
+// It takes the first game of window.__games there, or else CPBL-2026-TaiwanSeries-G4.
 // Or paste it into the page (dev server or live, opened with &t=0).
 // It shows moments of play side by side, as a viewer gets them: each picture is the frame
 // the page itself drew at that place on its timeline, with its own camera, name tags and all. It is a still: where the camera follows somebody it

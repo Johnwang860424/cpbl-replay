@@ -8,6 +8,8 @@
 //   await start('motion', 'new')  runs one of those others in the new version only
 //   result()                    whether it is still running and how far it is, what it found, or why it failed
 //   await rebuild()             builds the working folder again and serves that at /new/; when it cannot be built it says why, and /new/ stays as it was
+// From a command line, `curl http://127.0.0.1:4810/result` waits until the check that was started last is over and prints what result() says then. It ends
+// also when no check was started, or some ten seconds after the page of a running one has gone, and says so.
 // Both versions get the models that were here at the last build, so what a change of models does never shows.
 // No version is replaced while a check runs, and no check starts during a rebuild. Games that are only on this disk
 // at the last build are there for both versions.
@@ -44,13 +46,25 @@ const rebuild = async () => {
   packagesFit('The working folder', HERE); modelsAreHere(otherModels(HERE)); const { top, tidy } = scratch(), out = join(top, 'new');
   let next; try { const own = sources(HERE); await build(HERE, out); next = new Map([...load(out), ...own]); } finally { tidy(); } served.new = next;
 };
+/** What the page told of the check that was started last, and when anything was last heard of it. `body` is there once it is over. */
+let last = null; const GONE = 10000; // ms without its page, which needs a moment to load itself again or to say what came of it
+const heard = () => { if (last) last.heard = performance.now(); }, gone = () => !last.body && !checks.size && performance.now() - last.heard > GONE;
 const server = createServer(async (q, r) => {
   const say = (code, text) => r.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(text), send = (path, body) => (body ? r.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'content-length': body.length, 'cache-control': 'no-store' }).end(body) : say(404, 'There is nothing here.'));
   let path; try { path = decodeURIComponent(new URL(q.url, 'http://x').pathname); } catch { return say(400, 'What is that?'); }
   if (path === '/check') { // stays open for as long as a check runs, and closes by itself with its page
     if (rebuilding) return say(409, 'The new version is being built. Start the check when that is over.');
-    checks.add(r); r.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).write('go');
-    const beat = setInterval(() => r.write('.'), 1000); r.on('close', () => { clearInterval(beat); checks.delete(r); }); return; // the end of a local connection gets lost now and then (#45): only a write that nobody takes shows it, some 20 s later
+    checks.add(r); heard(); r.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).write('go');
+    const beat = setInterval(() => r.write('.'), 1000); r.on('close', () => { clearInterval(beat); checks.delete(r); heard(); }); return; // the end of a local connection gets lost now and then (#45): only a write that nobody takes shows it, some 20 s later
+  }
+  if (path === '/result') {
+    if (q.method === 'POST') { // a check begins, or is over; one that another has taken the place of has nothing more to say
+      let body = ''; try { for await (const d of q.setEncoding('utf8')) body += d; } catch { return; /* cut off: the page tells again */ }
+      let begins; try { begins = JSON.parse(body).state === 'running'; } catch { return say(400, 'That is no result.'); } const id = new URL(q.url, 'http://x').searchParams.get('id'); if (begins) last = { id }; else if (last?.id === id) last.body = body; heard(); return say(200, 'Noted.');
+    }
+    if (!last) return say(404, 'No check was started yet: call start() in the page first.'); let left = false; r.on('close', () => { left = true; });
+    while (!left && !last.body && !gone()) await new Promise((f) => setTimeout(f, 100)); if (left) return;
+    return last.body ? send('result.json', Buffer.from(`${JSON.stringify(JSON.parse(last.body), null, 2)}\n`)) : say(410, 'The page was closed or loaded again before the check was over. Start it again.');
   }
   if (path === '/rebuild') {
     if (q.method !== 'POST') return say(405, 'Use POST.'); if (rebuilding) return say(409, 'A build is going on already.'); if (checks.size) return say(409, 'A check is running, so the new version stays until it is over. See result().');
@@ -77,4 +91,4 @@ try {
   served.old = new Map([...load(join(web, 'dist')), ...own[0]]); served.new = new Map([...load(out), ...own[1]]); tidy();
 } catch (e) { stop(e.message); }
 rebuilding = false;
-console.log(`compare: ready. Open ${AT}/ and run await start('compare') there, then result(), and the same with ${CHECKS.slice(1).join(', ')}, and await rebuild() after a change.\n  old  ${AT}/old/\n  new  ${AT}/new/\nCtrl-C to stop.`);
+console.log(`compare: ready. Open ${AT}/ and run await start('compare') there, then result(), and the same with ${CHECKS.slice(1).join(', ')}, and await rebuild() after a change. To wait for a check from a command line: curl ${AT}/result\n  old  ${AT}/old/\n  new  ${AT}/new/\nCtrl-C to stop.`);

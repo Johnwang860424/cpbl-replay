@@ -12,12 +12,12 @@ const until = async (is) => { for (const t0 = Date.now(); !(await is()); await n
 /** An answer to /check that stays open, and tells when the page lets go of it. */
 const checking = (events) => new Response(new ReadableStream({ start(c) { c.enqueue('go'); events.push('held'); }, cancel() { events.push('released'); } }));
 
-/** The page as it is after loading. `serve` answers what it asks for, by address without the first slash; `frames` says what a version is like once it is in a frame. What survives when it loads itself again is in `store`. */
-function page({ serve = {}, frames = () => ({}), store = new Map(), events = [] } = {}) {
+/** The page as it is after loading. `serve` answers what it asks for, by address without the first slash, and `take` what it tells the server about a check; `frames` says what a version is like once it is in a frame. What survives when it loads itself again is in `store`. */
+function page({ serve = {}, frames = () => ({}), store = new Map(), events = [], take = () => answer() } = {}) {
   const inside = [], window = {
-    fetch: async (url, how) => { events.push(url); const s = serve[url.replace(/^\//, '')]; if (s) return s(how); if (url === '/check') return checking(events); return answer('There is nothing here.', 404); },
+    fetch: async (url, how) => { const id = /^\/result\?id=(.+)$/.exec(url)?.[1]; if (id) return take(how, id); events.push(url); const s = serve[url.replace(/^\//, '')]; if (s) return s(how); if (url === '/check') return checking(events); return answer('There is nothing here.', 404); },
     sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }, location: { reload: () => events.push('reload') }, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
-    performance, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)), clearTimeout, URL, Response,
+    performance, crypto, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)), clearTimeout, URL, Response,
     document: {
       querySelectorAll: () => [...inside], body: { append: (f) => { inside.push(f); events.push(`opened ${f.src ?? f.tag}`); setTimeout(() => f.onload?.(), 0); } },
       createElement: (tag) => {
@@ -88,6 +88,15 @@ describe('the page of npm run compare', () => {
   });
   test('tells how far it is', async () => {
     const { over, done } = later(), p = page({ serve: { 'tools/motion.js': tool('async () => { window.__progress = "3 of 9"; await gate; return {}; }') }, frames: () => ({ has: { gate: over } }) }); await p.window.start('motion'); await until(() => /3 of 9/.test(p.window.result().progress)); assert.match(p.window.result().progress, /^new\/ TaiwanSeries-G4: 3 of 9$/); done(); assert.equal('progress' in (await p.over()), false);
+  });
+  test('tells the server when a check starts and what came of it, also after loading itself again', async () => {
+    const told = [], store = new Map(), serve = { ...finds({ old: [], new: [] }), 'tools/gear.js': tool('async () => { throw new Error("no luck"); }') }; const take = (how, id) => { assert.equal(how.method, 'POST'); told.push([id, JSON.parse(how.body)]); return answer(); };
+    let p = page({ serve, store, take }); const going = p.window.start('motion', 'new'); await going; assert.equal(told[0][1].state, 'running', 'before start() is over'); await p.over(); await until(() => told.length === 2); assert.equal(told[1][0], told[0][0]); assert.deepEqual(told[1][1], plain(p.window.result()));
+    await p.window.start('gear', 'new'); assert.equal(told.length, 3); assert.equal(told[2][1].state, 'running'); assert.notEqual(told[2][0], told[0][0]); assert.ok(!p.events.includes('reload'), 'told before it loads itself again');
+    p = page({ serve, store, take }); await p.over(); await until(() => told.length === 5); assert.equal(told[4][1].state, 'failed'); assert.match(told[4][1].error, /no luck/); assert.equal(told[4][0], told[3][0]);
+  });
+  test('tells again what came of a check when the connection fails', async () => {
+    let n = 0; const told = [], p = page({ serve: finds({ old: [], new: [] }), take: (how) => { const b = JSON.parse(how.body); if (b.state !== 'running' && n++ < 2) throw new TypeError('Failed to fetch'); told.push(b.state); return answer(); } }); await p.window.start('motion', 'new'); await until(() => told.length === 2); assert.deepEqual(told, ['running', 'done']);
   });
   test('hands a tool what was set for it, plain game ids included', async () => {
     const read = new Set(), written = new Set(['dbg', 'patience', 'paper']); for (const t of CHECKS) { const s = readFileSync(new URL(`../tools/${t}.js`, import.meta.url), 'utf8').replace(/^\/\/.*$/gm, ''); for (const [, n, set] of s.matchAll(/window\.__(\w+)(\s*=(?!=))?/g)) (set ? written : read).add(n); }
