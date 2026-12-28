@@ -6,7 +6,7 @@
   let last = null, held, reported; // `reported`: when the server knows what came of the last check
   /** The tools that look at one version: the quality they see it in, whether they look only at the game that is loaded and so need a frame for each (`perGame`), and whether they need the page to go on drawing, as big as this one (`draws`). */
   const ALONE = { motion: { quality: 'low', perGame: true }, catching: { quality: 'low' }, gear: { quality: 'high' }, batting: { quality: 'low' }, sheet: { quality: 'high', draws: true } };
-  /** What can be set here before start(), as the tools explain; `__quality` ('low' or 'high') is instead of the quality above. */
+  /** What can be set here before start(), as the tools explain; `__quality` ('low' or 'high') is instead of the quality above, and for compare and controls instead of 'low'. */
   const OPTIONS = ['__games', '__sizes', '__quality', '__only', '__part', '__lastOnly', '__all', '__sheet', '__who', '__swap', '__dye', '__shift', '__flip', '__swell', '__turn', '__bow', '__fat'];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), named = (g) => g.replace('CPBL-2026-', '');
   /** fetch, tried again: where something filters local connections, one in a hundred new ones or more is cut off. */

@@ -7,8 +7,8 @@
 // (not where it hangs: it goes with his head), and the ball (from 1 mm). Shots whose length, speed or start (from the ball's arrival, by 0.01 s or
 // more) changed are listed by how much (compared for as long as both last), and so is what only one version has.
 // It only lists: whether a difference was meant is for you to say. It leaves out the drawing, and runs the light version unless
-// window.__quality = 'high' was set first: what it looks at should be the same in both, but the code behind it is not quite (more people celebrate a
-// walk-off in high quality, for one).
+// window.__quality = 'high' was set first: what it looks at is nearly the same in either quality (more people celebrate a walk-off in high quality), but
+// some of the code behind it is not.
 // Not compared, so look for yourself (sheet.js): how things look, the other lights, the scoreboard inside the dome, a dropped bat, how smoothly the
 // camera follows while playing (every moment is a still), the crowd's own clock, and whatever lasts less than half a second. Where the panels sit
 // on the page is for layout.js.

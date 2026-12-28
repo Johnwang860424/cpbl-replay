@@ -114,9 +114,9 @@ describe('the page of npm run compare', () => {
     await p.window.start('gear', 'new'); const r = await p.over(), got = plain(r.found?.got ?? r); assert.deepEqual(options.filter((n) => !(`__${n}` in got)), []); assert.deepEqual(got.__games, [[G4]]);
   });
   test('starts the check of the controls, which leaves what the browser keeps as it was', async () => {
-    const kept = new Map([['mine', 'here']]), p = page({ serve: { 'tools/controls.js': () => answer(readFileSync(new URL('../tools/controls.js', import.meta.url), 'utf8')) }, frames: () => ({ loaded: false }), kept }); assert.match(await p.window.start('controls'), /controls is running/);
+    const kept = new Map([['mine', 'here']]), store = new Map([['also', 'here']]), p = page({ serve: { 'tools/controls.js': () => answer(readFileSync(new URL('../tools/controls.js', import.meta.url), 'utf8')) }, frames: () => ({ loaded: false }), kept, store }); assert.match(await p.window.start('controls'), /controls is running/);
     const r = await p.over(); assert.equal(r.state, 'failed'); assert.match(r.error, /Nothing was compared[^]*載入失敗/); for (const side of ['old', 'new']) assert.ok(p.events.some((e) => e.startsWith(`opened /${side}/?`) && e.includes(G4)), side);
-    assert.deepEqual([...kept], [['mine', 'here']]); assert.equal(p.inside.length, 0);
+    assert.deepEqual([...kept], [['mine', 'here']]); assert.deepEqual([...store], [['also', 'here']]); assert.equal(p.inside.length, 0);
   });
   test('compares in the light version unless told otherwise', async () => {
     for (const [set, q] of [[undefined, 'low'], ['high', 'high']]) { const p = page({ serve: { 'tools/compare.js': () => answer(readFileSync(new URL('../tools/compare.js', import.meta.url), 'utf8')) }, frames: () => ({ loaded: false }) }); p.window.__quality = set; await p.window.start('compare'); assert.match((await p.over()).error, /did not load/); for (const side of ['old', 'new']) assert.ok(p.events.includes(`opened /${side}/?q=${q}&t=0&game=${G4}`), `${side} ${q}`); }

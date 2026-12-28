@@ -49,7 +49,7 @@ node pipeline/check-plans.mjs <暫存資料夾>
 
 - `await start('compare')`：在背景執行 `tools/compare.js`，把兩版對齊到同一球的同一刻再比。
 - `await start('layout')`：在背景執行 `tools/layout.js`，比較面板的位置，約一分半鐘。
-- `await start('controls')`：在背景執行 `tools/controls.js`，先後在新舊兩版按同樣的按鈕、按鍵、選單和勝率曲線，也切換畫質，逐格比較觀眾看得到的一切，約兩分鐘。時間由工具控制，不受電腦快慢影響。`main` 和自己比時沒有任何差異，所以列出來的都要解釋；`tried again` 列出重跑過的部分和原因。
+- `await start('controls')`：在背景執行 `tools/controls.js`，先後在新舊兩版按同樣的按鈕、按鍵、選單和勝率曲線，也切換畫質，逐格比較面板、按鈕、網址、鏡頭、人和球的位置等（不含畫出來的畫面，見工具開頭），約兩分鐘。時間由工具控制，不受電腦快慢影響。`main` 和自己比時沒有任何差異，所以列出來的都要解釋；`tried again` 列出重跑過的部分和原因。
 - `await start('motion')`、`'catching'`、`'gear'`、`'batting'`：在背景先後檢查新舊兩版的全身動作、捕手接球、裝備、打者。怎麼看結果見下。
 - `await start('sheet')`：先設 `window.__sheet`（見工具開頭），把同一時刻的舊版（左）和新版（右）並排在一張畫面裡，`__sheetOff()` 關掉。
 - `await start('motion', 'new')`：只跑新版，`motion`、`catching`、`gear`、`batting`、`sheet` 都可以。
