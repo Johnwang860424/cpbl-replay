@@ -214,7 +214,7 @@ export class Play extends Stage {
     this.down(this.bent(t));
   }
   private bent(t: number) { return ss(-0.45, 0, t - this.tReach) * (1 - ss(0.15, 0.7, t - this.tReach)); }
-  /** Waiting for the ball to be hit. The catcher is in his crouch until then, and the pitcher at his pitch (`pitching`). */
+  /** Until he sets off after the ball. Not for the catcher and the pitcher: they are in the crouch (`crouch`) and at the pitch (`pitching`) meanwhile. */
   private poised(t: number) {
     const F = this.fielder; if (F !== this.catcher && F !== this.pitcher) this.readyPose(F, this.chaseA, this.facing, F.loop('field_idle', t), this.chaseStart);
   }

@@ -231,7 +231,7 @@ export abstract class Stage {
   abstract noise(t: number): number;
 
   protected pitchFrame(t: number) { return Math.min(237, 1 + Math.max(0, t - 0.5) * 60); }
-  /** The pitcher on the rubber, from his wind-up to the end of his delivery. All scenes of a plate appearance share him, and one in which he goes after the ball leaves him where that took him: so he is put back every time. */
+  /** The pitcher on the rubber: his delivery, and how he stands after it. The scenes of a plate appearance share their players, and one in which he goes after the ball leaves him where that took him: so he is put back every time. */
   protected pitching(t: number) { const P = this.pitcher; P.unpin(); P.root.position.copy(spotOf(PITCHER)).setY(MOUND_H); P.root.rotation.y = facingOf(PITCHER); P.pose('pitch_b', this.pitchFrame(t), 'field_idle', P.loop('field_idle', t), ss(3.6, 4.3, t)); }
   /** How far the catcher is down in his crouch, has his arm out, and up beside his face, and is bent over for a low one, 0-1: nothing of it unless he is in his crouch. */
   private crouched = STANDING;
