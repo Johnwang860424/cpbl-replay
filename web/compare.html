@@ -1,8 +1,8 @@
 <!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>compare</title>
-<p>In the console: <code>await start('compare')</code>, or <code>'layout'</code>, <code>'motion'</code>, <code>'catching'</code>, <code>'gear'</code>, <code>'batting'</code>, <code>'sheet'</code>, then <code>result()</code> at any time. <code>await start('motion', 'new')</code> looks at the new version only, for the last five. <code>await rebuild()</code> after a change.</p>
+<p>In the console: <code>await start('compare')</code>, or <code>'layout'</code>, <code>'controls'</code>, <code>'motion'</code>, <code>'catching'</code>, <code>'gear'</code>, <code>'batting'</code>, <code>'sheet'</code>, then <code>result()</code> at any time. <code>await start('motion', 'new')</code> looks at the new version only, for the last five. <code>await rebuild()</code> after a change.</p>
 <p><a href="old/">old</a>: {{old}}</p><p><a href="new/">new</a>: the working folder</p>
 <script>
-  // The page of `npm run compare`: see compare.mjs. A tool is a file with one function in it. compare and layout look at both versions and can be pasted here as well; the others look at the page they are in.
+  // The page of `npm run compare`: see compare.mjs. A tool is a file with one function in it. compare, layout and controls look at both versions and can be pasted here as well; the others look at the page they are in.
   let last = null, held, reported; // `reported`: when the server knows what came of the last check
   /** The tools that look at one version: the quality they see it in, whether they look only at the game that is loaded and so need a frame for each (`perGame`), and whether they need the page to go on drawing, as big as this one (`draws`). */
   const ALONE = { motion: { quality: 'low', perGame: true }, catching: { quality: 'low' }, gear: { quality: 'high' }, batting: { quality: 'low' }, sheet: { quality: 'high', draws: true } };
@@ -11,7 +11,7 @@
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), named = (g) => g.replace('CPBL-2026-', '');
   /** fetch, tried again: where something filters local connections, one in a hundred new ones or more is cut off. */
   window.get = async (url, how) => { for (let i = 1; ; i++) try { return await fetch(url, how); } catch (e) { if (i === 4) throw e; await new Promise((r) => setTimeout(r, 100 * i)); } };
-  /** Holds both versions in place until the function it returns is called, or this page goes. compare and layout call it themselves, so that pasting one is as safe; for the others each() does. */
+  /** Holds both versions in place until the function it returns is called, or this page goes. compare, layout and controls call it themselves, so that pasting one is as safe; for the others each() does. */
   window.hold = () => (held = (async () => { const r = await get('/check'); if (!r.ok) throw new Error(await r.text()); const open = r.body.getReader(); return window.release = () => { open.cancel(); }; /* on the window too: nobody may tidy away the connection meanwhile */ })());
   /** A version in a frame, loaded and, unless it has to go on drawing, stopped. Tried again when it fails or hangs, as a local connection now and then does. */
   const bring = async (side, game, quality, draws) => { for (let i = 1; ; i++) { const f = document.createElement('iframe'); try { return await enter(f, side, game, quality, draws); } catch (e) { f.remove(); if (i === 3) throw e; } } };
@@ -58,7 +58,7 @@
       sessionStorage.setItem('next', JSON.stringify({ check, only, set: Object.fromEntries(OPTIONS.map((o) => [o, window[o]])) })); const was = last; last = begin(check); try { await report(last); } catch (e) { last = was; sessionStorage.removeItem('next'); throw e; } /* or whoever waits would get the result of the one before */ setTimeout(() => location.reload(), 200); return `${check} starts in a moment, once this page has loaded itself again. See result().`;
     }
     const mine = last = begin(check), end = (more) => { Object.assign(mine, more, { took: performance.now() - mine.began, at: undefined /* it holds on to a frame */ }); document.querySelectorAll('iframe').forEach((f) => f.remove()); reported = report(mine).catch((e) => console.warn(`The server does not know that ${check} is over: ${e.message}`)); }; // a check that fails leaves its frames
-    let run; try { await report(mine); const r = await get(`/tools/${check}.js`); if (!r.ok) throw new Error(`There is no check called ${check}: use compare, layout, ${Object.keys(ALONE).join(', ')}.`); const text = await r.text(); run = ALONE[check] ? () => each(mine, check, text, only) : (0, eval)(`(${text}\n)`); } catch (e) { end({ state: 'failed', error: e.message }); throw e; }
+    let run; try { await report(mine); const r = await get(`/tools/${check}.js`); if (!r.ok) throw new Error(`There is no check called ${check}: use compare, layout, controls, ${Object.keys(ALONE).join(', ')}.`); const text = await r.text(); run = ALONE[check] ? () => each(mine, check, text, only) : (0, eval)(`(${text}\n)`); } catch (e) { end({ state: 'failed', error: e.message }); throw e; }
     run().then((found) => end({ state: 'done', found }), (e) => end({ state: 'failed', error: e?.message ?? String(e) }));
     await held; /* or a rebuild asked for right after this could still come first */ return `${check} is running. See result().`;
   };

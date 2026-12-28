@@ -48,7 +48,7 @@ describe('npm run compare', { concurrency: 4 }, () => {
   test('hands its page the checks as they are in the working folder', async () => {
     const c = await clone(); await serving(c, [], async ({ page }) => {
       const top = await page('/'); assert.match(top.type, /text\/html/); assert.match(top.text, /old<\/a>: main \([0-9a-f]{7}\)/);
-      c.edit('tools/layout.js', (s) => `// edited\n${s}`); assert.deepEqual(CHECKS.toSorted(), ['batting', 'catching', 'compare', 'gear', 'layout', 'motion', 'sheet']); for (const t of CHECKS) assert.equal((await page(`/tools/${t}.js`)).text, readFileSync(join(c.web, `../tools/${t}.js`), 'utf8')); assert.equal((await page('/tools/nothing.js')).status, 404);
+      c.edit('tools/layout.js', (s) => `// edited\n${s}`); assert.deepEqual(CHECKS.toSorted(), ['batting', 'catching', 'compare', 'controls', 'gear', 'layout', 'motion', 'sheet']); for (const t of CHECKS) assert.equal((await page(`/tools/${t}.js`)).text, readFileSync(join(c.web, `../tools/${t}.js`), 'utf8')); assert.equal((await page('/tools/nothing.js')).status, 404);
     });
   });
   test('hands out the sources of each version as they were when it was built', async () => {

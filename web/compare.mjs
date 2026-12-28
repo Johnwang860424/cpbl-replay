@@ -4,7 +4,7 @@
 // It uses port 4810, or the one in the environment variable PORT (0: any free one), and stops when that is taken.
 // In the console of the page it names (compare.html):
 //   await start('compare')      runs tools/compare.js in the background, as it is in the working folder now; the others are in CHECKS (commit-build.mjs).
-//                               compare and layout look at both versions at once, the others are run in one after the other and their findings held against each other
+//                               compare, layout and controls look at both versions themselves, the others are run in one after the other and their findings held against each other
 //   await start('motion', 'new')  runs one of those others in the new version only
 //   result()                    whether it is still running and how far it is, what it found, or why it failed
 //   await rebuild()             builds the working folder again and serves that at /new/; when it cannot be built it says why, and /new/ stays as it was

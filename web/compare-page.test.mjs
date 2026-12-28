@@ -12,17 +12,18 @@ const until = async (is) => { for (const t0 = Date.now(); !(await is()); await n
 /** An answer to /check that stays open, and tells when the page lets go of it. */
 const checking = (events) => new Response(new ReadableStream({ start(c) { c.enqueue('go'); events.push('held'); }, cancel() { events.push('released'); } }));
 
-/** The page as it is after loading. `serve` answers what it asks for, by address without the first slash, and `take` what it tells the server about a check; `frames` says what a version is like once it is in a frame. What survives when it loads itself again is in `store`. */
-function page({ serve = {}, frames = () => ({}), store = new Map(), events = [], take = () => answer() } = {}) {
+/** The page as it is after loading. `serve` answers what it asks for, by address without the first slash, and `take` what it tells the server about a check; `frames` says what a version is like once it is in a frame. What survives when it loads itself again is in `store`, and what the browser keeps for good in `kept`. */
+function page({ serve = {}, frames = () => ({}), store = new Map(), kept = new Map(), events = [], take = () => answer() } = {}) {
+  const storage = (of) => ({ get length() { return of.size; }, key: (i) => [...of.keys()][i] ?? null, clear: () => of.clear(), getItem: (k) => of.get(k) ?? null, setItem: (k, v) => of.set(k, String(v)), removeItem: (k) => of.delete(k) });
   const inside = [], window = {
     fetch: async (url, how) => { const id = /^\/result\?id=(.+)$/.exec(url)?.[1]; if (id) return take(how, id); events.push(url); const s = serve[url.replace(/^\//, '')]; if (s) return s(how); if (url === '/check') return checking(events); return answer('There is nothing here.', 404); },
-    sessionStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }, location: { reload: () => events.push('reload') }, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
-    performance, crypto, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)), clearTimeout, URL, Response,
+    sessionStorage: storage(store), localStorage: storage(kept), addEventListener() {}, removeEventListener() {}, location: { reload: () => events.push('reload') }, innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
+    performance, crypto, setTimeout: (f, ms) => setTimeout(f, Math.min(ms, 5)), clearTimeout, URL, URLSearchParams, Response,
     document: {
       querySelectorAll: () => [...inside], body: { append: (f) => { inside.push(f); events.push(`opened ${f.src ?? f.tag}`); setTimeout(() => f.onload?.(), 0); } },
       createElement: (tag) => {
         const f = { tag, style: {}, remove: () => { const i = inside.indexOf(f); if (i >= 0) inside.splice(i, 1); }, getContext: () => ({ scale() {}, fillRect() {} }) }; if (tag !== 'iframe') return f;
-        Object.defineProperty(f, 'contentWindow', { get() { if (!f.w) { const side = f.src.split('/')[1], is = { loaded: true, ...frames(side, f.src) }; f.w = vm.createContext({ side, location: { href: `http://x${f.src}` }, document: { getElementById: (id) => (id === 'load' ? { classList: { contains: () => is.loaded } } : { textContent: is.loaded ? '' : '載入失敗' }) }, __dbg: {}, ...is.has }); f.w.window = f.w; f.w.eval = (s) => vm.runInContext(s, f.w); } return f.w; } });
+        Object.defineProperty(f, 'contentWindow', { get() { if (!f.w) { const side = f.src.split('/')[1], is = { loaded: true, ...frames(side, f.src) }; f.w = vm.createContext({ side, location: { href: `http://x${f.src}` }, navigator: {}, performance: { now: () => 0, getEntriesByName: () => [] }, setTimeout, clearTimeout, addEventListener() {}, document: { documentElement: {}, getElementById: (id) => (id === 'load' ? { classList: { contains: () => is.loaded } } : { textContent: is.loaded ? '' : '載入失敗' }) }, __dbg: {}, ...is.has }); f.w.window = f.w; f.w.eval = (s) => vm.runInContext(s, f.w); } return f.w; } });
         return f;
       },
     },
@@ -111,6 +112,14 @@ describe('the page of npm run compare', () => {
     const options = [...read].filter((n) => !written.has(n)); assert.ok(options.length > 10, `${options}`);
     const p = page({ serve: { 'tools/gear.js': tool('async () => ({ got: Object.fromEntries(Object.entries(window).filter(([k]) => /^__/.test(k) && k !== "__dbg")) })') } }); for (const n of options) p.window[`__${n}`] = 'set'; p.window.__games = [G4]; p.window.__quality = 'low';
     await p.window.start('gear', 'new'); const r = await p.over(), got = plain(r.found?.got ?? r); assert.deepEqual(options.filter((n) => !(`__${n}` in got)), []); assert.deepEqual(got.__games, [[G4]]);
+  });
+  test('starts the check of the controls, which leaves what the browser keeps as it was', async () => {
+    const kept = new Map([['mine', 'here']]), p = page({ serve: { 'tools/controls.js': () => answer(readFileSync(new URL('../tools/controls.js', import.meta.url), 'utf8')) }, frames: () => ({ loaded: false }), kept }); assert.match(await p.window.start('controls'), /controls is running/);
+    const r = await p.over(); assert.equal(r.state, 'failed'); assert.match(r.error, /Nothing was compared[^]*載入失敗/); for (const side of ['old', 'new']) assert.ok(p.events.some((e) => e.startsWith(`opened /${side}/?`) && e.includes(G4)), side);
+    assert.deepEqual([...kept], [['mine', 'here']]); assert.equal(p.inside.length, 0);
+  });
+  test('compares in the light version unless told otherwise', async () => {
+    for (const [set, q] of [[undefined, 'low'], ['high', 'high']]) { const p = page({ serve: { 'tools/compare.js': () => answer(readFileSync(new URL('../tools/compare.js', import.meta.url), 'utf8')) }, frames: () => ({ loaded: false }) }); p.window.__quality = set; await p.window.start('compare'); assert.match((await p.over()).error, /did not load/); for (const side of ['old', 'new']) assert.ok(p.events.includes(`opened /${side}/?q=${q}&t=0&game=${G4}`), `${side} ${q}`); }
   });
   test('takes only what a tool can do as the second word', async () => {
     const p = page(); await assert.rejects(p.window.start('layout', 'new'), /needs both versions/); await assert.rejects(p.window.start('gear', 'old'), /only be 'new', not old/); assert.match(p.window.result().state, /nothing was started/);

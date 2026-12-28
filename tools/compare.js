@@ -6,8 +6,9 @@
 // everybody on the field his pose (from 1 mm at the hips, elbows, hands, knees, feet and the bat, or half a degree at the head) and his name tag
 // (not where it hangs: it goes with his head), and the ball (from 1 mm). Shots whose length, speed or start (from the ball's arrival, by 0.01 s or
 // more) changed are listed by how much (compared for as long as both last), and so is what only one version has.
-// It only lists: whether a difference was meant is for you to say. It runs the light version, which gives the same values, and leaves out the
-// drawing.
+// It only lists: whether a difference was meant is for you to say. It leaves out the drawing, and runs the light version unless
+// window.__quality = 'high' was set first: what it looks at should be the same in both, but the code behind it is not quite (more people celebrate a
+// walk-off in high quality, for one).
 // Not compared, so look for yourself (sheet.js): how things look, the other lights, the scoreboard inside the dome, a dropped bat, how smoothly the
 // camera follows while playing (every moment is a still), the crowd's own clock, and whatever lasts less than half a second. Where the panels sit
 // on the page is for layout.js.
@@ -21,7 +22,7 @@ async () => { const free = await window.hold?.(); try { // no rebuild meanwhile
   /** Tried again when it fails or hangs, as a local connection now and then does. */
   const open = async (side, game) => { for (let i = 1; ; i++) { const f = document.createElement('iframe'); try { return await enter(f, side, game); } catch (e) { f.remove(); if (i === 3) throw e; } } };
   const enter = async (f, side, game) => {
-    f.style.cssText = 'width:480px;height:270px;border:0'; f.src = `/${side}/?q=low&t=0&game=${game}`; document.body.append(f); await Promise.race([new Promise((r) => { f.onload = r; }), sleep(8000)]);
+    f.style.cssText = 'width:480px;height:270px;border:0'; f.src = `/${side}/?q=${window.__quality ?? 'low'}&t=0&game=${game}`; document.body.append(f); await Promise.race([new Promise((r) => { f.onload = r; }), sleep(8000)]);
     const w = f.contentWindow, $ = (id) => w.document.getElementById(id), t0 = performance.now(); while (!$('load')?.classList.contains('off')) { if (!$('load') || /失敗|找不到/.test($('loadText')?.textContent) || performance.now() - t0 > 20000) throw new Error(`${side}/ did not load ${game}: ${$('loadText')?.textContent ?? 'nothing came'}`); await sleep(50); }
     if (!w.__dbg) throw new Error(`${side}/ has no window.__dbg to read from`);
     // frames are made when asked for, not when the screen is ready: faster, and the same number on both sides
