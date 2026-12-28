@@ -8,12 +8,12 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { loadGlow } from './glow';
 import { buildField, paintField } from './field';
 import { buildStadium, loadStadium } from './stadium';
-import { BASES, MOUND_Z, STRIKE } from './diamond.ts';
+import { BASES, STRIKE } from './diamond.ts';
+import { Director } from './director';
 import { AtBat } from './atbat';
 import { codeOf, finalEvent, inPlay, isHit, labelOf, lineScore, playable, ranLabel, ranOut, type Game, type PA } from './plan.ts';
 import { Timeline } from './timeline';
 import { TAKEN } from './flight';
-import { ss } from './maths';
 import { PITCH } from './pitchtypes';
 import { Squad, type Stage } from './stage';
 import type { Team } from './player';
@@ -45,10 +45,9 @@ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
 const scene = new THREE.Scene(); scene.background = new THREE.Color('#0a0e16'); scene.fog = new THREE.Fog('#141b29', 130, 330);
 scene.add(new THREE.HemisphereLight('#dfe9ff', '#39452c', 0.38));
-const key = new THREE.DirectionalLight('#fff4e2', 2.9); key.castShadow = true; key.shadow.mapSize.setScalar(hq ? 4096 : 1024); key.shadow.bias = -0.0004; key.shadow.normalBias = 0.012; key.shadow.radius = 2.5;
-scene.add(key, key.target);
+const director = new Director(hq), { camera, sun } = director;
+scene.add(sun, sun.target);
 for (const [x, z, i] of hq ? [[70, -20, 0.35], [-60, 40, 0.3], [0, -130, 0.55]] : [[10, -110, 0.85]]) { const l = new THREE.DirectionalLight('#e8f0ff', i); l.position.set(x, 55, z); scene.add(l); }
-const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 600);
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera)); const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.28, 0.6, 1.6); composer.addPass(bloom); composer.addPass(new OutputPass());
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h); composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
@@ -90,7 +89,7 @@ async function main() {
   let pa!: PA, ab!: AtBat, scene_!: Stage, LIVE = 0, TOTAL = 0;
   const load = (p: PA) => {
     ab?.dispose(); pa = p; squad.begin(); ab = new AtBat(squad, game, pa, { bat: team(pa.half ? game.home : game.away), field: team(pa.half ? game.away : game.home), crew: TEAMS.crew }, hq); squad.trim(); ab.scenes.forEach((x, i) => { cast.add(x.group); x.group.visible = !i; });
-    scene_ = ab.scenes[0]; LIVE = ab.live; TOTAL = ab.total; shot = ''; bugKey = ''; pitchKey = ''; callKey = -1;
+    scene_ = ab.scenes[0]; LIVE = ab.live; TOTAL = ab.total; director.cut(); bugKey = ''; pitchKey = ''; callKey = -1;
     const last = ab.last, side = pa.half, team_ = side ? game.home : game.away, we = side ? pa.homeWE : 1 - pa.homeWE, names = last.scorers.filter((n) => n !== pa.batter), runs = last.scores.length, code = codeOf(last.pitchEv), pitches = pa.events.filter((e) => e.t === 'PITCH').length;
     const gone = (finalEvent(pa)?.moves ?? []).filter((m) => m.out && m.n !== pa.batter).map((m) => m.n);
     const too = pa.result === 'SO' || pa.result === 'uBB' ? (finalEvent(pa)?.moves ?? []).filter((m) => m.n !== pa.batter && (pa.result === 'SO' || m.t !== 'ADVANCE')).map((m) => `，${m.n} ${ranLabel(m)}`).join('') : '';
@@ -117,7 +116,7 @@ async function main() {
     const finish = pa.result === 'HR' ? '全壘打' : isHit(pa) ? '安打' : pa.result === 'HBP' ? '觸身球' : inPlay(pa) ? labelOf(pa) : '保送', num = (pa.half ? game.numbers.home : game.numbers.away)[pa.batter] ?? '', label = title ? `台灣大賽 第 ${title[1]} 戰` : game.season;
     stadium.show({ rows, big: n > 0, text: done ? `再見${finish}！ ${pa.batter}` : rbi ? `${who} ${rbi} 分打點！` : n ? `${who} 回來得分！` : over && !isHit(pa) ? `${pa.batter}　${labelOf(pa)}` : `打者　${num}　${pa.batter}`, ribbon: done ? `再見${finish}！　${pa.batter}　${game.home} 勝利` : n ? `得分！　${who}　${pa.half ? game.home : game.away}` : `${label}　${game.away} VS ${game.home}` });
   };
-  let callKey = -1, calls: string[] = [], bugKey = '', shot = '', pitchKey = '';
+  let callKey = -1, calls: string[] = [], bugKey = '', pitchKey = '';
   /** The panel for the latest pitch thrown, or for none yet. */
   const drawPitch = (sc: Stage | undefined, landed: boolean) => {
     // the zone from the pitcher's side, as the broadcast camera sees it; in the units of the game file
@@ -154,7 +153,7 @@ async function main() {
   const carding = (dt: number) => {
     if (!card) return false; card.t += dt;
     if (!card.loaded && card.t > COVER) { card.loaded = true; load(card.to); T = 0; address(); const w = ab.last.tContact; card.warm = [LIVE + 1, LIVE - 0.4, LIVE * 0.8, ...[w + 1.4, w + 0.6, w - 0.1].map((x) => ab.when(x)), 0.2].filter((x) => x >= 0); }
-    else if (card.warm.length) { T = card.warm.pop()!; frame(0, true); T = 0; shot = ''; bugKey = pitchKey = ''; callKey = -1; } // everything it needs is on the graphics card before the lights go up
+    else if (card.warm.length) { T = card.warm.pop()!; frame(0, true); T = 0; director.cut(); bugKey = pitchKey = ''; callKey = -1; } // everything it needs is on the graphics card before the lights go up
     if (card.loaded && !card.warm.length && card.t > card.len) { card = null; $('card').classList.remove('on'); cue(); return false; }
     return true;
   };
@@ -193,53 +192,24 @@ async function main() {
   });
   setPlaying(playing);
 
-  const look = new THREE.Vector3(), pos = new THREE.Vector3(), bp = new THREE.Vector3(), rp = new THREE.Vector3(); const smooth = new THREE.Vector3();
   const pick = $<HTMLSelectElement>('hits'); const entry = (p: PA, told: boolean) => `${reel.includes(p) ? '★ ' : ''}${p.inn}${p.half ? '下' : '上'} ${p.batter}${told ? ` ${labelOf(p)}` : ''}`; pick.innerHTML = shown.map((p) => `<option value="${p.i}">${entry(p, true)}</option>`).join('');
   /** The menu keeps the result of the plate appearance on screen to itself until it has happened. */
   const spill = (told: boolean) => { for (const p of new Set([pa, here()])) { const o = pick.querySelector(`option[value="${p.i}"]`), s = entry(p, told && p === pa && !card); if (o && o.textContent !== s) o.textContent = s; } for (const o of pick.querySelectorAll('option')) { const i = Number(o.value); if (i !== pa.i && i !== here().i && hushed.delete(i)) o.textContent = entry(game.pas[i], true); } hushed.add(pa.i); hushed.add(here().i); };
   const hushed = new Set<number>();
   pick.onchange = () => { go(shown.find((p) => p.i === Number(pick.value))!); pick.blur(); };
   load(shown.find((p) => String(p.i) === String(resume?.pa ?? q.get('pa'))) ?? list()[0] ?? shown[0]); mark('cast'); cue();
-  const portrait = () => Math.max(1, 1.25 / camera.aspect);
-  function direct(play: Stage, t: number, replay: boolean, dt: number) {
-    play.ballPos(t, bp); let fov = 30, name = '', follow = 0;
-    const star = play.star(t), mode = play.view(t, replay);
-    const dbg = (window as unknown as { __cam?: number[] }).__cam;
-    if (import.meta.env.DEV && dbg) { camera.position.fromArray(dbg); camera.fov = dbg[6]; camera.updateProjectionMatrix(); camera.lookAt(dbg[3], dbg[4], dbg[5]); smooth.set(dbg[3], dbg[4], dbg[5]); return; }
-    if (mode === 'tv') { const k = ss(0, play.tRelease, t); pos.set(7.6, 5.4, -66 + 2 * k); look.set(-0.15, 1.12, -4); fov = 7.6 - 0.7 * k; name = 'tv'; }
-    else if (mode === 'fly' && play.ball) {
-      const k = play.follow(t), far = play.ball.pick.length(), sx = play.ball.pick.x > 6 ? -1 : 1, z = Math.min(1, far / 70);
-      pos.set((4 - 5 * k) * sx, 5.5 + (play.ball.homer ? 3 : 5) * k, 11 - 16 * k * z); look.copy(bp).setY(bp.y * (play.ball.homer ? 0.55 : play.ball.caught ? 0.34 : 0.6) + 0.6); fov = play.ball.homer ? 50 - 22 * ss(0.45, 1, k) : 40 - 20 * k * z; name = 'fly'; follow = 9;
-    }
-    else if (mode === 'field' && play.ball) { // close on the man under the ball, from the side of the mound
-      const p = play.ball.pick, d = rp.set(-p.x, 0, MOUND_Z - p.z); if (d.length() < 9) d.set(0, 0, 1); d.normalize(); const s = p.z > -14 ? -7 : 4; /* near the plate, from the third-base side: the batter is on his way to first */ pos.set(p.x + d.x * 14 - d.z * s, 1.9, p.z + d.z * 14 + d.x * s); const y = THREE.MathUtils.clamp(bp.y, 1.1, 4.5); look.set(p.x, 0.75 + y * 0.42, p.z); fov = 17 + y * 2.2; name = 'field'; follow = 8;
-    }
-    else if (mode === 'home') { star.p.bonePos('Hips', rp); if (pa.bh === 'L' && !play.movers.some((m) => m.p === play.batter)) pos.set(4.6, 2.1, 8.6); else pos.set(9.6, 2.1, 6.4); /* round a left-hander still in the box */ look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.8 / rp.distanceTo(pos)) * 57.3, 8, 34); name = 'home'; follow = 12; }
-    else if (mode === 'base') { // beyond the bag he is heading for, so he runs into the lens
-      const b = BASES[star.to % 4], d = b.clone().sub(BASES[star.to - 1]).normalize(); star.p.bonePos('Hips', rp);
-      pos.copy(b).addScaledVector(d, 9).add(rp.clone().set(-d.z, 0, d.x).multiplyScalar(3.2)).setY(2.2); look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.9 / rp.distanceTo(pos)) * 57.3, 9, 36); name = 'base' + star.to; follow = 12;
-    }
-    else if (mode === 'plate') { // batter, catcher and umpire from the infield grass
-      const sx = pa.bh === 'L' ? 1 : -1, k = ss(play.tContact + 0.8, play.tEnd, t); pos.set(-1.5 * sx, 1.55, -6.6 + k * 0.7); look.set(0.2 * sx, 1.12, 0.4); fov = 27; name = 'plate';
-    }
-    else { const k = ss(play.tRelease, play.tContact + 0.6, t), sx = pa.bh === 'L' ? -1 : 1; pos.set((4.9 - k * 0.5) * sx, 1.25, -3.1 + k * 0.7); look.set(-0.25 * sx, 1.08, -0.4); fov = 29; name = 'side'; }
-    if (name !== shot || !follow || dt === 0) smooth.copy(look); else smooth.lerp(look, 1 - Math.exp(-follow * dt)); shot = name;
-    camera.position.copy(pos); camera.fov = Math.min(75, fov * portrait()); camera.updateProjectionMatrix(); camera.lookAt(smooth);
-  }
 
   /** Behind a card or the loading screen, frames are drawn only to warm up: nothing may be read out from them. */
   const secret = () => !!card || !$('load').classList.contains('off');
   function frame(dt: number, hidden = false) {
     if (!hidden && card) { if (carding(playing ? dt : 0)) dt = 0; }
     if (playing && !card && !hidden) { const was = T; T += dt; if (T >= until()) { T = until(); const p = list().includes(pa) ? beside(1, pa.i) : undefined; if (p) go(p); else setPlaying(false); } if (was < 1.5 !== T < 1.5) cue(); }
-    const { scene: play, t, replay } = ab.at(T); if (play !== scene_) { ab.scenes.forEach((x) => { x.group.visible = x === play; }); scene_ = play; if (shot !== 'tv') shot = ''; } play.group.visible = true;
-    play.update(t, camera); direct(play, t, replay, playing ? dt : 0); play.late(camera);
-    play.setTags(shot.startsWith('base') || shot === 'home' ? 'run' : shot); if (replay || shot === 'plate') play.hideTags();
+    const { scene: play, t, replay } = ab.at(T); if (play !== scene_) { ab.scenes.forEach((x) => { x.group.visible = x === play; }); scene_ = play; director.change(); } play.group.visible = true;
+    play.update(t, camera); director.film(play, t, replay, playing ? dt : 0); play.late(camera);
+    director.names(play, replay);
     const last = play === ab.last, big = 0.3 + Math.min(0.7, Math.abs(pa.wpa) * 2.4);
     stadium.update(replay || !last ? T : t, replay ? 0 : Math.min(1, big * play.noise(t)), (pa.wpa >= 0) === (pa.half === 1));
-    const near = shot === 'side'; const s = near ? 4.5 : shot === 'tv' ? 13 : 26;
-    const c = key.shadow.camera; if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 160; c.updateProjectionMatrix(); }
-    const fx = shot === 'tv' ? 0 : smooth.x, fz = shot === 'tv' ? -9 : smooth.z; key.target.position.set(fx, 0, fz); key.position.set(fx + 22, 62, fz + 26);
+    director.light();
     seek.value = String(Math.min(1, T / until())); if (!hidden) curve.move(card ? (card.loaded || card.to.i === pa.i ? card.to.i : pa.i + 0.999) : pa.i + Math.min(1, T / Math.max(LIVE, 0.1)) * 0.999);
     const landed = t > play.tContact - 0.03, told = play.told, i = ab.scenes.indexOf(play), earlier = ab.scenes.slice(0, Math.max(0, i)).reverse().find((x) => x.pitchEv.t === 'PITCH'), before = earlier?.pitchEv, ev = play.pitchEv, thrown = !!play.pitch;
     { // the caption is written when it is shown, not before: screen readers announce it the moment it is in the page
