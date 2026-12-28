@@ -7,7 +7,7 @@ import type { Player } from './player';
 const SET = 0.5, RELEASE_F = 97;
 /** When that is, on the scene's clock. */
 export const RELEASE = SET + (RELEASE_F - 1) / 60;
-/** Where his hand is then, from where he stands now. */
+/** Where his hand is then, from where he stands now: poses him for it. */
 export function releaseSpot(P: Player, o: THREE.Vector3) { P.pose('pitch_b', RELEASE_F); return P.bonePos('RightHandMiddle3', o); }
 /** Frame of his delivery at a moment of the scene. */
 export const pitchFrame = (t: number) => Math.min(237, 1 + Math.max(0, t - SET) * 60);

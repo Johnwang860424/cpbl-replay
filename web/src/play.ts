@@ -34,7 +34,7 @@ export class Play extends Stage {
     super(squad, game, pa, teams, lastPitch(pa)!, marks, hq);
     this.ball = planBall(pa); this.walkoff = walkOff(pa); this.fielder = this.players[this.ball.fielder]; this.active = [this.fielder];
     const lefty = pa.bh === 'L', b = this.batter;
-    const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, this.southpaw)); pitch.pos(pitch.arrive + pitch.beyond(TAKEN), this.mittAt);
+    const pitch = (this.pitch = new Pitch(this.pitchEv, this.p0, this.tRelease, this.southpaw)); pitch.pos(pitch.arrive + pitch.beyond(TAKEN), this.receiving.mitt);
 
     // --- batter: choose the swing that needs the least adjusting to meet the ball
     const options: Swing[] = pa.result === 'HR' ? ['hit_hr', 'hit_double'] : codeOf(this.pitchEv)?.bunt ? ['bunt'] : !lefty && (pa.result === '1B' || this.ball.grounder) ? ['hit_single'] /* it steps toward first, for a right-hander */ : ['hit_double'];
@@ -227,13 +227,13 @@ export class Play extends Stage {
     const F = this.fielder; if (F !== this.catcher && F !== this.pitcher) readyPose(F, this.chaseA, this.facing, F.loop('field_idle', t), t, this.chaseStart);
   }
   private pursue(t: number) {
-    if (t < this.chaseStart) return this.poised(t); const { fielder: F, tReach: tr, facing: base } = this, idle = F.loop('field_idle', t), pitching = F === this.pitcher, pf = pitchFrame(t);
+    if (t < this.chaseStart) return this.poised(t); const { fielder: F, tReach: tr, facing: base } = this, idle = F.loop('field_idle', t), isPitcher = F === this.pitcher, pf = pitchFrame(t);
     const u = t - this.chaseStart, ramp = this.chaseRamp, v = this.chaseV, span = tr - this.chaseStart, c = Math.min(v, SCOOP), late = (q: number) => Math.max(0, q - span + SLOW), cruise = (q: number) => (q < ramp ? (v * q * q) / (2 * ramp) : v * (q - ramp / 2)) - ((v - c) * late(q) ** 2) / (2 * SLOW), D = cruise(span), past = Math.max(0, t - tr);
     // after the pick-up: the clip's own steps, then a couple of shorter ones to a stop
     const ease = Math.min(1.3, this.room), steps = Math.min(40 * STEP, this.room - ease), pace = Math.max(0.1, c), tb = steps / pace, turn = wrap(this.chaseYaw - base); const gone = past < tb ? past * c : steps + ease * (1 - Math.exp((-(past - tb) * pace) / ease)), dist = past > 0 ? D + gone : cruise(u); this.tStop = tr + (steps < 40 * STEP ? Math.max(0.42, tb + ease / pace) : tb + (1.3 * ease) / pace);
     F.root.position.copy(this.chaseA).addScaledVector(this.chaseDir, dist); F.root.rotation.y = base + turn * ss(0, 0.5, u);
     const stride = sprintAt(sprintFrames(dist)), short = steps < 40 * STEP, pick = past > 0 && !short ? 25 + gone / STEP : 25 + (t - tr) * 60;
-    if (pick < 1) F.pose('sprint', stride, pitching ? 'pitch_b' : 'field_idle', pitching ? pf : idle, 1 - ss(0, 0.3, u));
+    if (pick < 1) F.pose('sprint', stride, isPitcher ? 'pitch_b' : 'field_idle', isPitcher ? pf : idle, 1 - ss(0, 0.3, u));
     else if (pick < 13) F.pose('sprint', stride, 'run_pickup', pick, ss(1, 13, pick));
     else if (short) F.pose('run_pickup', Math.min(73, pick), 'field_idle', idle, ss(50, 85, pick)); // no room to run on: the whole pick-up, nearly on the spot
     else { const run = sprintAt(25 + sprintFrames(gone - 40 * STEP)), k = ss(tb + (1.3 * ease) / c, tb + (1.3 * ease) / c + 0.45, past); if (past <= 0 || past < tb) F.pose('run_pickup', pick, 'sprint', run, ss(steps - 12 * STEP, steps, gone)); else F.pose('sprint', run, 'field_idle', idle, k); }

@@ -64,7 +64,7 @@ export abstract class Stage {
   protected active: Player[] = [];
   protected ballMesh: THREE.Mesh; protected zone: StrikeZone; protected dot: THREE.Mesh | null = null; protected pitchTrail: THREE.Mesh | null = null;
   protected p0 = V(); protected now = 0; protected bn: Record<string, string>;
-  /** The catcher and the umpire at work, the party after a walk-off, and the name tags; then what the scripts in tools/ read of them. */
+  /** The catcher and the umpire at work, the party after a walk-off, and the name tags; then what of them the scripts in tools/ read here. */
   protected receiving: Catcher; protected umpiring: Umpire; protected party: Party | null = null; private names = new NameTags(this.players);
   protected get mittAt() { return this.receiving.mitt; } protected get catchRun() { return this.receiving.run; } protected get umpRun() { return this.umpiring.run; } get mates() { return this.party?.mates ?? []; }
   /** The steps with which everybody comes to rest, turns or goes a little way, and the batter's swing; `swung` is here for the scripts in tools/ as well. */
@@ -132,7 +132,7 @@ export abstract class Stage {
   /** The fielders other than pitcher and catcher, from first base on. */
   protected get others() { return this.players.slice(FIRST, SPOTS.length); }
 
-  /** A walk-off, once everybody else is on his way: the team-mates who come out, and the man who scored at `last`. */
+  /** A walk-off, once everybody else is on his way: the team-mates who come out to meet the first man home. `last` is when the last run is in. */
   protected celebrate(last: number) {
     const hero = this.movers.find((m) => m.leg.to === 4 && !m.leg.out)!, taken = new Set(this.movers.map((m) => m.p.name)), { bn } = this;
     const team = pickDistinct(Object.keys(bn).filter((n) => !taken.has(n)), this.hq ? 5 : 2, [hero.p.name]).map((n) => { const p = this.add(this.squad.get(this.teams.bat, n, '', 'fan', bn[n])); p.show('Hair', false); p.show('Cap', true); p.tagged = false; return p; });

@@ -12,9 +12,9 @@ const STANDING = { squat: 0, out: 0, high: 0, bowed: 0 };
 
 /** The catcher: in his crouch, on his way to a pitch, and out of the way of a man coming home. */
 export class Catcher {
-  /** Where he takes the pitch; no lower than his mitt goes, once he has gone after it. */
+  /** Where he takes the pitch: to be placed before he is posed for the first time. No lower than his mitt goes, once he has gone after it. */
   readonly mitt = V();
-  /** When the ball leaves the pitcher's hand, when it is there, and until when he holds the mitt where it came in (for a low one, or one he leans to his right for, until he is up again). */
+  /** When the ball leaves the pitcher's hand, when it is hit or gets to the plate, and until when he holds the mitt where it came in (for a low one, or one he leans to his right for, until he is up again). */
   private release = 0; private contact = 0; private grab = 0;
   /** How he gets out of the way of a man coming home, if one is coming. */
   run: Run | null = null;

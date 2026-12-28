@@ -36,7 +36,7 @@ cd web && node ../pipeline/assign-looks.mjs && cd ..
 cd web && npm run dev
 ```
 
-`web/src/plan.ts` 只負責計算：球落在哪、誰去接、每位跑者跑到哪。`atbat.ts` 把一個打席剪成一球一景：打進場的是 `play.ts`，其餘是 `quiet.ts`，共用部分在 `stage.ts`，它安排人員和時間，把工作交給各個部分：腳步和跑步的姿勢 `footwork.ts`、投手 `pitcher.ts`、捕手 `catcher.ts`、主審 `umpire.ts`、揮棒 `swing.ts`、放掉的球棒 `droppedbat.ts`、再見慶祝 `party.ts`、名牌 `nametags.ts`、好球帶 `strikezone.ts`、畫出來的球和球路 `ball.ts`。球的飛行、球種和共用的小函式在 `flight.ts`、`pitchtypes.ts`、`maths.ts`。要檢查全季打席：
+`web/src/plan.ts` 只負責計算：球落在哪、誰去接、每位跑者跑到哪。`atbat.ts` 把一個打席剪成一球一景：打進場的是 `play.ts`，其餘是 `quiet.ts`，共用部分在 `stage.ts`，它安排人員、時間和兩種場面都用到的跑壘，其餘交給各個部分：腳步和跑步的姿勢 `footwork.ts`、投手 `pitcher.ts`、捕手 `catcher.ts`、主審 `umpire.ts`、揮棒 `swing.ts`、放掉的球棒 `droppedbat.ts`、再見慶祝 `party.ts`、名牌 `nametags.ts`、好球帶 `strikezone.ts`、畫出來的球和球路 `ball.ts`。球的飛行、球種和共用的小函式在 `flight.ts`、`pitchtypes.ts`、`maths.ts`。要檢查全季打席：
 
 ```bash
 python pipeline/convert.py data/raw <暫存資料夾> --write CPBL

@@ -9,7 +9,7 @@ import { Run } from './run.ts';
 export class Umpire {
   /** How he gets out of the way, if he has to. */
   run: Run | null = null;
-  /** `lefty`: the batter is left-handed, so he looks over the catcher's other shoulder. */
+  /** `lefty`: the batter bats from the left side, so he looks over the catcher's other shoulder. */
   constructor(private p: Player, private feet: Footwork, private lefty: boolean) {}
   private get spot() { return V(this.lefty ? UMPIRE.off : -UMPIRE.off, 0, UMPIRE.z); }
   /** `way`: 1 toward third base, -1 toward first. */

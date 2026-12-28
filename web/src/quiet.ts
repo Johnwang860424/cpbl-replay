@@ -42,9 +42,9 @@ export class Quiet extends Stage {
     // --- the swing: over a low one that he misses, under a high one. A foul ball gets the swing that keeps his feet where they are
     if (deed === 'miss' || deed === 'tip') this.batting.take(this.batting.fit(codeOf(ev)?.bunt ? 'bunt' : 'swing_miss', pitch!, deed === 'tip' ? 0 : pitch!.end.y < 0.75 ? 0.2 : -0.2));
     else if (deed === 'foul') this.batting.take(this.batting.fit(codeOf(ev)?.bunt ? 'bunt' : 'hit_double', pitch!));
-    this.tContact = this.swung?.time ?? pitch?.arrive ?? (deed === 'watch' ? 0.8 : 1.2); const tc = this.tContact, color = PITCH[ev.type ?? '']?.[1] ?? '#ffffff'; this.mittAt.set(-0.05, 0.75, PLATE_Z + TAKEN);
+    this.tContact = this.swung?.time ?? pitch?.arrive ?? (deed === 'watch' ? 0.8 : 1.2); const tc = this.tContact, color = PITCH[ev.type ?? '']?.[1] ?? '#ffffff'; this.receiving.mitt.set(-0.05, 0.75, PLATE_Z + TAKEN);
     if (pitch) {
-      if (deed !== 'hurt') pitch.pos(pitch.arrive + pitch.beyond(TAKEN), this.mittAt);
+      if (deed !== 'hurt') pitch.pos(pitch.arrive + pitch.beyond(TAKEN), this.receiving.mitt);
       this.pitchTrail = this.trail(24, 0.017, (u) => pitch.pos(this.tRelease + u * pitch.time, V()), color, 0.75); this.dot = this.zone.mark({ n: marks.length + 1, at: pitch.end, color }, 1);
     }
     this.receiving.expects(this.tRelease, tc, tc + (deed === 'hurt' ? 0 : deed === 'foul' ? 0.15 : 0.5));
