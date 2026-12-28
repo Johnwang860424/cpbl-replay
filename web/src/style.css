@@ -38,7 +38,7 @@ button:hover { background:rgba(255,255,255,.1); } button:focus-visible,input:foc
 .step { width:34px; font-size:15px; } .step:disabled { opacity:.3; cursor:default; } #nth { font-size:13px; color:var(--dim); min-width:44px; text-align:center; font-variant-numeric:tabular-nums; }
 #card { inset:0; z-index:1; display:grid; place-items:center; padding-bottom:var(--dock); background:#070a11; opacity:0; transition:opacity .3s; } #card.on { opacity:1; }
 #card .in { display:grid; justify-items:center; gap:18px; padding:20px; text-align:center; transform:translateY(8px); transition:transform .6s; } #card.on .in { transform:none; }
-body:has(#card.on) :is(#call,#pitch,#pick,#replayTag,#toast) { opacity:0; }
+body:has(#card.on) :is(#call,#pitch,#replayTag,#toast) { opacity:0; } body:has(#card.on) #pick { /* closed, not only out of sight: no touch, key or screen reader gets to it */ visibility:hidden; }
 #card .n { font-size:14px; color:var(--gold); font-weight:700; } #card .when { font-size:44px; font-weight:800; line-height:1.1; }
 #card .score { display:flex; align-items:center; gap:20px; font-size:22px; font-weight:700; } #card .score b { font-size:46px; font-variant-numeric:tabular-nums; line-height:1; } #card .score span { border-bottom:4px solid var(--t); padding-bottom:4px; }
 #card .sit { display:flex; align-items:center; gap:14px; font-size:17px; } #card .sit svg { width:62px; height:46px; } #card .vs { font-size:17px; color:var(--dim); } #card .vs b { color:var(--ink); font-size:20px; }
