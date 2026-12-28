@@ -411,7 +411,7 @@ export abstract class Stage {
   }
   dispose() { this.squad.on = null; this.squad.hideAll(); this.group.removeFromParent(); this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const q = m.material as THREE.MeshBasicMaterial; q.map?.dispose(); q.dispose(); } }); }
   /** Names of everyone who has scored by time t, in the order they crossed the plate. */
-  home(t: number) { return this.movers.filter((m) => m.leg.to === 4 && !m.leg.out && m.run).map((m) => ({ n: m.p.name, at: m.run!.when(BASES[0]) })).filter((x) => t > x.at).sort((x, y) => x.at - y.at).map((x) => x.n); }
+  scored(t: number) { return this.movers.filter((m) => m.leg.to === 4 && !m.leg.out && m.run).map((m) => ({ n: m.p.name, at: m.run!.when(BASES[0]) })).filter((x) => t > x.at).sort((x, y) => x.at - y.at).map((x) => x.n); }
   /** Names of everyone who scores, in order. */
   get scorers() { return this.movers.filter((m) => m.leg.to === 4 && !m.leg.out).map((m) => m.p.name); }
 }

@@ -41,7 +41,7 @@ When a check fails or hangs, find the cause with `/diagnosing-bugs` before going
 
 The commands are in `README.md`. In the page of `npm run compare`, `start()` only starts a check: ask `result()` until it is no longer `running`, in calls of under two minutes. After a change, `await rebuild()` there instead of starting the command again.
 
-`tools/` has more scripts to paste into the page, for how runners and fielders come to rest (`settle.js`), how batters stand and swing (`batting.js`), how the catcher keeps his feet and gets to each pitch (`catching.js`), blocked views, the scoreboard, who wears what and on which hand, how caps, helmets, masks and guards sit, what they read, which ear a helmet guards, what goes through it at bat and in a celebration, what goes through the catcher's mask, and where a caught ball sits (`gear.js`) and drawing cost: the top of each says what it checks.
+`tools/` has more scripts to paste into the page, for how runners and fielders come to rest (`settle.js`), how batters stand and swing (`batting.js`), how the catcher keeps his feet and gets to each pitch (`catching.js`), blocked views, the scoreboard, the main board, its ribbon and the captions (`scoreboard.js`), who wears what and on which hand, how caps, helmets, masks and guards sit, what they read, which ear a helmet guards, what goes through it at bat and in a celebration, what goes through the catcher's mask, and where a caught ball sits (`gear.js`) and drawing cost: the top of each says what it checks.
 
 ## Going live
 

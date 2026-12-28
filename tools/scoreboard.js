@@ -2,11 +2,11 @@
 // caption with the data at the end of every pitch.
 // The count is worked out here from the pitches themselves, not taken from the one in the game file: a pitch that hits the batter is no ball,
 // and there is a fourth ball only in a walk.
-// The texts are worked out here from the data too: who came home and whether the batter is credited with it, how many balls an intentional walk
-// took, how a strikeout ended. Only the name of the result (二壘安打, 滾地出局, ...) is taken from the menu, and a walk-off is only looked at for
-// 再見 and the batter.
+// The texts are worked out here from the data too: who came home and whether the batter is credited with it, how many pitches came before an
+// intentional walk, how a strikeout ended. Only the name of the result (二壘安打, 滾地出局, ...) is taken from the menu, and on the board and
+// the ribbon the word between 再見 and ！ is not looked at.
 // NOT CHECKED says what could not be looked at: the board and the ribbon in a version of the page that does not tell what they say, and the man
-// they name when a runner's out ends the inning with the batter still up.
+// the board names when a runner's out ends the inning with the batter still up.
 // Set window.__only = [indices] first to limit it.
 async () => { const T0=Date.now(); while(!document.getElementById('load').classList.contains('off')) if(Date.now()-T0>30000) return 'LOADFAIL'; else await new Promise(r=>setTimeout(r,100));
  const S=document.getElementById('hits'), seek=document.getElementById('seek'), out=[]; let n=0; const run=[0,0]; const d0=window.__dbg.game; const T1=Date.now(), skipped=new Set();
