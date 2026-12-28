@@ -11,7 +11,7 @@ interface Foothold { up: number; down: number; at: THREE.Vector3; yaw: number; r
 interface Way { at: number; first: number; feet: Foothold[][]; low: number }
 
 /** Bring the hips over the feet just before a run, so it starts without a hitch. */
-export function gather(p: Player, start: number, t: number) { const k = ss(start - 0.5, start, t); if (k > 0) p.pinHips(k); }
+export function gather(p: Player, t: number, start: number) { const k = ss(start - 0.5, start, t); if (k > 0) p.pinHips(k); }
 /** `yaw0` is the way he faced before setting off; the turn is spread over the fade. */
 export function runPose(p: Player, run: Run, t: number, from?: [string, number], fade = 0.18, yaw0?: number) {
   const k = from ? ss(run.start, run.start + fade, t) : 1, h = run.heading(t); p.root.position.copy(run.at(t)); p.root.rotation.y = yaw0 === undefined ? h : yaw0 + wrap(h - yaw0) * k;
@@ -23,7 +23,7 @@ export function stopPose(p: Player, run: Run, t: number, stand: string, frame: n
 }
 /** Stand ready, easing the hips over the feet just before a run so it starts without a hitch. */
 export function readyPose(p: Player, at: THREE.Vector3, yaw: number, frame: number, t: number, start = 1e9) {
-  p.unpin(); p.root.position.copy(at); p.root.rotation.y = yaw; p.pose('field_idle', frame); gather(p, start, t);
+  p.unpin(); p.root.position.copy(at); p.root.rotation.y = yaw; p.pose('field_idle', frame); gather(p, t, start);
 }
 /** Run, then settle into a standing pose. */
 export function runAndStand(p: Player, run: Run, t: number, from: [string, number], stand: string, frame: number, yaw0: number) {

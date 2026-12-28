@@ -38,11 +38,11 @@ export class Batting {
   private sweet() { const o = this.batter.bone('Bat'), at = o.getWorldPosition(V()), up = V().setFromMatrixColumn(o.matrixWorld, 1).normalize(); return at.addScaledVector(up, 0.7); }
   /** Fit a swing to a pitch from where he stands: the bat meets it where it crosses the way of the ball, `over` metres above it. */
   fit(clip: Swing, pitch: Pitch, over = 0): Swung {
-    const b = this.batter, f = SWINGS[clip][0], side = b.mirror ? 1 : -1, r: Swung = { clip, lean: 0, dip: 0, squat: 0, arms: 0, hips: 0, stride: 0, at: V(), time: 0 }, at = (lean: number, dip = 0) => { r.lean = lean; r.dip = dip; this.stroke(r, f, 1, 1); return this.sweet(); };
-    r.time = pitch.arrive + pitch.beyond(at(0).z - PLATE_Z); pitch.pos(r.time, r.at); const want = r.at.y + over, rises = at(0.1).y > at(-0.1).y;
+    const b = this.batter, f = SWINGS[clip][0], side = b.mirror ? 1 : -1, r: Swung = { clip, lean: 0, dip: 0, squat: 0, arms: 0, hips: 0, stride: 0, at: V(), time: 0 }, barrel = (lean: number, dip = 0) => { r.lean = lean; r.dip = dip; this.stroke(r, f, 1, 1); return this.sweet(); };
+    r.time = pitch.arrive + pitch.beyond(barrel(0).z - PLATE_Z); pitch.pos(r.time, r.at); const want = r.at.y + over, rises = barrel(0.1).y > barrel(-0.1).y;
     for (let k = 0; k < 4; k++) {
-      let lo = -0.42, hi = 0.42; for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (at(m).y < want === rises) lo = m; else hi = m; } const lean = (lo + hi) / 2;
-      const short = want - at(lean).y, s = at(lean, THREE.MathUtils.clamp(short, -0.2, 0.16)); if (k === 3) break; r.squat = THREE.MathUtils.clamp(r.squat - short - 0.2, 0, 0.3);
+      let lo = -0.42, hi = 0.42; for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (barrel(m).y < want === rises) lo = m; else hi = m; } const lean = (lo + hi) / 2;
+      const short = want - barrel(lean).y, s = barrel(lean, THREE.MathUtils.clamp(short, -0.2, 0.16)); if (k === 3) break; r.squat = THREE.MathUtils.clamp(r.squat - short - 0.2, 0, 0.3);
       const far = THREE.MathUtils.clamp(r.arms + r.hips + (s.x - r.at.x) * side, -ARMS - FAR, ARMS + FAR); r.arms = THREE.MathUtils.clamp(far, -ARMS / 2, ARMS); r.hips = far - r.arms; r.stride = Math.sign(r.hips) * Math.max(0, Math.abs(r.hips) - SHIFT);
     }
     return r;

@@ -68,7 +68,7 @@ export abstract class Stage {
   protected ballMesh: THREE.Mesh; protected zone = new THREE.Group(); protected dot: THREE.Mesh | null = null; protected pitchTrail: THREE.Mesh | null = null;
   protected p0 = V(); protected mittAt = V(); protected now = 0; protected bn: Record<string, string>;
   mates: { p: Player; run: Run }[] = [];
-  /** What everybody does on his feet, and the batter with his bat. */
+  /** The steps with which everybody comes to rest, turns or goes a little way, and the batter's swing; `swung` is here for the scripts in tools/ as well. */
   protected readonly feet = new Footwork(); protected readonly batting: Batting; protected get swung() { return this.batting.swung; }
   protected add = (p: Player) => { this.players.push(p); return p; };
 
@@ -151,10 +151,10 @@ export abstract class Stage {
   /** The least he has to lean, or, if that leaves him well short, to step, for his mitt to get as near to the pitch as it can: tried out at the moment it is there. */
   private goAfter(rise: number, still: boolean) {
     this.mittAt.y = Math.max(this.mittAt.y, LOWEST);
-    const now = this.now, tc = (this.now = this.tContact) /* whatever moment is drawn first */, side = this.mittAt.x > -0.1 /* in front of his mitt as he holds it */ ? 1 : -1, miss = (k: number) => { this.after = k * side; this.crouch(tc, rise, still); return this.catcher.pocket(V()).distanceTo(this.mittAt); };
+    const tc = this.tContact /* whatever moment is drawn first */, side = this.mittAt.x > -0.1 /* in front of his mitt as he holds it */ ? 1 : -1, miss = (k: number) => { this.after = k * side; this.crouch(tc, rise, still); return this.catcher.pocket(V()).distanceTo(this.mittAt); };
     const tries = (from: number, to: number) => { const l: [number, number][] = []; for (let k = from; k <= to; k += 0.125) { l.push([k, miss(k)]); if (l.at(-1)![1] < CLOSE) break; } return l; }, best = (l: [number, number][]) => Math.min(...l.map(([, off]) => off));
     let all = tries(0, 1); if (best(all) > WORTH) { const steps = tries(1.125, 2); if (best(steps) < best(all) - WORTH) all = [...all, ...steps]; }
-    this.after = side * all.find(([, off]) => off < best(all) + CLOSE)![0]; this.now = now;
+    this.after = side * all.find(([, off]) => off < best(all) + CLOSE)![0];
   }
   /** Catcher in his crouch (every one throws right-handed, and this counts on it): mitt up as a target, then onto the pitch. His feet stay where they are, but for a step to one he cannot get to otherwise. `rise` is when he stands. */
   protected crouch(t: number, rise: number, still: boolean) {
@@ -164,7 +164,7 @@ export abstract class Stage {
     const go = this.after!, side = Math.sign(go), lean = Math.min(1, Math.abs(go)), step = Math.abs(go) - lean;
     const late = Math.max(low * (this.holds ? 0.3 : 1) /* less so with a ball in the mitt: he holds that a while as it is */, side > 0 ? 0.9 * lean : 0), leave = THREE.MathUtils.lerp(this.grab, ups, late), hold = ss(0.7, 1.3, t) * (1 - ss(leave, THREE.MathUtils.lerp(this.grab + 0.35, back, late), t)); // and he keeps his arm out until he is up again, or it would come by his face
     this.crouched = { squat: 1 - ss(rise - 0.3, rise, t), out: track * hold, high: track * hold * ss(0.9, 1.2, at.y), bowed: low * gone };
-    C.unpin(); C.root.position.copy(spotOf(CATCHER)); C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); gather(C, rise, t);
+    C.unpin(); C.root.position.copy(spotOf(CATCHER)); C.root.rotation.y = Math.PI; C.pose('catcher', 184 + Math.sin(t * 1.7) * 4, 'field_idle', still ? 1 : C.loop('field_idle', t), ss(rise - 0.7, rise, t)); gather(C, t, rise);
     const feet = SIDES.map((k) => C.bonePos(k + 'Foot', V())), lead = side > 0 ? 1 : 0;
     if (step) { // out in one go, and back in one as he comes up, off the ground both ways
       const [out, home] = [[this.tRelease + 0.1, tc - 0.05], [THREE.MathUtils.lerp(ups, back, 0.25), THREE.MathUtils.lerp(ups, back, 0.9)]].map(([a, b]) => THREE.MathUtils.clamp((t - a) / (b - a), 0, 1)); // lifts it before it goes, and sets it down after
@@ -199,7 +199,7 @@ export abstract class Stage {
   protected umpiring(t: number, frame: number, up: number, from: [string, number] = ['victory', 1], faces?: number) {
     const U = this.ump, r = this.umpRun; if (r && t >= r.end) { const h = r.heading(r.end); return this.feet.rest(U, r.end, t, h, faces ?? h, (q) => stopPose(U, r, q, 'victory', 1)); }
     if (r && t >= r.start) return runPose(U, r, t, from, 0.35, Math.PI);
-    U.unpin(); U.root.position.copy(this.umpireSpot); U.root.rotation.y = Math.PI; U.pose('umpire', frame, 'victory', 1, up); if (r) gather(U, r.start, t);
+    U.unpin(); U.root.position.copy(this.umpireSpot); U.root.rotation.y = Math.PI; U.pose('umpire', frame, 'victory', 1, up); if (r) gather(U, t, r.start);
   }
 
   /** A walk-off: team-mates pour out of the dugout and ring the man who scored at `last`. */
