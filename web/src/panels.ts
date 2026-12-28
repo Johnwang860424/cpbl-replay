@@ -17,7 +17,7 @@ interface Now { /** Batting side's runs when the scene opened. */ base: number; 
 /** The bases on a plan of the diamond: `at` says where first, second and third are, `on` who is there (1, 2, 4). */
 const bags = (on: number, size: number, at: [number, number][]) => at.map(([x, y], i) => `<rect x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}" transform="rotate(45 ${x} ${y})" fill="${on & (1 << i) ? '#f5b700' : 'none'}" stroke="#f5b700" stroke-width="1.5"/>`).join('');
 
-/** What is on screen: a moment `t` of one scene of the plate appearance, live or as a replay. `next`: the plate appearance whose title card is up, if one is. `secret`: behind a card or the loading screen, where nothing may be read out. */
+/** What is on screen: a moment `t` of one scene of the plate appearance, live or as a replay. `next`: the plate appearance whose title card is up, or null; also null while the page loads, though the first card may be up by then. `secret`: behind a card or the loading screen, where nothing may be read out. */
 export interface Moment { play: Stage; t: number; replay: boolean; next: PA | null; secret: boolean }
 
 /** Writes the scoreboard, caption, pitch panel, title card, menu, short message and page title, and the texts for the main board and the ribbon in the dome. It is told what there is to show, and changes nothing of that. */
@@ -83,7 +83,7 @@ export class Panels {
 
   private entry(p: PA, told: boolean) { return `${this.reel.includes(p) ? '★ ' : ''}${p.inn}${p.half ? '下' : '上'} ${p.batter}${told ? ` ${labelOf(p)}` : ''}`; }
   private hushed = new Set<number>();
-  /** The menu keeps the result of the plate appearance on the field to itself until it has happened (`told`), and, while a card is up, that of the `next` one as well. */
+  /** The menu keeps the result of the plate appearance on the field to itself until it has happened (`told`), and, while a card is up once the page has loaded, that of the `next` one as well. */
   private menu(told: boolean, next: PA) {
     const { pa } = this.ab, pick = $('hits'); for (const p of new Set([pa, next])) { const o = pick.querySelector(`option[value="${p.i}"]`), s = this.entry(p, told && p === pa); if (o && o.textContent !== s) o.textContent = s; }
     for (const o of pick.querySelectorAll('option')) { const i = Number(o.value); if (i !== pa.i && i !== next.i && this.hushed.delete(i)) o.textContent = this.entry(this.game.pas[i], true); } this.hushed.add(pa.i); this.hushed.add(next.i);
