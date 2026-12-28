@@ -227,9 +227,9 @@ export class Play extends Stage {
     F.root.position.copy(this.chaseA).addScaledVector(this.chaseDir, dist); F.root.rotation.y = base + turn * ss(0, 0.5, u);
     const stride = sprintAt(sprintFrames(dist)), short = steps < 40 * STEP, pick = past > 0 && !short ? 25 + gone / STEP : 25 + (t - tr) * 60;
     if (pick < 1) F.pose('sprint', stride, pitching ? 'pitch_b' : 'field_idle', pitching ? pf : idle, 1 - ss(0, 0.3, u));
-    else if (pick < 14) F.pose('sprint', stride, 'run_pickup', pick, ss(1, 14, pick));
+    else if (pick < 13) F.pose('sprint', stride, 'run_pickup', pick, ss(1, 13, pick));
     else if (short) F.pose('run_pickup', Math.min(73, pick), 'field_idle', idle, ss(50, 85, pick)); // no room to run on: the whole pick-up, nearly on the spot
-    else { const run = sprintAt(25 + sprintFrames(gone - 40 * STEP)), k = ss(tb + (1.3 * ease) / c, tb + (1.3 * ease) / c + 0.45, past); if (past <= 0 || past < tb) F.pose('run_pickup', pick, 'sprint', run, ss(steps - 6 * STEP, steps, gone)); else F.pose('sprint', run, 'field_idle', idle, k); }
+    else { const run = sprintAt(25 + sprintFrames(gone - 40 * STEP)), k = ss(tb + (1.3 * ease) / c, tb + (1.3 * ease) / c + 0.45, past); if (past <= 0 || past < tb) F.pose('run_pickup', pick, 'sprint', run, ss(steps - 12 * STEP, steps, gone)); else F.pose('sprint', run, 'field_idle', idle, k); }
     F.pinHips(); this.down(ss(3, 23, pick) * (1 - ss(26, 48, pick)));
   }
   /** Glove to the ground, `w` of the way. How low that takes is found once, for the moment he has the ball: found anew on the way there, it would change by the frame. */
