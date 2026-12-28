@@ -91,11 +91,11 @@ async function main() {
   const load = (p: PA) => {
     ab?.dispose(); pa = p; squad.begin(); ab = new AtBat(squad, game, pa, { bat: team(pa.half ? game.home : game.away), field: team(pa.half ? game.away : game.home), crew: TEAMS.crew }, hq); squad.trim(); ab.scenes.forEach((x, i) => { cast.add(x.group); x.group.visible = !i; });
     scene_ = ab.scenes[0]; LIVE = ab.live; TOTAL = ab.total; shot = ''; bugKey = ''; pitchKey = ''; callKey = -1;
-    const last = ab.last, side = pa.half, team_ = side ? game.home : game.away, we = side ? pa.homeWE : 1 - pa.homeWE, names = last.scorers.filter((n) => n !== pa.batter), runs = last.scores.length, code = last.pitchEv.code;
+    const last = ab.last, side = pa.half, team_ = side ? game.home : game.away, we = side ? pa.homeWE : 1 - pa.homeWE, names = last.scorers.filter((n) => n !== pa.batter), runs = last.scores.length, code = last.pitchEv.code, pitched = pa.events.filter((e) => e.t === 'PITCH').length;
     const gone = (finalEvent(pa)?.moves ?? []).filter((m) => m.out && m.n !== pa.batter).map((m) => m.n);
     const too = pa.result === 'SO' || pa.result === 'uBB' ? (finalEvent(pa)?.moves ?? []).filter((m) => m.n !== pa.batter && (pa.result === 'SO' || m.t !== 'ADVANCE')).map((m) => `，${m.n} ${ranLabel(m)}`).join('') : '';
     const tried = isHit(pa) ? last.movers.find((m) => m.p === last.batter && m.leg.out) : undefined;
-    const how_ = inPlay(pa) ? `${where(pa)}${code === 'BUNT' ? '觸擊' : pa.loc!.endsWith('F') && pa.traj === 'P' ? '高飛' : how(pa)}${gone.length ? `，${gone.join('、')} 出局` : ''}${tried ? `，${pa.batter} 搶攻${'一二三本'[tried.leg.to - 1]}壘出局` : ''}` : (pa.result === 'SO' ? (code === 'S' ? '站著不動被三振' : code === 'FT' ? '擦棒被捕，三振出局' : code === 'FOUL_BUNT' ? '兩好球後觸擊界外，三振出局' : '揮棒落空') : pa.result === 'HBP' ? '被投球擊中，上一壘' : pa.result === 'IBB' ? '未投球，直接上一壘' : '選到四壞球，上一壘') + too;
+    const how_ = inPlay(pa) ? `${where(pa)}${code === 'BUNT' ? '觸擊' : pa.loc!.endsWith('F') && pa.traj === 'P' ? '高飛' : how(pa)}${gone.length ? `，${gone.join('、')} 出局` : ''}${tried ? `，${pa.batter} 搶攻${'一二三本'[tried.leg.to - 1]}壘出局` : ''}` : (pa.result === 'SO' ? (code === 'S' ? '沒有揮棒，被三振' : code === 'FT' ? '擦棒被捕，三振出局' : code === 'FOUL_BUNT' ? '兩好球後觸擊界外，三振出局' : '揮棒落空') : pa.result === 'HBP' ? '被投球擊中，上一壘' : pa.result === 'IBB' ? (pitched ? `投 ${pitched} 球後故意保送，上一壘` : '未投球，直接上一壘') : '選到四壞球，上一壘') + too;
     const thrown = ranOut(pa);
     calls = ab.scenes.map((x) => x.pitchEv.moves.filter((m) => m.t !== 'PA').map((m) => { const i = x.pitchEv.on0.indexOf(m.n), to = m.run ? 4 : x.pitchEv.to[i]; return `<h1>${m.n} ${ranLabel(m)}</h1><p>${m.out ? `在${'一二三本'[(to ?? 1) - 1]}壘${to === 4 ? '前' : ''}出局` : to === 4 ? '回本壘得分' : to ? `上${'一二三'[to - 1]}壘` : ''}</p>`; }).join(''));
     if (thrown) calls[calls.length - 1] = `<h1>${thrown.n} ${ranLabel(thrown)}</h1><p>三人出局，${pa.batter} 的打席下一局重新開始<br>${team_}勝率 <b>${(we * 100).toFixed(1)}%</b> → <b>${THREE.MathUtils.clamp((we + pa.wpa) * 100, 0, 100).toFixed(1).replace(/\.0$/, '')}%</b></p>`;
@@ -106,14 +106,15 @@ async function main() {
 
   let T = resume?.T ?? Number(q.get('t') ?? 0), playing = resume?.playing ?? !q.has('t');
   /** Count, outs, runs and bases as they stand on screen. */
-  interface Now { /** Batting side's runs when the scene opened. */ base: number; runs: number; on: number; b: number; s: number; outs: number; done: boolean }
-  const drawBug = ({ base, runs: n, on, b, s: st, outs, done: over }: Now) => {
-    const s = [...pa.score0]; s[pa.half] = base + n; const walk = ab.last.walkoff && n > 0;
+  interface Now { /** Batting side's runs when the scene opened. */ base: number; /** Who has scored since, in order. */ home: string[]; on: number; b: number; s: number; outs: number; /** The scene that ends the plate appearance. */ last: boolean; done: boolean }
+  const drawBug = ({ base, home, on, b, s: st, outs, last, done: over }: Now) => {
+    const n = home.length, rbi = last ? Math.min(n, pa.rbi) : 0, who = rbi ? pa.batter : home.join('、'); // when he is credited with only some of the runs, the data does not say which: the first ones count as his
+    const s = [...pa.score0]; s[pa.half] = base + n; const walk = last && ab.last.walkoff && n > 0;
     const d = (x: number, y: number, f: boolean) => `<rect x="${x - 6}" y="${y - 6}" width="12" height="12" transform="rotate(45 ${x} ${y})" fill="${f ? '#f5b700' : 'none'}" stroke="#f5b700" stroke-width="1.5"/>`;
     $('bug').innerHTML = `<div class="teams"><div class="team" style="--t:${team(game.away).jersey}">${game.away}<b>${s[0]}</b></div><div class="team" style="--t:${team(game.home).jersey}">${game.home}<b>${s[1]}</b></div></div><div class="state"><span>${pa.inn} 局${pa.half ? '下' : '上'}</span><svg class="bases" viewBox="0 0 44 32">${d(33, 21, !!(on & 1))}${d(22, 10, !!(on & 2))}${d(11, 21, !!(on & 4))}</svg><span class="count">${b}–${st}</span><span class="outs" aria-label="${outs} 出局">${[0, 1].map((i) => `<i class="${i < outs ? 'on' : ''}"></i>`).join('')}</span></div>`;
     const before_ = game.pas.filter((p) => p.i < pa.i).at(-1)?.score1[pa.half] ?? 0, rows = lineScore(game, pa.i, false), now = rows[pa.half], done = walk; now[pa.inn - 1] = (now[pa.inn - 1] ?? 0) + n + base - before_; if (!done && pa.half === 1 && !now[pa.inn - 1] && !n && pa.inn > 9) now[pa.inn - 1] = null;
     const finish = pa.result === 'HR' ? '全壘打' : isHit(pa) ? '安打' : pa.result === 'HBP' ? '觸身球' : inPlay(pa) ? labelOf(pa) : '保送', num = (pa.half ? game.numbers.home : game.numbers.away)[pa.batter] ?? '', label = title ? `台灣大賽 第 ${title[1]} 戰` : game.season;
-    stadium.show({ rows, big: n > 0, text: done ? `再見${finish}！ ${pa.batter}` : n ? `${pa.batter} ${n} 分打點！` : over && !isHit(pa) ? `${pa.batter}　${labelOf(pa)}` : `打者　${num}　${pa.batter}`, ribbon: done ? `再見${finish}！　${pa.batter}　${game.home} 勝利` : n ? `得分！　${pa.batter}　${pa.half ? game.home : game.away}` : `${label}　${game.away} VS ${game.home}` });
+    stadium.show({ rows, big: n > 0, text: done ? `再見${finish}！ ${pa.batter}` : rbi ? `${who} ${rbi} 分打點！` : n ? `${who} 回來得分！` : over && !isHit(pa) ? `${pa.batter}　${labelOf(pa)}` : `打者　${num}　${pa.batter}`, ribbon: done ? `再見${finish}！　${pa.batter}　${game.home} 勝利` : n ? `得分！　${who}　${pa.half ? game.home : game.away}` : `${label}　${game.away} VS ${game.home}` });
   };
   let callKey = -1, calls: string[] = [], bugKey = '', shot = '', pitchKey = '';
   /** The panel for the latest pitch thrown, or for none yet. */
@@ -234,7 +235,7 @@ async function main() {
     const { scene: play, t, replay } = ab.at(T); if (play !== scene_) { ab.scenes.forEach((x) => { x.group.visible = x === play; }); scene_ = play; if (shot !== 'tv') shot = ''; } play.group.visible = true;
     play.update(t, camera); direct(play, t, replay, playing ? dt : 0); play.late(camera);
     play.setTags(shot.startsWith('base') || shot === 'home' ? 'run' : shot); if (replay || shot === 'plate') play.hideTags();
-    const last = play === ab.last, n = replay ? 0 : play.scores.filter((x) => t > x).length, big = 0.3 + Math.min(0.7, Math.abs(pa.wpa) * 2.4);
+    const last = play === ab.last, big = 0.3 + Math.min(0.7, Math.abs(pa.wpa) * 2.4);
     stadium.update(replay || !last ? T : t, replay ? 0 : Math.min(1, big * play.noise(t)), (pa.wpa >= 0) === (pa.half === 1));
     const near = shot === 'side'; const s = near ? 4.5 : shot === 'tv' ? 13 : 26;
     const c = key.shadow.camera; if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 160; c.updateProjectionMatrix(); }
@@ -246,7 +247,7 @@ async function main() {
     $('pitch').classList.toggle('on', !secret()); if (!secret()) { // the last pitch stays up until the next one is on its way; a replay shows it as it ended
       const own = replay || (thrown && t > play.tRelease + 0.1), latest = own ? play : earlier, there = !own || replay || landed, pk = `${latest ? ab.scenes.indexOf(latest) : -1}|${there}`; if (pk !== pitchKey) { pitchKey = pk; drawPitch(latest, there); } }
     const st = ab.states[i], moved = !replay && t > (play instanceof Play ? play.still : last && !!pa.result ? Math.max(play.tContact + 1.5, told) : told), out = !replay && t > play.outAt, count = quiet && landed && thrown ? ev : before;
-    const now: Now = { base: st.runs, runs: n, on: moved ? st.on1 : replay ? st.on0 : play.bases(t), b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: out ? st.outs1 : st.outs0, done: last && !replay && t > (quiet ? Math.min(told, play.tContact + 0.3) : isHit(pa) ? play.tContact + 1.5 : play.outAt) };
+    const now: Now = { base: st.runs, home: replay ? [] : play.home(t), on: moved ? st.on1 : replay ? st.on0 : play.bases(t), b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: out ? st.outs1 : st.outs0, last, done: last && !replay && t > (quiet ? Math.min(told, play.tContact + 0.3) : isHit(pa) ? play.tContact + 1.5 : play.outAt) };
     const k = JSON.stringify(now); if (k !== bugKey) { bugKey = k; drawBug(now); }
     if (hq) composer.render(); else renderer.render(scene, camera);
   }

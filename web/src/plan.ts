@@ -6,7 +6,7 @@ export interface Move { n: string; t: string; out: boolean; run: boolean }
 export interface Ev { t: string; pitcher: string; code?: string; type?: string | null; kph?: number | null; x?: number | null; y?: number | null; b?: number; s?: number; moves: Move[]; /** Runners before and after, lead runner first; the bases they held and went to (4 = home, null = put out). */ on0: (string | null)[]; on1: (string | null)[]; at: number[]; to: (number | null)[]; /** Pitcher's hand, when he is not the one who finished the plate appearance. */ ph?: string; outs: number; field?: (string | null)[] }
 export interface PA {
   i: number; inn: number; half: 0 | 1; batter: string; bh: string; pitcher: string; ph: string; field: (string | null)[] | null; bases0: number; bases1: number; onEnd: (string | null)[];
-  score0: [number, number]; score1: [number, number]; outs0: number; outs1: number; result: string; loc: string | null; traj: string | null; hard: string | null; homeWE: number; wpa: number; events: Ev[];
+  score0: [number, number]; score1: [number, number]; outs0: number; outs1: number; result: string; /** Runs the batter is credited with, all on the final event. */ rbi: number; loc: string | null; traj: string | null; hard: string | null; homeWE: number; wpa: number; events: Ev[];
 }
 export interface Game { id: string; season: string; date: string; stadium: string; away: string; home: string; awayScores: string[]; homeScores: string[]; numbers: { away: Record<string, string>; home: Record<string, string> }; key: number[]; pas: PA[] }
 
