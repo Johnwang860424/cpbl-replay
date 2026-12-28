@@ -189,7 +189,7 @@ export abstract class Stage {
   }
   protected fallingBat(t: number) {
     const d = this.drop; if (!d) return; d.mesh.visible = t >= d.at; if (!d.mesh.visible) return;
-    const fall = Math.sqrt(Math.max(0.05, d.from.y - 0.035) / 4.905), k = Math.min(1, (t - d.at) / fall), carry = 0.1 * (1 - Math.exp(-(t - d.at) / 0.1)); d.mesh.position.copy(d.from).addScaledVector(d.drift, k * k * (3 - 2 * k)).addScaledVector(d.v, carry); d.mesh.position.y = Math.max(0.035, d.from.y - (d.from.y - 0.035) * k * k); d.mesh.quaternion.setFromAxisAngle(d.axis, d.spin * carry).multiply(d.q0).slerp(d.q1, ss(0, 1, k));
+    const fall = Math.sqrt(Math.max(0.05, d.from.y - 0.035) / 4.905), k = Math.min(1, (t - d.at) / fall), carry = 0.1 * (1 - Math.exp(-(t - d.at) / 0.1)); d.mesh.position.copy(d.from).addScaledVector(d.drift, ss(0, 1, k)).addScaledVector(d.v, carry); d.mesh.position.y = Math.max(0.035, d.from.y - (d.from.y - 0.035) * k * k); d.mesh.quaternion.setFromAxisAngle(d.axis, d.spin * carry).multiply(d.q0).slerp(d.q1, ss(0, 1, k));
   }
 
   // What every kind of scene has to say for itself, so that nobody has to ask which kind it is.
