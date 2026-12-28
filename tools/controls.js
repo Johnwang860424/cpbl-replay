@@ -11,7 +11,7 @@
 // scoreboard, the caption, the pitch panel, the replay tag, the short message, the text when there is no such game, what the browser keeps, what was copied, where the keys go, how large the picture is,
 // where the camera is, where everybody on the field and the ball are (to 1 mm), and errors. Two games take some two and a quarter minutes.
 // Once the site is loaded, time is this tool's own: its frames, performance.now() and setTimeout() move only when the tool says so, 30 times a second unless told otherwise. So
-// nothing depends on how fast this computer is. (Date and setInterval() are left alone: the site uses neither after loading.) Loading goes at its own pace, and is given up after 40 s.
+// nothing depends on how fast this computer is. (Date and setInterval() are left alone: after loading the site reads no Date, and its one interval has nothing left to do.) Loading goes at its own pace, and is given up after 40 s.
 // Both versions share what the browser keeps for this address. It is emptied, but for the quality to begin in, whenever a round opens the site, and put back at the end, also when this page is closed meanwhile.
 // Not compared, so look for yourself: what is drawn, anything on a phone (tools/layout.js has the panels), how long loading takes and what is shown meanwhile or when it fails, and what
 // the browser does by itself with a key, as here only its press of a focused button is imitated (not the arrows in the menu or on the progress bar).
@@ -54,7 +54,7 @@ async () => { const free = await window.hold?.(); /* no rebuild meanwhile */ con
     const options = () => [...$('hits').options];
     const me = {
       f, options, stars: () => options().filter((o) => o.textContent.startsWith('★')).map((o) => o.value), plain: () => options().filter((o) => !o.textContent.startsWith('★')).map((o) => o.value), ended: () => $('play').textContent === '▶' || $('card').classList.contains('on'), off: (b) => button(b).disabled,
-      open: async (query, { quality = first, nothing = false } = {}) => { f.remove(); STORES.forEach((s) => window[s].clear()); if (!nothing) localStorage.setItem('quality', quality); blocked = nothing; step++; what = `opened with ${new URLSearchParams(query)}`; since = 0; f.src = `/${side}/?${new URLSearchParams(query)}`; document.body.append(f); await take(); await loaded(); },
+      open: async (query, { quality = first, nothing = false } = {}) => { if (w) await me.over(); f.remove(); STORES.forEach((s) => window[s].clear()); if (!nothing) localStorage.setItem('quality', quality); blocked = nothing; step++; what = `opened with ${new URLSearchParams(query)}`; since = 0; f.src = `/${side}/?${new URLSearchParams(query)}`; document.body.append(f); await take(); await loaded(); },
       /** The page loads itself again after a change of quality. */
       again: async () => { since = 0; what += ', and loaded again'; await take(); await loaded(); },
       /** Lets time go by, until `stop` says so at the latest. In one go, as a page that is about to load itself again would go in between. */
@@ -71,6 +71,11 @@ async () => { const free = await window.hold?.(); /* no rebuild meanwhile */ con
       /** What went wrong in a promise is only told once the browser gets a turn. */
       over: async () => { await sleep(0); note(); },
     }; return me;
+  };
+  /** Changes the quality wherever that makes a difference, on a site opened like this. */
+  const changes = async (s, query, how) => {
+    const swap = async (t) => { await s.click('quality'); await s.again(); await s.run(t); }; await s.open(query, how); await s.run(6); await swap(3); await s.click('play'); await s.seek(0.6); await s.run(0.2); await swap(1); await s.focus(''); await s.key('Space'); await s.run(1);
+    await s.menu(s.stars()[3]); await s.run(1); await swap(4); await s.menu(s.stars()[5]); await s.run(0.1); /* before the card has put it on the field */ await swap(4); await s.click('full'); await s.run(1); await s.menu(s.plain()[4]); await s.run(4); await swap(4); await s.click('next'); await s.run(3);
   };
   const ROUNDS = {
     playing: async (s, game, whole) => {
@@ -95,11 +100,8 @@ async () => { const free = await window.hold?.(); /* no rebuild meanwhile */ con
       for (const [k, t] of [['ArrowRight', 0.1], ['ArrowRight', 0.1], ['ArrowRight', 4], ['ArrowLeft', 0.1], ['Enter', 3], ['Home', 4], ['PageDown', 0.2], ['PageDown', 4], ['End', 4], ['PageUp', 4], ['Space', 0.5], ['Space', 0.5]]) { await s.key(k); await s.run(t); } await s.slide(0.3, 0.6); await s.run(3);
       await s.click('share'); await s.run(2.5); s.refuse(); await s.click('share'); await s.run(5.5);
     },
-    quality: async (s, game, _, query = { game }, how) => {
-      const swap = async (t) => { await s.click('quality'); await s.again(); await s.run(t); }; await s.open(query, how); await s.run(6); await swap(3); await s.click('play'); await s.seek(0.6); await s.run(0.2); await swap(1); await s.focus(''); await s.key('Space'); await s.run(1);
-      await s.menu(s.stars()[3]); await s.run(1); await swap(4); await s.menu(s.stars()[5]); await s.run(0.1); /* before the card has put it on the field */ await swap(4); await s.click('full'); await s.run(1); await s.menu(s.plain()[4]); await s.run(4); await swap(4); await s.click('next'); await s.run(3);
-    },
-    blocked: (s, game) => ROUNDS.quality(s, game, undefined, { game, q: 'low' }, { nothing: true }),
+    quality: (s, game) => changes(s, { game }),
+    blocked: (s, game) => changes(s, { game, q: 'low' }, { nothing: true }),
     slow: async (s, game) => {
       const each = 1000 / 18; await s.open({ game }, { quality: 'high' }); await s.run(3); await s.focus(''); await s.run(2.3, { each }); await s.run(2.5); await s.focus(''); await s.run(3.6, { each }); await s.again(); await s.run(3); await s.run(6); await s.focus(''); await s.run(8, { each }); await s.run(1);
     },
