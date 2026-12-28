@@ -11,6 +11,8 @@ export const SIDES = ['Left', 'Right'] as const;
 const FPS = 60;
 /** The lowest a fielder gets for a ball on the ground: hips down in metres, back forward in radians. */
 const SINK = 0.4, BEND = 0.55;
+/** In the recording of `hit_single` his top hand rolls over the bat all at once, in the frame after `at`. Here it takes him from one of these frames to the other. */
+const ROLL = { from: 64, at: 71, to: 80 };
 /** How far a neck turns to either side of the chest, and up, in radians. */
 export const NECK = { round: 1.4, up: 0.6 };
 /** Bones that take a share of another's turn, by which the catcher's guards bend without being bent (their bones are JOINTS in guards.py): two lames over the knee, a cap on the shoulder. */
@@ -64,6 +66,12 @@ const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 
 
 /** Moves a point of a mesh as far as the morphs that are on say: his build, his face, and clothes lying flat under a catcher's guards. */
 const morph = (v: THREE.Vector3, i: number, morphs: (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[], on: number[]) => { for (let k = 0; k < morphs.length; k++) if (on[k]) { v.x += morphs[k].getX(i) * on[k]; v.y += morphs[k].getY(i) * on[k]; v.z += morphs[k].getZ(i) * on[k]; } };
+
+/** From how a left hand is held to one turned over, `w` (0-1) of the way, always round to the same side of the forearm, even when that is the longer way. */
+const through = (from: THREE.Quaternion, to: THREE.Quaternion, w: number) => {
+  const a = new THREE.Vector4(...from.toArray()).multiplyScalar(from.w < 0 ? -1 : 1), b = new THREE.Vector4(...to.toArray()).multiplyScalar(to.w < to.y ? -1 : 1) /* a quaternion and its negative are the same turn, but not the same way there: take the one nearer to a quarter turn palm down, which he is never far from */, far = Math.acos(THREE.MathUtils.clamp(a.dot(b), -1, 1));
+  return far < 1e-3 ? to : from.set(...a.multiplyScalar(Math.sin((1 - w) * far)).addScaledVector(b, Math.sin(w * far)).toArray()).normalize();
+};
 
 export class Player {
   root = new THREE.Group();
@@ -172,7 +180,9 @@ export class Player {
   show(mesh: string, on: boolean) { if (this.worn.has(mesh)) return; const m = this.meshes.get(mesh); if (m) m.visible = on; }
 
   /** Deterministic pose: clip at source frame, optionally cross-faded with another. */
-  pose(clip: string, frame: number, clip2?: string, frame2 = 0, w2 = 0) {
+  pose(clip: string, frame: number, clip2?: string, frame2 = 0, w2 = 0) { this.play(clip, frame, clip2, frame2, w2); if (clip === 'hit_single' && frame > ROLL.from && frame < ROLL.to) this.rollOver(frame); }
+  /** The recording as it is. */
+  private play(clip: string, frame: number, clip2?: string, frame2 = 0, w2 = 0) {
     if (!this.fused) this.fuse();
     // The mixer skips unchanged tracks, so undo any lean before it runs.
     for (const [b, m] of this.leaned.reverse()) m.decompose(b.position, b.quaternion, b.scale);
@@ -182,6 +192,16 @@ export class Player {
     if (clip2 && w2 > 0) set(clip2, frame2, w2);
     if (w2 < 1) { const a = this.actions.get(clip)!; if (clip2 !== clip) set(clip, frame, 1 - w2); else a.weight = 1; }
     this.mixer.update(0);
+  }
+  private static roll?: THREE.Quaternion;
+  /** Spread the jump of his top hand over ROLL, at a frame in there: it turns about the middle of its palm, so that it stays on the bat. */
+  private rollOver(frame: number) {
+    const hand = this.bones.get('RightHand')!, bat = this.bones.get('Bat')!, onBat = (f: number) => { this.play('hit_single', f); this.begin(); return this.rot(bat).invert().multiply(this.rot(hand)); };
+    if (!Player.roll) { const was = onBat(ROLL.at); Player.roll = onBat(ROLL.at + 1).multiply(was.invert()); this.play('hit_single', frame); }
+    // ahead of the recording until it jumps, behind it from then on
+    const k = THREE.MathUtils.smoothstep(frame, ROLL.from, ROLL.to) - THREE.MathUtils.clamp(frame - ROLL.at, 0, 1); this.begin();
+    const held = this.rot(bat), turn = new THREE.Quaternion().slerp(k < 0 ? Player.roll.clone().invert() : Player.roll, Math.abs(k)).premultiply(held).multiply(held.clone().invert()), goal = turn.clone().multiply(this.rot(hand));
+    const wrist = this.at(hand), palm = wrist.clone().lerp(this.at(this.bones.get('RightHandMiddle1')!), 0.85) /* as in fix_grip, build_player.py */; this.reach('Right', wrist.sub(palm).applyQuaternion(turn).add(palm).applyMatrix4(this.root.matrixWorld), 1); this.begin(); this.orient(hand, goal, 1);
   }
   /** Fade the current pose toward another one. */
   blendTo(clip: string, frame: number, w: number) {
@@ -215,10 +235,10 @@ export class Player {
   }
   /** Pull a wrist toward a world point. */
   reach(side: 'Left' | 'Right', target: THREE.Vector3, w: number) { if (w >= 0.001) this.bend(side + 'Arm', side + 'ForeArm', side + 'Hand', target, w); }
-  /** Pose his glove arm with `act`, but only `w` (0-1) of the way there from how it is now: joint by joint, so that it goes smoothly however far apart the two are. */
-  partly(w: number, act: () => void) {
+  /** Pose his glove arm with `act`, but only `w` (0-1) of the way there from how it is now: joint by joint, so that it goes smoothly however far apart the two are. `palmDown` is for one that ends about half a turn round from his forearm: it always goes there the same way, or it would snap over when the other way gets shorter. */
+  partly(w: number, act: () => void, palmDown = false) {
     const arm = ['LeftArm', 'LeftForeArm', 'LeftHand'].map((n) => this.bones.get(n)!), was = arm.map((b) => b.quaternion.clone()); act();
-    arm.forEach((b, i) => b.quaternion.copy(was[i].slerp(b.quaternion, w))); this.root.updateWorldMatrix(true, true);
+    arm.forEach((b, i) => b.quaternion.copy(palmDown && i === 2 ? through(was[i], b.quaternion, w) : was[i].slerp(b.quaternion, w))); this.root.updateWorldMatrix(true, true);
   }
   /** Put a foot (its ankle) at a world point, turned by `yaw` from where the pose has it pointing. `soft` (0-1) keeps the knee from snapping straight at full stretch. */
   place(side: 'Left' | 'Right', ankle: THREE.Vector3, yaw: number, soft = 0) {
@@ -276,7 +296,7 @@ export class Player {
     this.begin(); const turn = this.facing(normal, fingers), size = new THREE.Vector3().setFromMatrixScale(this.rel(this.bones.get('LeftHand')!)).x;
     this.fingertips ??= this.reachOfGlove(new THREE.Vector3(0, -1, 0).applyQuaternion(turn.clone().invert())); // he always turns it the same way, so once is enough
     const pocket = this.hollow!.position.clone().applyQuaternion(turn).multiplyScalar(size).applyMatrix4(this.root.matrixWorld.clone().setPosition(0, 0, 0)), CLEAR = 0.004, BEHIND = 0.1;
-    const wrist = new THREE.Vector3(at.x - pocket.x, this.fingertips * size + CLEAR, at.z - pocket.z).addScaledVector(ahead, -BEHIND); depth ??= this.depthFor(wrist); this.stoop(depth * w); this.reach('Left', wrist, w); this.palm('Left', normal, fingers, w); return depth;
+    const wrist = new THREE.Vector3(at.x - pocket.x, this.fingertips * size + CLEAR, at.z - pocket.z).addScaledVector(ahead, -BEHIND); depth ??= this.depthFor(wrist); this.stoop(depth * w); this.partly(w, () => { this.reach('Left', wrist, 1); this.palm('Left', normal, fingers, 1); }, true); return depth;
   }
   /** How far down, 0-1, his glove arm gets to a point. */
   private depthFor(wrist: THREE.Vector3) {
