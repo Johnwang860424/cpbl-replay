@@ -6,16 +6,16 @@ const Q = Math.PI / 4, S = Math.SQRT1_2;
 /** The batter's boxes: from the middle of the plate to the lines beside it, and from its back corner to the ones in front of and behind him (z, metres). */
 export const BOX = { near: 0.37, far: 1.59, front: -1.13, back: 0.7 };
 
-/** Width of the chalk lines. */
-export const CHALK = 0.1;
+/** Width of the chalk lines, and how far to the side of home and in front of it the foul lines start. */
+export const CHALK = 0.1, FOUL_START = 1.1;
 /** The square of ground that is drawn, and lit by Blender: its corner toward left field, and its side. */
 export const GROUND = { x0: -75, z0: -130, span: 150 };
 /** Width of the warning track, and how high the wall is between the foul poles and round the rest. */
 export const TRACK = 4.2, WALL = { fence: 2.6, foul: 1.5 };
 /** From home to the wall along the foul lines and to centre field. */
-export const LINE = 99, CENTRE = 122;
+export const FENCE = { line: 99, centre: 122 };
 /** Outfield fence distance. */
-export function fenceR(a: number) { return LINE + (CENTRE - LINE) * Math.pow(Math.max(0, Math.cos(a * 2)), 0.8 + 0.4 * Math.abs(a)); }
+export function fenceR(a: number) { return FENCE.line + (FENCE.centre - FENCE.line) * Math.pow(Math.max(0, Math.cos(a * 2)), 0.8 + 0.4 * Math.abs(a)); }
 
 /**
  * Playing-area outline as one closed curve, offset along its normals so seating rows stay
@@ -30,7 +30,7 @@ const outline = (() => {
   const left = half.slice(1).reverse().map((p) => new THREE.Vector3(-p.x, 0, p.z));
   const curve = new THREE.CatmullRomCurve3([...half, new THREE.Vector3(0, 0, 19.2), ...left], true, 'centripetal');
   const M = 1600, pts = curve.getSpacedPoints(M);
-  let pole = 0, best = 1e9; for (let i = 0; i < M / 2; i++) { const d = Math.hypot(pts[i].x - LINE * S, pts[i].z + LINE * S); if (d < best) { best = d; pole = i / M; } }
+  let pole = 0, best = 1e9; for (let i = 0; i < M / 2; i++) { const d = Math.hypot(pts[i].x - FENCE.line * S, pts[i].z + FENCE.line * S); if (d < best) { best = d; pole = i / M; } }
   return { pts, pole, M };
 })();
 /** Base point and outward unit normal at angle a. */
@@ -56,7 +56,7 @@ export const TIERS: Tier[] = [{ g: 1.2, y: 2.5, rows: 24, rise: 0.42 }, { g: 20.
 export const EYE = 0.115;
 export const PORTAL = { row0: 12, row1: 16, half: 1.35 };
 
-/** The aisles are laid out along a line this far behind the wall, and half as wide as this. */
+/** How far behind the wall the line is along which the aisles are spaced, and half the width of an aisle. */
 export const AISLE = { back: 10, half: 0.6 };
 /** Aisle bearings, about every 12 m; every third one in the lower deck has a tunnel. */
 export function aisles() {

@@ -117,7 +117,7 @@ export function planBall(pa: PA): BallPlan {
   const land = dir.clone().multiplyScalar(r), hang = pa.traj === 'L' ? Math.max(0.5, r / 36) : pa.traj === 'P' ? 3.6 : 2.5 + r / 45;
   const extra = { '2B': 9, '3B': 14, IHR: 18 }[pa.result] ?? 0, roll = (pa.traj === 'L' ? 3 + r * 0.09 : 2 + r * 0.045) + (outfield ? extra : 0);
   let pick = dir.clone().multiplyScalar(r + roll), wall: THREE.Vector3 | null = null, dist = roll;
-  if (r + roll > wallR - 0.4) { wall = dir.clone().multiplyScalar(wallR - 0.15); pick = dir.clone().multiplyScalar(wallR - 4.2).add(flat(-dir.z, dir.x).multiplyScalar(jitter(pa.i + 5) * 5)); dist = wallR - r + 4; }
+  if (r + roll > wallR - 0.4) { wall = dir.clone().multiplyScalar(wallR - 0.15); pick = dir.clone().multiplyScalar(wallR - 4.2).add(flat(-dir.z, dir.x).multiplyScalar(jitter(pa.i + 5) * 5)); dist = wallR - r + 4; } // comes back some 4 m off the wall
   // a hit has to look like one: bring it down before anybody could have run under it
   const spot = SPOTS[nearest(land, outfield)], soon = REACT + Math.hypot(land.x - spot[1], land.z - spot[2]) / 6.4, fall = THREE.MathUtils.clamp(soon, Math.max(0.45, r / 42), hang);
   return finish({ grounder: false, homer, land, hang: fall, pick, rest: fall + 0.6 + dist / 9, wall }, outfield);

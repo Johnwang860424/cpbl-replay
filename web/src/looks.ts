@@ -15,7 +15,7 @@ const HAIR = ['#0d0b0a', '#14100d', '#1d1510', '#2a1c13'];
 /** `salt` comes from look-salts.json (pipeline/assign-looks.mjs), which keeps team-mates apart. */
 export function lookFor(name: string, salt = 0): Look {
   const r = rng(hash(`look:${salt}:${name}`)), pick = <T,>(a: T[]) => a[Math.floor(r() * a.length)], span = (a: number, b: number) => a + (b - a) * r();
-  const style = r(); // facial hair: two in five are clean-shaven
+  const style = r(); // facial hair: two draws in five are clean-shaven, but only one player in five, as the salts are chosen to tell team-mates apart
   const [beard, stache, goatee] = style < 0.4 ? [0, 0, 0] : style < 0.58 ? [span(0.16, 0.34), 0.25, 0.25] : style < 0.7 ? [0.1, span(0.7, 0.95), 0] : style < 0.84 ? [0.14, 0.8, 0.9] : style < 0.92 ? [0.08, 0.1, 0.9] : [span(0.62, 0.85), 0.8, 0.8];
   return {
     skin: pick(SKIN), hair: pick(HAIR), beard, stache, goatee, brow: span(-0.75, 0.9), scalp: pick([0, 0, 0.35, 0.6]), sideburn: pick([0, 0.5, 0.85]), height: span(0.955, 1.045),

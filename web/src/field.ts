@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BAG, BASE, BASES, DIRT, MOUND_H, MOUND_Z, moundHeight, PATH, PLATE, PLATE_Z, RUBBER } from './diamond';
-import { BOX, CHALK, edge, GROUND, LINE, TRACK } from './outline';
+import { BOX, CHALK, edge, FENCE, FOUL_START, GROUND, TRACK } from './outline';
 
 /** A square of ground: its corner toward left field, and its side. */
 type Square = typeof GROUND;
@@ -41,7 +41,7 @@ function fieldTexture(size: number, { x0, z0, span }: Square) {
   for (const grow of [0.5, -TRACK]) { for (let i = 0; i <= 400; i++) { const a = -Math.PI + (i / 400) * 2 * Math.PI, p = edge(a, grow); if (i) g.lineTo(X(p.x), Z(p.z)); else g.moveTo(X(p.x), Z(p.z)); } g.closePath(); }
   g.fill('evenodd');
   g.save();
-  g.beginPath(); g.moveTo(X(0), Z(1.2)); g.lineTo(X(60), Z(-58.8)); g.lineTo(X(60), Z(GROUND.z0)); g.lineTo(X(-60), Z(GROUND.z0)); g.lineTo(X(-60), Z(-58.8)); g.closePath(); g.clip();
+  const far = 60; g.beginPath(); g.moveTo(X(0), Z(DIRT.back)); g.lineTo(X(far), Z(DIRT.back - far)); g.lineTo(X(far), Z(GROUND.z0)); g.lineTo(X(-far), Z(GROUND.z0)); g.lineTo(X(-far), Z(DIRT.back - far)); g.closePath(); g.clip();
   g.beginPath(); g.arc(X(0), Z(MOUND_Z), DIRT.infield * k, 0, 7); g.fillStyle = dirt; g.fill();
   g.restore();
   const w = DIRT.path; g.fillStyle = dirt; g.beginPath(); g.moveTo(X(0), Z(w)); g.lineTo(X(BASE + w), Z(-BASE)); g.lineTo(X(BASE), Z(-BASE - w)); g.lineTo(X(0), Z(-w)); g.lineTo(X(-BASE), Z(-BASE - w)); g.lineTo(X(-BASE - w), Z(-BASE)); g.closePath(); g.fill();
@@ -57,8 +57,8 @@ function fieldTexture(size: number, { x0, z0, span }: Square) {
   noise(g, size, 16);
   // chalk
   g.strokeStyle = g.fillStyle = '#d8d5ca'; g.lineWidth = Math.max(1.5, CHALK * k);
-  const pole = LINE * Math.SQRT1_2; for (const s of [-1, 1]) {
-    g.beginPath(); g.moveTo(X(s * 1.1), Z(-1.1)); g.lineTo(X(s * pole), Z(-pole)); g.stroke();
+  const pole = FENCE.line * Math.SQRT1_2; for (const s of [-1, 1]) {
+    g.beginPath(); g.moveTo(X(s * FOUL_START), Z(-FOUL_START)); g.lineTo(X(s * pole), Z(-pole)); g.stroke();
     g.strokeRect(X((s * (BOX.near + BOX.far)) / 2) - ((BOX.far - BOX.near) / 2) * k, Z(BOX.front), (BOX.far - BOX.near) * k, (BOX.back - BOX.front) * k);
   }
   t.needsUpdate = true;
