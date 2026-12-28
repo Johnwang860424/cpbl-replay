@@ -1,5 +1,4 @@
 import bpy, sys, glob, os
-from mathutils import Vector
 D, out = sys.argv[sys.argv.index("--")+1:]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.fbx(filepath=D+"/player.fbx")
@@ -9,8 +8,6 @@ for i in bpy.data.images: print("IMG", i.name, tuple(i.size), bool(i.packed_file
 arm=[o for o in bpy.data.objects if o.type=="ARMATURE"][0]
 print([b.name for b in arm.data.bones][:12])
 
-from mathutils import Matrix
-import bpy
 sc=bpy.context.scene
 for f in sorted(glob.glob(D+"/*.fbx")):
     if f.endswith("player.fbx"): continue
@@ -32,9 +29,6 @@ for f in sorted(glob.glob(D+"/*.fbx")):
         print("  ",i+s,"hip",fmt(tr["Hips"][i]),"R",fmt(tr["RightHand"][i]),"L",fmt(tr["LeftHand"][i]),"LF",fmt(tr["LeftFoot"][i]),"RF",fmt(tr["RightFoot"][i]))
     for o in set(bpy.data.objects)-before: bpy.data.objects.remove(o)
 # still of the character parts
-for o in list(bpy.data.objects):
-    if o.type=="MESH" and o.name in("Ch38_Shirt","Ch38_Shorts"): 
-        pass
 sc.render.engine="BLENDER_WORKBENCH"; sc.display.shading.color_type="TEXTURE"
 sc.render.resolution_x=700; sc.render.resolution_y=900
 cam=bpy.data.objects.new("c",bpy.data.cameras.new("c")); sc.collection.objects.link(cam); sc.camera=cam

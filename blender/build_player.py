@@ -5,21 +5,22 @@ blender -b --python blender/build_player.py -- <assets/mixamo> <out.glb> [previe
 Every garment and prop is skinned to one armature, so the web app only toggles meshes.
 UV0 = original atlas (normal map), UV1 on the jersey = planar front|back atlas for lettering.
 """
-import bpy, bmesh, sys, os, math
+import bpy, bmesh, json, sys, os, math
 from mathutils import Vector, Matrix, Quaternion
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gear
 import guards
+from pictures import bump, ramp, wearing
 from rig import (PFX, SRC, W, activate, arm, bind_world, bone_world, copy_weights, duplicate, edit_world, material, mesh_object, part,
                  scene, set_material, skin_rigid, smooth, world_bvh)
 
 OUT, *REST = sys.argv[sys.argv.index("--") + 2:]
 PREVIEW = REST[0] if REST else None
-CLIPS = ["pitch_a", "pitch_b", "bat_idle", "swing_miss", "hit_single", "hit_double", "hit_hr",
+CLIPS = ["pitch_b", "bat_idle", "swing_miss", "hit_single", "hit_double", "hit_hr",
          "catcher", "field_idle", "sprint", "victory",
-         "sit_clap", "umpire", "scoop", "run_pickup", "slide", "catch_high", "bunt"]
+         "sit_clap", "umpire", "scoop", "run_pickup", "catch_high", "bunt"]
 BATTING = {"bat_idle", "swing_miss", "hit_single", "hit_double", "hit_hr", "bunt"}
 
 
@@ -166,9 +167,9 @@ set_material(pants, M_PANTS)
 
 def sew(o, seam):
     """Join each leg to the shorts at height `seam`, then relax shape and skin weights across the join so no line shows."""
-    bm = bmesh.new(); bm.from_mesh(o.data); mw, inv = o.matrix_world, o.matrix_world.inverted()
+    bm = bmesh.new(); bm.from_mesh(o.data); mw = o.matrix_world
     z = lambda v: (mw @ v.co).z
-    # legs reach up under the shorts: cut them off just below the hem. Only their rings are quads' columns of SEG.
+    # The legs reach up under the shorts: cut them off just below the hem. They are the two pieces that go down past the knee.
     legs_ = [i for i in islands(bm) if min(z(v) for v in i) < knee_z]
     assert len(legs_) == 2, [len(i) for i in legs_]
     bmesh.ops.delete(bm, geom=[v for i in legs_ for v in i if z(v) > seam - 0.006], context="VERTS")
@@ -308,12 +309,8 @@ def crop(img, name, data):
     return im
 
 
-M_SKIN = material("skin", (1, 1, 1), 0.6)
-nt = M_SKIN.node_tree; bsdf = nt.nodes["Principled BSDF"]
-tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = crop(src_img["BSDF_PRINCIPLED.Base Color"], "skin_color", False)
-nt.links.new(tex.outputs[0], bsdf.inputs["Base Color"])
-ntx = nt.nodes.new("ShaderNodeTexImage"); ntx.image = crop(src_img["NORMAL_MAP.Color"], "skin_normal", True)
-nm_ = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(ntx.outputs[0], nm_.inputs["Color"]); nt.links.new(nm_.outputs[0], bsdf.inputs["Normal"])
+sk = crop(src_img["BSDF_PRINCIPLED.Base Color"], "skin_color", False)
+M_SKIN = wearing("skin", sk, crop(src_img["NORMAL_MAP.Color"], "skin_normal", True), 0.6)
 uvd = body.data.uv_layers[0].data
 buf = np.empty(len(uvd) * 2, np.float32); uvd.foreach_get("uv", buf); buf = buf.reshape(-1, 2)
 assert buf[:, 0].min() > U0 - 0.02 and buf[:, 1].min() > V0 - 0.02, (buf.min(0))
@@ -346,22 +343,20 @@ for t in body.data.loop_triangles:
     m = (a > -0.08) & (b > -0.08) & (c > -0.08)
     pos[Y[m].astype(int), X[m].astype(int)] = a[m][:, None] * P3[0] + b[m][:, None] * P3[1] + c[m][:, None] * P3[2]
 ok = ~np.isnan(pos[..., 0]); px, py, pz = (np.nan_to_num(pos[..., i], nan=9.0) for i in range(3)); ax_ = np.abs(px)
-st = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
-g = lambda x, m, w: np.exp(-((x - m) / w) ** 2)
 MZ = 1.572                                      # mouth line
-front = st(0.03, -0.02, py)
-lips = np.exp(-((px / 0.030) ** 2 + ((pz - MZ) / 0.0105) ** 2) ** 2) * st(-0.09, -0.11, py)
+front = ramp(0.03, -0.02, py)
+lips = np.exp(-((px / 0.030) ** 2 + ((pz - MZ) / 0.0105) ** 2) ** 2) * ramp(-0.09, -0.11, py)
 cheek_line = 1.548 + 0.062 * np.clip((ax_ - 0.028) / 0.05, 0, 1) ** 1.25    # beard rises toward the ears
-beard = st(0.010, -0.004, pz - cheek_line) * st(1.488, 1.512, pz) * front
-beard = np.maximum(beard, st(0.020, 0.012, ax_ - 0.0) * st(1.60, 1.585, pz) * st(1.49, 1.51, pz) * front) * (1 - lips)
-stache = g(pz, MZ + 0.0165 - 0.10 * ax_, 0.0068) * st(0.040, 0.030, ax_) * st(-0.085, -0.10, py) * (1 - 0.35 * g(px, 0, 0.004))
-goatee = np.exp(-((px / 0.025) ** 2 + ((pz - 1.543) / 0.0165) ** 2) ** 2) * st(-0.08, -0.10, py) * (1 - lips)
+beard = ramp(0.010, -0.004, pz - cheek_line) * ramp(1.488, 1.512, pz) * front
+beard = np.maximum(beard, ramp(0.020, 0.012, ax_ - 0.0) * ramp(1.60, 1.585, pz) * ramp(1.49, 1.51, pz) * front) * (1 - lips)
+stache = bump(pz - (MZ + 0.0165 - 0.10 * ax_), 0.0068) * ramp(0.040, 0.030, ax_) * ramp(-0.085, -0.10, py) * (1 - 0.35 * bump(px, 0.004))
+goatee = np.exp(-((px / 0.025) ** 2 + ((pz - 1.543) / 0.0165) ** 2) ** 2) * ramp(-0.08, -0.10, py) * (1 - lips)
 arch = 1.6665 + 0.0065 * np.sin(np.clip((ax_ - 0.012) / 0.046, 0, 1) * 2.3)
-brow = g(pz, arch, 0.0052) * st(0.010, 0.016, ax_) * st(0.062, 0.052, ax_) * st(-0.05, -0.075, py)
-side = st(0.076, 0.082, ax_) * st(-0.055, -0.045, py) * st(-0.012, -0.022, py) * st(1.60, 1.612, pz) * st(1.70, 1.68, pz)
+brow = bump(pz - arch, 0.0052) * ramp(0.010, 0.016, ax_) * ramp(0.062, 0.052, ax_) * ramp(-0.05, -0.075, py)
+side = ramp(0.076, 0.082, ax_) * ramp(-0.055, -0.045, py) * ramp(-0.012, -0.022, py) * ramp(1.60, 1.612, pz) * ramp(1.70, 1.68, pz)
 # The source picture has dark rings painted round the eyes and down beside the bridge of the nose. The scene lights the
 # face already, so lift those to the tone of the cheek: divide out the broad shading, keep the fine detail.
-sk = tex.image; arr = np.empty(SKIN * SKIN * 4, np.float32); sk.pixels.foreach_get(arr); arr = arr.reshape(SKIN, SKIN, 4)
+arr = np.empty(SKIN * SKIN * 4, np.float32); sk.pixels.foreach_get(arr); arr = arr.reshape(SKIN, SKIN, 4)
 up = lambda a: np.repeat(np.repeat(a, SKIN // RES, 0), SKIN // RES, 1)
 
 
@@ -376,10 +371,10 @@ eye_x = float(np.mean(np.abs([(part["Eyelashes"].matrix_world @ v.co).x for v in
 print("KEY eye x", round(eye_x, 4), "z", round(eye_z, 4))
 socket = np.exp(-(((ax_ - eye_x) / 0.030) ** 2 + ((pz - eye_z + 0.008) / 0.022) ** 2) ** 2)
 bridge = np.exp(-(((ax_ - 0.012) / 0.014) ** 2 + ((pz - eye_z + 0.012) / 0.03) ** 2) ** 2)
-ring = np.maximum(socket, bridge) * st(-0.05, -0.075, py) * (1 - np.clip(brow, 0, 1)) * ok
-face_ = ok * st(-0.05, -0.075, py) * (1 - np.clip(brow * 1.5, 0, 1)) * st(1.585, 1.60, pz) * st(1.69, 1.68, pz)
-lum = arr[..., :3].mean(2); dark = up(ok) * st(0.42, 0.28, lum)                       # the rim of the eye openings spills onto the lids
-clean = up(face_) * (lum > 0.36); cheek_ = up(g(ax_, 0.045, 0.012) * g(pz, 1.618, 0.010) * ok * front)
+ring = np.maximum(socket, bridge) * ramp(-0.05, -0.075, py) * (1 - np.clip(brow, 0, 1)) * ok
+face_ = ok * ramp(-0.05, -0.075, py) * (1 - np.clip(brow * 1.5, 0, 1)) * ramp(1.585, 1.60, pz) * ramp(1.69, 1.68, pz)
+lum = arr[..., :3].mean(2); dark = up(ok) * ramp(0.42, 0.28, lum)                       # the rim of the eye openings spills onto the lids
+clean = up(face_) * (lum > 0.36); cheek_ = up(bump(ax_ - 0.045, 0.012) * bump(pz - 1.618, 0.010) * ok * front)
 tone_ = (arr[..., :3] * cheek_[..., None]).sum((0, 1)) / cheek_.sum(); print("KEY cheek tone", tone_.round(3))
 for c_ in range(3):
     broad = soften(arr[..., c_], 9, clean.astype(np.float32) + 1e-6)
@@ -387,7 +382,7 @@ for c_ in range(3):
     w_ = soften(up(ring), 4, np.ones((SKIN, SKIN), np.float32)); own = arr[..., c_] * (1 - dark * w_) + broad * 0.9 * dark * w_   # lashes keep a soft line
     arr[..., c_] = np.clip(own * (1 + (gain - 1) * w_ * (1 - 0.25 * dark)), 0, 1)
 sk.pixels.foreach_set(arr.ravel()); sk.update(); sk.pack()
-scalp = np.maximum(st(1.688, 1.712, pz), st(-0.01, 0.018, py) * st(1.57, 1.60, pz))
+scalp = np.maximum(ramp(1.688, 1.712, pz), ramp(-0.01, 0.018, py) * ramp(1.57, 1.60, pz))
 mask = np.zeros((RES, RES * 2, 4), np.float32); mask[..., 3] = 1
 for i, ch in enumerate((beard, stache, goatee)):
     mask[:, :RES, i] = ch * ok
@@ -469,8 +464,8 @@ bpy.ops.object.mode_set(mode="EDIT")
 eb = arm.data.edit_bones.new("Bat")
 eb.head = W.inverted() @ Vector((0, 0, 0)); eb.tail = W.inverted() @ Vector((0, 0, 0.3)); eb.roll = 0
 bpy.ops.object.mode_set(mode="OBJECT")
-profile = [(0, 0), (0.024, 0.002), (0.025, 0.012), (0.014, 0.026), (0.0125, 0.06), (0.013, 0.26), (0.0165, 0.4),
-           (0.025, 0.55), (0.0315, 0.66), (0.033, 0.78), (0.032, 0.835), (0.024, 0.853), (0, 0.856)]
+# its outline, shared with the page: radius and distance from the end of the handle, metres
+profile = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../web/src/bat.json")))
 bm = bmesh.new(); seg = 20
 rings = [[bm.verts.new((r * math.cos(2 * math.pi * s / seg), r * math.sin(2 * math.pi * s / seg), z)) for s in range(seg)] for r, z in profile]
 for a, b in zip(rings, rings[1:]):
@@ -585,7 +580,6 @@ def fix_grip(clip):
         c = arm.pose.bones[PFX + side + "Hand"].constraints.new("COPY_ROTATION"); c.target = em
         cons.append((arm.pose.bones[PFX + side + "Hand"], c))
     names = [PFX + sd + b for sd in ("Left", "Right") for b in ("Arm", "ForeArm", "Hand")]
-    dg = bpy.context.evaluated_depsgraph_get()
     baked = []
     for f in range(s, e + 1):
         scene.frame_set(f)
@@ -627,10 +621,9 @@ def fix_grip(clip):
     for side in ("Left", "Right"):
         tip = world_pose(side + "HandMiddle4").translation if PFX + side + "HandMiddle4" in arm.pose.bones else world_pose(side + "HandMiddle3").translation
         print("curl", side, round((tip - world_pose(side + "HandMiddle1").translation).length, 3))
-    rot_w = W.to_quaternion(); scl = W.to_scale().x
+    rot_w = W.to_quaternion()
     for f, m in bat_keys:
         loc, q, _ = m.decompose()
-        local = Matrix.LocRotScale(W.inverted() @ loc, rot_w.inverted() @ q, None)
         # bone rest points up in world; express pose relative to it
         base = rest.copy()
         up = (rot_w @ base.to_quaternion())
@@ -648,7 +641,7 @@ def fix_grip(clip):
         print("   ", s + i, tuple(round(x, 2) for x in tip[i]), round(sp[min(i, n - 2)], 1))
 
 
-for c in ("umpire", "scoop", "run_pickup", "slide", "catch_high"):
+for c in ("umpire", "scoop", "run_pickup", "catch_high"):
     use(actions[c]); s, e = (int(x) for x in actions[c].frame_range)
     print("KEY", c, s, e)
     for f in range(s, e + 1, max(1, (e - s) // 12)):

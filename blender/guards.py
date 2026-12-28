@@ -43,6 +43,11 @@ def made(name, at, parts):
     objs = [mesh_object(name, [at + v * 0.01 for v in m.verts], m.faces, mat) for m, mat in parts if m.verts]; return join(objs, name)
 
 
+def beside(grid):
+    """The mean of the four neighbours of every value in a grid; one past the edge counts as the one at it."""
+    g = np.pad(grid, 1, "edge"); return (g[:-2, 1:-1] + g[2:, 1:-1] + g[1:-1, :-2] + g[1:-1, 2:]) / 4
+
+
 # ------------------------------------------------------------------ chest
 class Chest(Sheet):
     """Stiff cushions over the shirt, from the collarbones to the belly."""
@@ -57,9 +62,9 @@ class Chest(Sheet):
             far.append(row)
         far = np.array(far); far[self.lows > -3] = np.maximum(far[self.lows > -3], 9.0)
         for _ in range(14):                                    # a shell bridges the folds and hollows of the shirt
-            soft = np.pad(far, 1, "edge"); far = np.maximum(far, (soft[:-2, 1:-1] + soft[2:, 1:-1] + soft[1:-1, :-2] + soft[1:-1, 2:]) / 4)
+            far = np.maximum(far, beside(far))
         for _ in range(4):
-            soft = np.pad(far, 1, "edge"); far = (soft[:-2, 1:-1] + soft[2:, 1:-1] + soft[1:-1, :-2] + soft[1:-1, 2:]) / 4
+            far = beside(far)
         self.far = far; half = rounded(OUTLINE + tuple((-d, z) for d, z in OUTLINE[-2::-1]), 0); self.outline = half
         self.seams = [np.concatenate([np.linspace(a, b, 9) for a, b in zip(s, s[1:])]) * (self.per_degree, 1) for s in SEAMS]
 
@@ -132,7 +137,7 @@ def chest_guard(jersey, dark):
             most = max(h for h, _ in line); outer.append([((mid + aside * u * 0.029 - front) * 100, d, max(h, most - 1.6) + la + (lb - la) * f, u) for h, u in line])
         lift = np.array([[q[2] for q in line] for line in outer])
         for _ in range(3):                                     # it lies smooth over the folds, and never lower than they do
-            soft = np.pad(lift, 1, "edge"); lift = np.maximum(lift, (soft[:-2, 1:-1] + soft[2:, 1:-1] + soft[1:-1, :-2] + soft[1:-1, 2:]) / 4)
+            lift = np.maximum(lift, beside(lift))
         closed_plate(yoke, [p + d * (lift[i, c] - deep - 0.35 * abs(u) ** 4) for deep in (0, 1.1) for i, line in enumerate(outer) for c, (p, d, _, u) in enumerate(line)], rows, cols)
         laid(straps, [behind(s * d, z, lift) for d, z, lift in ((143, 1.450, 0.1), (149, 1.425, 0.2), (158, 1.40, 0.6), (168, 1.37, 0.7), (176, 1.335, 0.7))], 1.7, 0.22, steps=4)
         laid(straps, [behind(s * d, z, 0.7) for d, z in ((177, 1.32), (163, 1.27), (146, 1.225), (128, 1.19), (110, 1.17), (92, 1.165), (76, 1.165))], 1.7, 0.22, steps=4)

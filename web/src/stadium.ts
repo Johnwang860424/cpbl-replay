@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MOUND_Z } from './diamond';
-import { EYE, fenceR, seating, WALL, type SeatSpot } from './outline';
+import { EYE, fenceR, RIBBON, seating, WALL, type SeatSpot } from './outline';
 import { FONT } from './lettering';
 import { Player, type Team } from './player';
 
@@ -143,7 +143,7 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
     for (let i = 0; i < 4; i++) { const on = r() > 0.25, sh = g.createLinearGradient(0, 0, 0, 128); sh.addColorStop(0, on ? '#ffdca0' : '#2a3a4c'); sh.addColorStop(1, on ? '#7a5a34' : '#131c26'); g.fillStyle = sh; g.fillRect(i * 256 + 6, 8, 244, 114); g.fillStyle = 'rgba(20,16,14,.8)'; if (on) for (let j = 0; j < 7; j++) { const x = i * 256 + 24 + r() * 210, h = 34 + r() * 22; g.beginPath(); g.arc(x, 122 - h, 7, 0, 7); g.fill(); g.beginPath(); g.roundRect(x - 11, 128 - h, 22, h, 8); g.fill(); } g.fillStyle = 'rgba(190,215,240,.10)'; g.beginPath(); g.moveTo(i * 256 + 40, 8); g.lineTo(i * 256 + 110, 8); g.lineTo(i * 256 + 50, 122); g.lineTo(i * 256 + 6, 122); g.fill(); }
     g.fillStyle = '#2b323d'; for (let i = 0; i <= 8; i++) g.fillRect(i * 128 - 2, 0, 4, 128);
   });
-  const ribbon = (s: string, col: string, bg: string) => tile(canvasTex(2048, 96, (g) => { g.fillStyle = bg; g.fillRect(0, 0, 2048, 96); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = col; let px = 66; do g.font = `800 ${px--}px ${FONT}`; while (g.measureText(s).width > 900); for (const x of [512, 1536]) g.fillText(s, x, 50); g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 96; y += 3) g.fillRect(0, y, 2048, 1); }), 42, 1.4);
+  const ribbon = (s: string, col: string, bg: string) => tile(canvasTex(2048, 96, (g) => { g.fillStyle = bg; g.fillRect(0, 0, 2048, 96); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = col; let px = 66; do g.font = `800 ${px--}px ${FONT}`; while (g.measureText(s).width > 900); for (const x of [512, 1536]) g.fillText(s, x, 50); g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 96; y += 3) g.fillRect(0, y, 2048, 1); }), 42, RIBBON);
   const ribbons = new Map<string, THREE.Texture>(), strip = (text: string, hot: boolean) => { const k = text + hot; if (!ribbons.has(k)) ribbons.set(k, hot ? ribbon(text, '#14213f', '#ffbe0a') : ribbon(text, '#ffd35a', '#0a1430')); return ribbons.get(k)!; };
   const netTex = canvasTex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = 'rgba(8,8,10,.9)'; g.lineWidth = 5; g.strokeRect(0, 0, 64, 64); }); netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping; netTex.repeat.set(14, 14);
   const cv = document.createElement('canvas'); cv.width = 1536; cv.height = 512; const bt = new THREE.CanvasTexture(cv); bt.colorSpace = THREE.SRGBColorSpace; bt.anisotropy = 8; bt.flipY = false;

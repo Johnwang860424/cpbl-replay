@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { BASES, CATCHER, facingOf, FIRST, MOUND_H, moundHeight, PITCHER, PLATE_Z, SPOTS, spotOf, STRIKE, UMPIRE } from './diamond.ts';
+import BAT from './bat.json';
 import { batsLeft, throwsLeft } from './hands';
 import { FONT } from './lettering';
 import { codeOf, type Ev, type Game, type Leg, type PA } from './plan.ts';
@@ -208,7 +209,7 @@ export abstract class Stage {
   protected letGo(at: number, drift: THREE.Vector3, pose: (t: number) => void) {
     const held = (t: number) => { pose(t); this.batter.root.updateWorldMatrix(true, true); const m = this.batter.bone('Bat').matrixWorld, up = V().setFromMatrixColumn(m, 1).normalize(); return { up, from: V().setFromMatrixPosition(m).addScaledVector(up, 0.45) }; }, dt = 1 / 60, was = held(at - dt), { up, from } = held(at);
     const axis = was.up.clone().cross(up), spin = Math.min(9, was.up.angleTo(up) / dt), v = from.clone().sub(was.from).divideScalar(dt).clampLength(0, 3); if (axis.lengthSq() < 1e-10) axis.set(0, 1, 0); axis.normalize();
-    const prof = [[0, 0], [0.025, 0.004], [0.014, 0.026], [0.013, 0.26], [0.025, 0.55], [0.033, 0.78], [0.024, 0.853], [0, 0.856]].map(([x, y]) => new THREE.Vector2(x, y));
+    const prof = BAT.map(([x, y]) => new THREE.Vector2(x, y)); // the outline Blender turns the one in his hands from
     const mesh = new THREE.Mesh(new THREE.LatheGeometry(prof, 18).translate(0, -0.45, 0), this.batter.wood.clone()); mesh.castShadow = true; this.group.add(mesh);
     const flat = V(up.x, 0, up.z); if (flat.lengthSq() < 0.02) flat.set(0.8, 0, 0.6);
     this.drop = { mesh, at, from, q0: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), up), q1: new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), flat.normalize()), drift, axis, spin, v };

@@ -9,7 +9,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from pictures import blur, bump, leaning, noise, pictured, ramp, stitches
-from rig import PFX, Mesh, activate, arm, bone_world, mesh_object, scene, skin_rigid
+from rig import PFX, Mesh, activate, arm, bone_world, mesh_object, scene, skin_rigid, spline
 
 SIZE = 512                        # pixels across one side of the glove
 SQUARE = (SIZE, SIZE)
@@ -251,7 +251,7 @@ def lace(mesh, cup, points, half=LACE, sides=5, steps=5):
     """A strip of rawhide through points of the pattern (u, v, w)."""
     P = np.array(points, float); t = np.linspace(0, len(P) - 1, steps + 1); i = np.clip(t.astype(int), 0, len(P) - 2); f = (t - i)[:, None]
     get = lambda k: P[np.clip(k, 0, len(P) - 1)]; a, b, c, d = get(i - 1), get(i), get(i + 1), get(i + 2)
-    way = 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f ** 2 + (3 * b - a - 3 * c + d) * f ** 3); C = cup(way[:, 0], way[:, 1], way[:, 2])
+    way = spline(a, b, c, d, f); C = cup(way[:, 0], way[:, 1], way[:, 2])
     T = np.gradient(C, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; out = cup(way[:, 0], way[:, 1], way[:, 2] + 0.1) - C
     S = np.cross(T, out); S /= np.maximum(np.linalg.norm(S, axis=1), 1e-6)[:, None]; N = np.cross(S, T); verts, faces, uvs = [], [], []
     for k in range(steps + 1):

@@ -12,6 +12,8 @@ export const CHALK = 0.1, FOUL_START = 1.1;
 export const GROUND = { x0: -75, z0: -130, span: 150 };
 /** Width of the warning track, and how high the wall is between the foul poles and round the rest. */
 export const TRACK = 4.2, WALL = { fence: 2.6, foul: 1.5 };
+/** Height of the LED ribbon on the front of the upper deck. */
+export const RIBBON = 1.4;
 /** From home to the wall along the foul lines and to centre field. */
 export const FENCE = { line: 99, centre: 122 };
 /** Outfield fence distance. */

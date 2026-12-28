@@ -41,7 +41,12 @@ def picture(name, rgb, data):
 
 def pictured(name, color, normal, rough):
     """A material that wears two pictures: its colour, and which way its surface leans."""
+    return wearing(name, picture(name + "_color", color, False), picture(name + "_normal", normal, True), rough)
+
+
+def wearing(name, color, normal, rough):
+    """The same, from images Blender already has."""
     m = material(name, (1, 1, 1), rough); nt = m.node_tree; shader = nt.nodes["Principled BSDF"]
-    tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = picture(name + "_color", color, False); nt.links.new(tex.outputs[0], shader.inputs["Base Color"])
-    tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = picture(name + "_normal", normal, True); nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(tex.outputs[0], nm.inputs["Color"]); nt.links.new(nm.outputs[0], shader.inputs["Normal"])
+    tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = color; nt.links.new(tex.outputs[0], shader.inputs["Base Color"])
+    tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = normal; nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(tex.outputs[0], nm.inputs["Color"]); nt.links.new(nm.outputs[0], shader.inputs["Normal"])
     return m

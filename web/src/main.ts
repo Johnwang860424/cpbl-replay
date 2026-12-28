@@ -61,7 +61,7 @@ const LINES: Record<string, string> = { 中信兄弟: '#c89200', 味全龍: '#e0
 class NoGame extends Error {}
 async function main() {
   // --- progress: files by the byte, then the programs the graphics card has to compile
-  const bar = (k: number) => { $('bar').style.width = `${Math.round(k * 100)}%`; }, sizes: Record<string, [number, number]> = { player: [0, hq ? 5.55e6 : 3.09e6], stadium: [0, hq ? 3.54e6 : 3.22e6] };
+  const bar = (k: number) => { $('bar').style.width = `${Math.round(k * 100)}%`; }, sizes: Record<string, [number, number]> = { player: [0, hq ? 5.26e6 : 2.80e6], stadium: [0, hq ? 3.54e6 : 3.22e6] };
   const got = (k: string) => (e: ProgressEvent) => { beat(); sizes[k] = [e.loaded, e.lengthComputable ? e.total : Math.max(sizes[k][1], e.loaded)]; const v = Object.values(sizes); bar(0.6 * v.reduce((a, x) => a + x[0], 0) / v.reduce((a, x) => a + x[1], 0)); };
   /** Something arrived: index.html says so when nothing has for a while. */
   const beat = (over = false) => { (window as unknown as { __beat(over: boolean): void }).__beat(over); };

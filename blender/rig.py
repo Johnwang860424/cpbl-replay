@@ -17,6 +17,8 @@ arm.name = "Player"
 PFX = arm.data.bones[0].name.split(":")[0] + ":"
 if arm.animation_data:
     arm.animation_data_clear()
+for a in list(bpy.data.actions):      # the pose the figure came in, which would be exported as a clip
+    bpy.data.actions.remove(a)
 W = arm.matrix_world.copy()
 part = {o.name.replace("Ch38_", ""): o for o in bpy.data.objects if o.type == "MESH"}
 
@@ -98,6 +100,11 @@ def join(objs, name):
 def smooth(a, b, x):
     t = max(0.0, min(1.0, (x - a) / (b - a)))
     return t * t * (3 - 2 * t)
+
+
+def spline(a, b, c, d, t):
+    """The point a share t of the way from b to c on a smooth line through a, b, c and d."""
+    return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t ** 2 + (3 * b - a - 3 * c + d) * t ** 3)
 
 
 def world_bvh(o):

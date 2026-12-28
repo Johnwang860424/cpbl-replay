@@ -16,6 +16,7 @@ t0 = time.time()
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 TIERS, TREAD, POR = P["tiers"], P["tread"], P["portal"]
+WALL, GROUND = P["wall"], P["ground"]
 
 
 def srgb(h):
@@ -100,18 +101,20 @@ for t, T in enumerate(TIERS):
     loft(f"Bowl{t}", P["bowl"], prof, CONC, 9)
 end = [(T["g"] + T["rows"] * TREAD, T["y"] + (T["rows"] - 1) * T["rise"]) for T in TIERS]
 # walls
-loft("WallOF", P["fence"], [(0, 0.0), (0, 2.6)], mat("wall", "#17386b"), 16)
-loft("WallFoul", P["foul"], [(0, 0.0), (0, 1.5)], mat("wall", "#17386b"), 16)
-loft("CapOF", P["fence"], [(-0.05, 2.52), (-0.05, 2.64), (0.42, 2.64)], mat("cap", "#e2aa10"), 14)
-loft("CapFoul", P["foul"], [(-0.05, 1.42), (-0.05, 1.54), (0.42, 1.54)], mat("cap", "#e2aa10"), 14)
-loft("LedgeOF", P["fence"], [(0.42, 2.64), (1.2, 2.5)], CONC, 9)
-loft("LedgeFoul", P["foul"], [(0.42, 1.54), (1.2, 1.6)], CONC, 9)
+loft("WallOF", P["fence"], [(0, 0.0), (0, WALL["fence"])], mat("wall", "#17386b"), 16)
+loft("WallFoul", P["foul"], [(0, 0.0), (0, WALL["foul"])], mat("wall", "#17386b"), 16)
+CAP = 0.04      # how far the padding on top sticks up
+loft("CapOF", P["fence"], [(-0.05, WALL["fence"] - 0.08), (-0.05, WALL["fence"] + CAP), (0.42, WALL["fence"] + CAP)], mat("cap", "#e2aa10"), 14)
+loft("CapFoul", P["foul"], [(-0.05, WALL["foul"] - 0.08), (-0.05, WALL["foul"] + CAP), (0.42, WALL["foul"] + CAP)], mat("cap", "#e2aa10"), 14)
+LEDGE = WALL["foul"] + 0.1      # how high its back edge is in foul ground, where the rail stands
+loft("LedgeOF", P["fence"], [(0.42, WALL["fence"] + CAP), (TIERS[0]["g"], TIERS[0]["y"])], CONC, 9)
+loft("LedgeFoul", P["foul"], [(0.42, WALL["foul"] + CAP), (TIERS[0]["g"], LEDGE)], CONC, 9)
 # club level between the decks: back wall, glazing, LED band, underside of the upper deck
 gA, zA = end[0]; gB = TIERS[1]["g"]; zB = TIERS[1]["y"] - TIERS[1]["rise"]
 loft("ClubWall", P["bowl"], [(gA, zA), (gA, zA + 1.0)], RISE, 9)
 loft("Glass", P["bowl"], [(gA, zA + 1.0), (gA, zB - 1.1)], mat("glass", "#26384c"), 9)
-loft("Soffit", P["bowl"], [(gA, zB - 1.1), (gB, zB - 1.5)], mat("soffit", "#2b313b"), 9)
-loft("LED", P["bowl"], [(gB, zB - 1.5), (gB, zB - 0.1)], mat("led", "#0d1b3a", 0.35), 9)
+loft("Soffit", P["bowl"], [(gA, zB - 1.1), (gB, zB - 0.1 - P["ribbon"])], mat("soffit", "#2b313b"), 9)
+loft("LED", P["bowl"], [(gB, zB - 0.1 - P["ribbon"]), (gB, zB - 0.1)], mat("led", "#0d1b3a", 0.35), 9)
 loft("LEDCap", P["bowl"], [(gB, zB - 0.1), (gB, TIERS[1]["y"])], RISE, 9)
 gC, zC = end[1]
 loft("Rim", P["full"], [(gC, zC - 1.5), (gC, zC + 3.2), (gC + 3.5, zC + 3.2), (gC + 7, zC + 18)], mat("rim", "#2a303a"), 6)
@@ -183,7 +186,7 @@ STEP, YEL = mat("step", "#7d8694"), mat("yellow", "#e8b818")
 # aisle stairs (two steps per row), handrails and tunnels
 for w in P["aisles"]:
     f = [w["a"], 0, 0, w["nx"], w["nz"]]
-    n = Vector((w["nx"], -w["nz"], 0)); side = Vector((n.y, -n.x, 0)); o0 = Vector((w["x"], -w["z"], 0)) - n * 10
+    n = Vector((w["nx"], -w["nz"], 0)); side = Vector((n.y, -n.x, 0)); o0 = Vector((w["x"], -w["z"], 0)) - n * P["aisle"]["back"]
     M3 = Matrix((side, n, Vector((0, 0, 1)))).transposed().to_4x4()
     for t, T in enumerate(TIERS):
         for r in range(T["rows"] - 1):
@@ -211,7 +214,7 @@ for w in P["aisles"]:
         box((1.2, 0.05, 0.36), Matrix.Translation(c - n * (depth / 2 + 0.03) + Vector((0, 0, z + h - 0.32))) @ M3, mat("exit", "#1f8f4e", 1.2))
 
 # front rails of both decks
-for ring, g, z, h in ((P["foul"], 1.0, 1.6, 0.85), (P["bowl"], TIERS[1]["g"] + 0.12, TIERS[1]["y"], 0.95)):
+for ring, g, z, h in ((P["foul"], 1.0, LEDGE, 0.85), (P["bowl"], TIERS[1]["g"] + 0.12, TIERS[1]["y"], 0.95)):
     for i in range(0, len(ring) - 1):
         a, b = at(ring[i], g, z + h), at(ring[i + 1], g, z + h)
         tube(a, b, 0.028, STEEL, 5)
@@ -285,7 +288,7 @@ for f in (P["bowl"][0], P["bowl"][-1]):
             bm.faces.new(vs)
         obj("endwall", bm, mat("endwall", "#39414d"))
 
-# roof: panelled shell, space-frame ribs, ring beams, catwalk
+# roof: panelled shell, space-frame ribs, ring beams
 RC, RR = Vector((0, 40, -154)), 230.0
 roofz = lambda x, y, k=0.0: math.sqrt((RR - k) ** 2 - (x - RC.x) ** 2 - (y - RC.y) ** 2) + RC.z
 bm = bmesh.new(); NR, NA = 26, 96; rows = []
@@ -375,7 +378,8 @@ seat = props.build("Seat"); props = full; P_ = props.build("Props")
 
 print("props", len(P_.data.polygons), "faces  t", round(time.time() - t0, 1))
 # field: white receiver for a soft occlusion map
-bpy.ops.mesh.primitive_plane_add(size=150, location=(0, 55, 0)); field = bpy.context.object; field.name = "FieldLight"
+SPAN, WEST, SOUTH = GROUND["span"], GROUND["x0"], -(GROUND["z0"] + GROUND["span"])      # its side, and its corner on the third-base side behind home
+bpy.ops.mesh.primitive_plane_add(size=SPAN, location=(WEST + SPAN / 2, SOUTH + SPAN / 2, 0)); field = bpy.context.object; field.name = "FieldLight"
 field.data.materials.append(mat("fieldwhite", "#6f8a5a"))
 seat.hide_render = True; net.hide_render = True; lamps.hide_render = True; screen.hide_render = True
 
@@ -420,7 +424,8 @@ bpy.ops.object.bake(type="DIFFUSE", pass_filter={"DIRECT", "INDIRECT", "COLOR"})
 print("props baked t", round(time.time() - t0, 1))
 
 # normalise to infield light; blur the atlas along the sweep only (it is smooth that way), never across rows
-infield = F[int(512 * 20 / 150):int(512 * 60 / 150), 170:340].mean()
+px = lambda metres: int(len(F) * metres / SPAN); west = px(-25 - WEST)
+infield = F[px(0 - SOUTH):px(40 - SOUTH), west:west + px(50)].mean()
 F /= infield; A /= infield
 pad = 6 if not QUICK else 3
 A = sum(np.roll(A, s, axis=1) for s in range(-pad, pad + 1)) / (2 * pad + 1)
