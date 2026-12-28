@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BASES, CATCHER, facingOf, FIRST, MOUND_H, PITCHER, SPOTS } from './diamond.ts';
+import { BASES, CATCHER, facingOf, FIRST, PITCHER, SPOTS } from './diamond.ts';
 import { campSpot, codeOf, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, reaction, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
 import { clearance } from './outline';
 import { SIDES, type Player } from './player';
@@ -214,10 +214,9 @@ export class Play extends Stage {
     this.down(this.bent(t));
   }
   private bent(t: number) { return ss(-0.45, 0, t - this.tReach) * (1 - ss(0.15, 0.7, t - this.tReach)); }
-  /** Waiting for the ball to be hit, or finishing his pitch. */
+  /** Waiting for the ball to be hit. The catcher is in his crouch until then, and the pitcher at his pitch (`pitching`). */
   private poised(t: number) {
-    const F = this.fielder; if (F === this.catcher) return; if (F !== this.pitcher) return this.readyPose(F, this.chaseA, this.facing, F.loop('field_idle', t), this.chaseStart);
-    const [, x, z] = SPOTS[PITCHER]; F.unpin(); F.root.position.set(x, MOUND_H, z); F.root.rotation.y = 0;
+    const F = this.fielder; if (F !== this.catcher && F !== this.pitcher) this.readyPose(F, this.chaseA, this.facing, F.loop('field_idle', t), this.chaseStart);
   }
   private pursue(t: number) {
     if (t < this.chaseStart) return this.poised(t); const { fielder: F, tReach: tr, facing: base } = this, idle = F.loop('field_idle', t), pitching = F === this.pitcher, pf = this.pitchFrame(t);
