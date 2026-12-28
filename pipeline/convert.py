@@ -128,7 +128,7 @@ def convert(game, stats):
                 fixes.append("tiebreak-runner")
         # The source calls the pitch that hits the batter a ball ("B"). It keeps that code here, but unlike in the source it is
         # not counted: he goes to first for being hit, and at three balls the scoreboard would show a fourth.
-        hit = max((i for i, e in enumerate(events) if e["type"] == "PITCH"), default=-1) if p["result"] == "HBP" else -1
+        struck_by = max((i for i, e in enumerate(events) if e["type"] == "PITCH"), default=-1) if p["result"] == "HBP" else -1
         balls = strikes = 0
         evs = []
         start = list(on)
@@ -211,9 +211,11 @@ def convert(game, stats):
                 stats["no-velocity"] += not (e.get("velocity") or "").strip()
                 stats["no-location"] += not (e.get("coordX") or "").strip()
                 num = lambda k: float(e[k]) if (e.get(k) or "").strip() else None
-                if code == "B" and p["result"] == "SO" and balls == 3:   # source bug: a strikeout with four balls; which one was not is unknown
+                # Source bug: one strikeout has four balls. The fourth is inside the strike zone, so probably that was a called strike;
+                # not certain, so it counts as neither.
+                if code == "B" and p["result"] == "SO" and balls == 3:
                     fixes.append("fourth-ball")
-                elif code == "B" and i != hit:
+                elif code == "B" and i != struck_by:
                     balls += 1
                 elif code in ("S", "SW", "FT", "TRY_BUNT", "FOUL_BUNT") or (code == "F" and strikes < 2):
                     strikes += 1
@@ -241,7 +243,7 @@ def convert(game, stats):
         held = end
         pitched = [ev for ev in evs if ev["t"] == "PITCH"]
         # Three balls at most, but for the pitch that makes it a walk.
-        stats["bad-balls"] += sum(ev["b"] > 3 for ev in (pitched[:-1] if p["result"] == "uBB" else pitched))
+        stats["bad-balls"] += any(ev["b"] > 3 for ev in (pitched[:-1] if p["result"] == "uBB" else pitched))
         if outs != p["endOuts"]:
             stats["bad-outs"] += 1
             outs = p["endOuts"]
