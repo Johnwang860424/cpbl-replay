@@ -24,8 +24,8 @@ const HERE = fileURLToPath(new URL('./', import.meta.url)), PORT = process.env.P
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.glb': 'model/gltf-binary' };
 const stop = (why) => { console.error(`\ncompare: ${why}\n`); process.exit(1); };
 const load = (dir) => new Map(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => { const path = join(f.parentPath, f.name); return [path.slice(dir.length + 1).replaceAll('\\', '/'), readFileSync(path)]; }));
-/** A built version with its sources, as they were for it, beside it at src/: some tools read them. */
-const withSources = (out, web) => { const files = load(out); for (const [path, body] of load(join(web, 'src'))) files.set(`src/${path}`, body); return files; };
+/** The sources of a version, for some tools to read: they go beside it at src/. To be taken before the build begins. */
+const sources = (web) => new Map([...load(join(web, 'src'))].map(([path, body]) => [`src/${path}`, body]));
 /** A source as a module that a browser can load. */
 const asModule = (path, text) => (path.endsWith('.json') ? `export default ${text}` : stripTypeScriptTypes(text).replaceAll("from 'three'", "from '/three/three.module.js'"));
 const lock = () => readFileSync(join(HERE, 'package-lock.json'), 'utf8');
@@ -42,7 +42,7 @@ const modelsAreHere = (names) => { const gone = [...new Set(names)].filter((n) =
 const rebuild = async () => {
   if (lock() !== locked) throw new Error('package-lock.json has changed since the old version was built. Stop this and run "npm run compare" again.');
   packagesFit('The working folder', HERE); modelsAreHere(otherModels(HERE)); const { top, tidy } = scratch(), out = join(top, 'new');
-  let next; try { await build(HERE, out); next = withSources(out, HERE); } finally { tidy(); } served.new = next;
+  let next; try { const own = sources(HERE); await build(HERE, out); next = new Map([...load(out), ...own]); } finally { tidy(); } served.new = next;
 };
 const server = createServer(async (q, r) => {
   const say = (code, text) => r.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end(text), send = (path, body) => (body ? r.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'application/octet-stream', 'content-length': body.length, 'cache-control': 'no-store' }).end(body) : say(404, 'There is nothing here.'));
@@ -72,9 +72,9 @@ try {
   const models = otherModels(web); modelsAreHere([...models, ...otherModels(HERE)]);
   if (models.length) console.log(`compare: ${name} was made for other models than the ones here (${firstFew(models)}). Both versions get the ones here, so what the models changed does not show.`);
   console.log(`compare: building ${name} (${commit.slice(0, 7)}) and the working folder…`);
-  const built = await Promise.allSettled([build(web), build(HERE, out)]), bad = built.findIndex((b) => b.reason); // both have to be over before the folder can go
+  const own = [sources(web), sources(HERE)], built = await Promise.allSettled([build(web), build(HERE, out)]), bad = built.findIndex((b) => b.reason); // both have to be over before the folder can go
   if (bad >= 0) throw new Error(`${[name, 'The working folder'][bad]}: ${built[bad].reason.message}`);
-  served.old = withSources(join(web, 'dist'), web); served.new = withSources(out, HERE); tidy();
+  served.old = new Map([...load(join(web, 'dist')), ...own[0]]); served.new = new Map([...load(out), ...own[1]]); tidy();
 } catch (e) { stop(e.message); }
 rebuilding = false;
-console.log(`compare: ready. Open ${AT}/ and run await start('compare') there, or 'layout', 'motion', 'catching', 'gear', 'batting' or 'sheet', then result(), and await rebuild() after a change.\n  old  ${AT}/old/\n  new  ${AT}/new/\nCtrl-C to stop.`);
+console.log(`compare: ready. Open ${AT}/ and run await start('compare') there, then result(), and the same with ${CHECKS.slice(1).join(', ')}, and await rebuild() after a change.\n  old  ${AT}/old/\n  new  ${AT}/new/\nCtrl-C to stop.`);

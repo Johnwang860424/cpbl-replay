@@ -1,6 +1,7 @@
 // Run `npm run compare` in web/ and call start('catching') in the console of the page it names, then result(): it runs this in the old and in the new version and
 // lists what is wrong only in the new one, then what is there more often or worse, and of the rest only how much there is. start('catching', 'new') looks at
 // the new version only and gives what this gives when it is pasted. Set what is said below about window.__... in that page first.
+// window.__found has what this gave for both versions (`most`, `steps` and `reached` are only there), and window.__compared all that the lists cut short.
 // Or paste it into the page (dev server, or old/ and new/ of `npm run compare`, with ?q=low&t=0).
 // It checks how the catcher takes every pitch of two games, from the first moment shown until he
 // is up (or, if he stays down, until the shot ends). It lists, in metres:
@@ -12,7 +13,7 @@
 // An empty `wrong` means all is well, as long as `NOT CHECKED` says `none`: a version of the page that does not tell where he takes the ball leaves out
 // `off the ball`. `most` has the worst of each. `steps` has every pitch for which a foot leaves the ground before he gets up, with where the
 // mitt goes for it (metres to the side, first base is +, and up), and how far the foot went; `reached` the ones farthest to each side that he went for without.
-// Leaves how far off the ball he was for each pitch he takes in window.__off, to hold against another version's.
+// When pasted, it leaves how far off the ball he was for each pitch he takes in window.__off, to hold against another version's.
 // Set window.__games = [[game id, [indices]], ...] first to choose (leave out the indices for the whole game),
 // and window.__all = true to list all of `wrong` instead of the first eight of each kind.
 async () => {

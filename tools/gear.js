@@ -1,6 +1,7 @@
 // Run `npm run compare` in web/ and call start('gear') in the console of the page it names, then result(): it runs this in the old and in the new version and
 // lists what is wrong only in the new one, then what is there more often or worse, and of the rest only how much there is. start('gear', 'new') looks at
 // the new version only and gives what this gives when it is pasted. Set what is said below about window.__... in that page first.
+// window.__found has what this gave for both versions, and window.__compared all that the lists cut short.
 // It takes the high quality there unless window.__quality = 'low'.
 // Or paste it into the page (dev server, or old/ and new/ of `npm run compare`). Who throws and bats left it reads from src/hands.json of that same version.
 // It lists everybody whose gear does not fit his part, over two games: who wears something he should not

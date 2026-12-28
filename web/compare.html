@@ -4,14 +4,14 @@
 <script>
   // The page of `npm run compare`: see compare.mjs. A tool is a file with one function in it. compare and layout look at both versions and can be pasted here as well; the others look at the page they are in.
   let last = null, held;
-  /** The tools that look at one version, and the quality they see it in. */
-  const ALONE = { motion: 'low', catching: 'low', gear: 'high', batting: 'low', sheet: 'high' };
+  /** The tools that look at one version: the quality they see it in, whether they look only at the game that is loaded and so need a frame for each (`perGame`), and whether they need the page to go on drawing, as big as this one (`draws`). */
+  const ALONE = { motion: { quality: 'low', perGame: true }, catching: { quality: 'low' }, gear: { quality: 'high' }, batting: { quality: 'low' }, sheet: { quality: 'high', draws: true } };
   /** What can be set here before start(), as the tools explain; `__quality` ('low' or 'high') is instead of the quality above. */
   const OPTIONS = ['__games', '__sizes', '__quality', '__only', '__part', '__lastOnly', '__all', '__sheet', '__who', '__swap', '__dye', '__shift', '__flip', '__swell', '__turn', '__bow', '__fat'];
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), named = (g) => g.replace('CPBL-2026-', '');
   /** fetch, tried again: where something filters local connections, one in a hundred new ones or more is cut off. */
   window.get = async (url, how) => { for (let i = 1; ; i++) try { return await fetch(url, how); } catch (e) { if (i === 4) throw e; await new Promise((r) => setTimeout(r, 100 * i)); } };
-  /** Holds both versions in place until the function it returns is called, or this page goes. The tools call it, so that pasting one is as safe. */
+  /** Holds both versions in place until the function it returns is called, or this page goes. compare and layout call it themselves, so that pasting one is as safe; for the others each() does. */
   window.hold = () => (held = (async () => { const r = await get('/check'); if (!r.ok) throw new Error(await r.text()); const open = r.body.getReader(); return window.release = () => { open.cancel(); }; /* on the window too: nobody may tidy away the connection meanwhile */ })());
   /** A version in a frame, loaded and, unless it has to go on drawing, stopped. Tried again when it fails or hangs, as a local connection now and then does. */
   const bring = async (side, game, quality, draws) => { for (let i = 1; ; i++) { const f = document.createElement('iframe'); try { return await enter(f, side, game, quality, draws); } catch (e) { f.remove(); if (i === 3) throw e; } } };
@@ -22,13 +22,13 @@
   };
   /** Runs a tool in a version. What it says itself is in `found`, by game when it takes a frame for each, and every problem it lists in `problems`: { what, who, where, bad: how bad, as: how that is written, n: how often (1) }. */
   const look = async (mine, check, text, side, paper) => {
-    const t0 = performance.now(), games = (window.__games ?? ['CPBL-2026-TaiwanSeries-G4', 'CPBL-2026-TaiwanSeries-G2']).map((g) => [g].flat()), found = {}, problems = [];
-    for (const [game, only] of check === 'motion' ? games : games.slice(0, 1)) for (let i = 1; ; i++) {
-      const { f, w } = await bring(side, game, window.__quality ?? ALONE[check], check === 'sheet'); for (const o of OPTIONS) if (window[o] !== undefined) w[o] = window[o]; w.__patience = Infinity; w.__paper = paper; if (check === 'motion' && only) w.__only = only;
-      mine.at = () => `${side}/${check === 'motion' ? ` ${named(game)}` : ''}: ${w.__progress ?? 'starting'}`;
+    const { quality, perGame, draws } = ALONE[check], t0 = performance.now(), games = (window.__games ?? ['CPBL-2026-TaiwanSeries-G4', 'CPBL-2026-TaiwanSeries-G2']).map((g) => [g].flat()), found = {}, problems = [];
+    for (const [game, only] of perGame ? games : games.slice(0, 1)) for (let i = 1; ; i++) {
+      const { f, w } = await bring(side, game, window.__quality ?? quality, draws); for (const o of OPTIONS) if (window[o] !== undefined) w[o] = window[o]; if (window.__games) w.__games = games; /* the tools take no plain ids */ w.__patience = Infinity; w.__paper = paper; if (perGame && only) w.__only = only;
+      mine.at = () => `${side}/${perGame ? ` ${named(game)}` : ''}: ${w.__progress ?? 'starting'}`;
       try { found[named(game)] = JSON.parse(JSON.stringify(await w.eval(`(${text}\n)`)())); problems.push(...JSON.parse(JSON.stringify(w.__problems ?? []))); f.remove(); break; } catch (e) { f.remove(); if (i === 3 || !/imported module/.test(e?.message)) throw e; } // a source that did not come is only asked for again by a page that is loaded again
     }
-    return { found: check === 'motion' ? found : Object.values(found)[0], problems, unchecked: Object.values(found).map((r) => r['NOT CHECKED'] ?? 'none').filter((t) => t !== 'none').join('; ') || 'none', seconds: Math.round((performance.now() - t0) / 1000) };
+    return { found: perGame ? found : Object.values(found)[0], problems, unchecked: Object.entries(found).filter(([, r]) => (r['NOT CHECKED'] ?? 'none') !== 'none').map(([g, r]) => `${perGame ? `${g}: ` : ''}${r['NOT CHECKED']}`).join('; ') || 'none', seconds: Math.round((performance.now() - t0) / 1000) };
   };
   /** The problems of both versions, put together by what is wrong and with whom: first those only the new one has, then those it has more often or worse; of the rest only how many. */
   const against = (old, now) => {
@@ -41,7 +41,7 @@
   };
   /** Runs a tool for one version in both, or only in the new one. The new one comes first, as without it there is nothing to tell. */
   const each = async (mine, check, text, only) => { const free = await hold(); try { // no rebuild meanwhile
-    let sheet; if (check === 'sheet') { sheet = document.createElement('canvas'); const g = sheet.getContext('2d'); sheet.width = innerWidth * devicePixelRatio; sheet.height = innerHeight * devicePixelRatio; g.fillRect(0, 0, sheet.width, sheet.height); }
+    let sheet; if (ALONE[check].draws) { sheet = document.createElement('canvas'); const g = sheet.getContext('2d'); sheet.width = innerWidth * devicePixelRatio; sheet.height = innerHeight * devicePixelRatio; g.fillRect(0, 0, sheet.width, sheet.height); }
     const paper = (nth) => sheet && { sheet, nth, of: only ? 1 : 2, name: only ? '' : ['old', 'new'][nth] };
     const now = await look(mine, check, text, 'new', paper(only ? 0 : 1)).catch((e) => { throw new Error(`new/: ${e?.message ?? e}`); }), old = only ? null : await look(mine, check, text, 'old', paper(0)).catch((e) => { document.querySelectorAll('iframe').forEach((f) => f.remove()); return { failed: `could not be checked: ${e?.message ?? e}` }; });
     if (sheet) { window.__sheetOff?.(); sheet.style.cssText = `position:fixed;inset:0;z-index:99999;width:${innerWidth}px;height:${innerHeight}px`; document.body.append(sheet); window.__sheetOff = () => sheet.remove(); }

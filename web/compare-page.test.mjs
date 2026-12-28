@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
 import vm from 'node:vm';
+import { CHECKS } from './commit-build.mjs';
 
 const SCRIPT = /<script>([^]*)<\/script>/.exec(readFileSync(new URL('./compare.html', import.meta.url), 'utf8'))[1];
 const answer = (text = '', status = 200) => new Response(text, { status }), later = () => { let done; const over = new Promise((r) => { done = r; }); return { over, done }; };
@@ -61,7 +62,7 @@ describe('the page of npm run compare', () => {
   test('says why a check failed, takes its frames away and can start another', async () => {
     const events = [], p = page({ events, serve: { 'tools/layout.js': tool('async () => { document.body.append(document.createElement("iframe")); throw new Error("no luck"); }') } });
     await p.window.start('layout'); const r = await p.over(); assert.deepEqual([r.state, r.error], ['failed', 'no luck']); assert.equal(p.inside.length, 0); assert.match(await p.window.start('layout'), /starts in a moment/);
-    const q = page(); await assert.rejects(q.window.start('nothing'), /no check called nothing.*compare, layout, motion, catching, gear, batting, sheet/); assert.equal(q.window.result().state, 'failed');
+    const q = page(); await assert.rejects(q.window.start('nothing'), (e) => e.message.includes('no check called nothing') && e.message.includes(`use ${CHECKS.join(', ')}.`)); assert.equal(q.window.result().state, 'failed');
   });
   test('loads itself again before a second check, and then goes on with what was asked', async () => {
     const serve = finds({ old: [], new: [] }), store = new Map(), p = page({ serve, store }); await p.window.start('motion'); await p.over(); assert.ok(!p.events.includes('reload'));
@@ -87,6 +88,12 @@ describe('the page of npm run compare', () => {
   });
   test('tells how far it is', async () => {
     const { over, done } = later(), p = page({ serve: { 'tools/motion.js': tool('async () => { window.__progress = "3 of 9"; await gate; return {}; }') }, frames: () => ({ has: { gate: over } }) }); await p.window.start('motion'); await until(() => /3 of 9/.test(p.window.result().progress)); assert.match(p.window.result().progress, /^new\/ TaiwanSeries-G4: 3 of 9$/); done(); assert.equal('progress' in (await p.over()), false);
+  });
+  test('hands a tool what was set for it, plain game ids included', async () => {
+    const read = new Set(), written = new Set(['dbg', 'patience', 'paper', 'beat']); for (const t of CHECKS) { const s = readFileSync(new URL(`../tools/${t}.js`, import.meta.url), 'utf8').replace(/^\/\/.*$/gm, ''); for (const [, n, set] of s.matchAll(/window\.__(\w+)(\s*=(?!=))?/g)) (set ? written : read).add(n); }
+    const options = [...read].filter((n) => !written.has(n)); assert.ok(options.length > 10, `${options}`);
+    const p = page({ serve: { 'tools/gear.js': tool('async () => ({ got: Object.fromEntries(Object.entries(window).filter(([k]) => /^__/.test(k) && k !== "__dbg")) })') } }); for (const n of options) p.window[`__${n}`] = 'set'; p.window.__games = [G4]; p.window.__quality = 'low';
+    await p.window.start('gear', 'new'); const r = await p.over(), got = plain(r.found?.got ?? r); assert.deepEqual(options.filter((n) => !(`__${n}` in got)), []); assert.deepEqual(got.__games, [[G4]]);
   });
   test('takes only what a tool can do as the second word', async () => {
     const p = page(); await assert.rejects(p.window.start('layout', 'new'), /needs both versions/); await assert.rejects(p.window.start('gear', 'old'), /only be 'new', not old/); assert.match(p.window.result().state, /nothing was started/);
