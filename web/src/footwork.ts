@@ -30,6 +30,10 @@ export function runAndStand(p: Player, run: Run, t: number, from: [string, numbe
   if (t < run.end) return runPose(p, run, t, from, 0.35, yaw0);
   stopPose(p, run, t, stand, frame);
 }
+/** Eyes on the way he is running. */
+export function ahead(p: Player, run: Run, t: number, w = 1) { const h = run.heading(Math.min(t, run.end)), at = p.root.position; p.look(V(at.x + Math.sin(h) * 12, 1.35, at.z + Math.cos(h) * 12), 0.85 * w); }
+/** How much of his mind is still on the run, 0-1, as he pulls up to celebrate. */
+export const easing = (run: Run, t: number) => 1 - ss(run.end, run.end + 0.4, t);
 
 /** Standing somebody still, turning him or moving him a step or two, on his feet: one is planted while the other goes. It keeps for each man of a scene the steps it has laid out for him. */
 export class Footwork {

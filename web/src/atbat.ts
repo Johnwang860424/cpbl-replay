@@ -3,7 +3,8 @@ import { Play } from './play';
 import { Quiet } from './quiet';
 import { plateSpot } from './flight';
 import { PITCH } from './pitchtypes';
-import type { Mark, Shot, Squad, Stage, Teams } from './stage';
+import type { Mark } from './strikezone';
+import type { Shot, Squad, Stage, Teams } from './stage';
 
 /** A whole plate appearance: a scene per pitch, cut together. The last one is the outcome. */
 export class AtBat {
