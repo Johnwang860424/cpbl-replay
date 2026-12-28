@@ -95,6 +95,14 @@ describe('the page of npm run compare', () => {
     await p.window.start('gear', 'new'); assert.equal(told.length, 3); assert.equal(told[2][1].state, 'running'); assert.notEqual(told[2][0], told[0][0]); assert.ok(!p.events.includes('reload'), 'told before it loads itself again');
     p = page({ serve, store, take }); await p.over(); await until(() => told.length === 5); assert.equal(told[4][1].state, 'failed'); assert.match(told[4][1].error, /no luck/); assert.equal(told[4][0], told[3][0]);
   });
+  test('starts nothing later on when the server cannot be told of a second check', async () => {
+    let up = true; const store = new Map(), p = page({ serve: finds({ old: [], new: [] }), store, take: () => { if (!up) throw new TypeError('Failed to fetch'); return answer(); } }); await p.window.start('motion', 'new'); await p.over(); await p.window.rebuild().catch(() => {});
+    up = false; await assert.rejects(p.window.start('motion', 'new'), /Failed to fetch/); assert.equal(p.window.result().state, 'done', 'the one before is still there'); assert.equal(store.size, 0); assert.ok(!p.events.includes('reload'));
+  });
+  test('asks for a rebuild only once the server knows that the check is over', async () => {
+    const { over, done } = later(), order = [], p = page({ serve: { ...finds({ old: [], new: [] }), rebuild: () => { order.push('rebuild'); return answer('Rebuilt'); } }, take: async (how) => { const { state } = JSON.parse(how.body); if (state === 'done') await over; order.push(state); return answer(); } });
+    await p.window.start('motion', 'new'); await p.over(); const going = p.window.rebuild(); await new Promise((r) => setTimeout(r, 20)); done(); await going; assert.deepEqual(order, ['running', 'done', 'rebuild']);
+  });
   test('tells again what came of a check when the connection fails', async () => {
     let n = 0; const told = [], p = page({ serve: finds({ old: [], new: [] }), take: (how) => { const b = JSON.parse(how.body); if (b.state !== 'running' && n++ < 2) throw new TypeError('Failed to fetch'); told.push(b.state); return answer(); } }); await p.window.start('motion', 'new'); await until(() => told.length === 2); assert.deepEqual(told, ['running', 'done']);
   });

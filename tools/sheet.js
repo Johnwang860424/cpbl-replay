@@ -1,4 +1,4 @@
-// Run it with start('sheet') in the page of `npm run compare`: README.md says how, and how to read what it lists there.
+// Run it with start('sheet') in the page of `npm run compare`: README.md says how. The old version is on the left of each pair, the new one on the right.
 // It takes the first game of window.__games there, or else CPBL-2026-TaiwanSeries-G4.
 // Or paste it into the page (dev server or live, opened with &t=0).
 // It shows moments of play side by side, as a viewer gets them: each picture is the frame
