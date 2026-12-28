@@ -1,7 +1,9 @@
 import { finalEvent, inPlay, type Game, type PA } from './plan.ts';
 import { Play } from './play';
 import { Quiet } from './quiet';
-import { PITCH, plateSpot, type Mark, type Shot, type Squad, type Stage, type Teams } from './stage';
+import { plateSpot } from './flight';
+import { PITCH } from './pitchtypes';
+import type { Mark, Shot, Squad, Stage, Teams } from './stage';
 
 /** A whole plate appearance: a scene per pitch, cut together. The last one is the outcome. */
 export class AtBat {

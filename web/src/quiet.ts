@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { BASES, facingOf, FIRST, PITCHER, PLATE_Z, SECOND, SHORT, SPOTS, spotOf, STRIKE, THIRD } from './diamond.ts';
 import { codeOf, coverSpot, legsAt, legsOf, walkOff, type Ev, type Game, type Leg, type PA } from './plan.ts';
+import { BALL_R, Pitch, TAKEN } from './flight';
+import { ss, V } from './maths';
+import { PITCH } from './pitchtypes';
 import { SIDES, type Player } from './player';
 import { basePath, leadOff, Run } from './run.ts';
-import { BALL_R, Pitch, PITCH, ss, Stage, TAKEN, V, type Mark, type Squad, type Teams, type View } from './stage';
+import { Stage, type Mark, type Squad, type Teams, type View } from './stage';
 
 /** How the batter meets the pitch: watches it, misses, nicks it, fouls it off, is hit by it, or never sees one (intentional walk). */
 type Deed = 'take' | 'miss' | 'tip' | 'foul' | 'hurt' | 'pass' | 'watch';
@@ -19,7 +22,7 @@ const rand = (n: number) => { const s = Math.sin(n * 91.7 + 13.1) * 43758.5453; 
 
 /** A pitch that is not put in play: either one on the way, or the one that ends the plate appearance. */
 export class Quiet extends Stage {
-  readonly pitch: Pitch | null; readonly deed: Deed;
+  readonly ball = undefined; readonly pitch: Pitch | null; readonly deed: Deed;
   private away = V(); private tGo = 1e9; private tDrop = 1e9;
   /** Whether the umpire signals a strike on this pitch. */
   private readonly signals: boolean;
@@ -152,6 +155,8 @@ export class Quiet extends Stage {
   star(t: number) { const s = super.star(t); if (s.p !== this.batter || !this.ran.length || this.movers.some((m) => m.p === s.p)) return s; const l = this.ran.reduce((a, b) => (b.run.end > a.run.end ? b : a)).leg, m = this.movers.find((q) => q.leg === l)!; return { p: m.p, to: l.to }; } // stay with him, not the batter
   private get landed() { return this.ran.length ? Math.max(...this.ran.map((x) => x.leg.to === 4 ? x.run.when(BASES[0]) : x.run.end - 0.5)) : 0; }
   get told() { return this.last ? Math.max(this.pa.result ? this.tContact + 1 : 0, this.landed, (this.scores[0] ?? 0) - 0.2) : this.ran.length ? this.landed : 1e9; }
+  get still() { return this.last && this.pa.result ? Math.max(this.tContact + 1.5, this.told) : this.told; }
+  get known() { return Math.min(this.told, this.tContact + 0.3); }
   get outAt() { return Math.max(this.last && this.pa.result === 'SO' ? this.tContact + 0.3 : 0, ...this.ran.filter((x) => x.leg.out).map((x) => x.run.end - 0.5)) || 1e9; }
   noise(t: number) { const tc = this.tContact, l = this.landed; if (l) return 0.7 * ss(tc, l, t) * (1 - ss(l + 0.8, l + 2, t)); return this.last ? 0.8 * ss(tc + 0.1, tc + 0.7, t) * (1 - ss(tc + 2.6, tc + 3.8, t)) : 0; }
 }

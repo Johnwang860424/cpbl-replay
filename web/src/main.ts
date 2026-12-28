@@ -11,10 +11,11 @@ import { buildStadium, loadStadium } from './stadium';
 import { BASES, MOUND_Z, STRIKE } from './diamond.ts';
 import { AtBat } from './atbat';
 import { codeOf, finalEvent, inPlay, isHit, labelOf, lineScore, playable, ranLabel, ranOut, type Game, type PA } from './plan.ts';
-import { Play } from './play';
 import { Timeline } from './timeline';
-import { Quiet } from './quiet';
-import { PITCH, Squad, ss, TAKEN, type Stage } from './stage';
+import { TAKEN } from './flight';
+import { ss } from './maths';
+import { PITCH } from './pitchtypes';
+import { Squad, type Stage } from './stage';
 import type { Team } from './player';
 
 const mark = (n: string) => performance.mark(`load:${n}`); mark('script');
@@ -206,14 +207,14 @@ async function main() {
     const dbg = (window as unknown as { __cam?: number[] }).__cam;
     if (import.meta.env.DEV && dbg) { camera.position.fromArray(dbg); camera.fov = dbg[6]; camera.updateProjectionMatrix(); camera.lookAt(dbg[3], dbg[4], dbg[5]); smooth.set(dbg[3], dbg[4], dbg[5]); return; }
     if (mode === 'tv') { const k = ss(0, play.tRelease, t); pos.set(7.6, 5.4, -66 + 2 * k); look.set(-0.15, 1.12, -4); fov = 7.6 - 0.7 * k; name = 'tv'; }
-    else if (mode === 'fly' && play instanceof Play) {
+    else if (mode === 'fly' && play.ball) {
       const k = play.follow(t), far = play.ball.pick.length(), sx = play.ball.pick.x > 6 ? -1 : 1, z = Math.min(1, far / 70);
       pos.set((4 - 5 * k) * sx, 5.5 + (play.ball.homer ? 3 : 5) * k, 11 - 16 * k * z); look.copy(bp).setY(bp.y * (play.ball.homer ? 0.55 : play.ball.caught ? 0.34 : 0.6) + 0.6); fov = play.ball.homer ? 50 - 22 * ss(0.45, 1, k) : 40 - 20 * k * z; name = 'fly'; follow = 9;
     }
-    else if (mode === 'field' && play instanceof Play) { // close on the man under the ball, from the side of the mound
+    else if (mode === 'field' && play.ball) { // close on the man under the ball, from the side of the mound
       const p = play.ball.pick, d = rp.set(-p.x, 0, MOUND_Z - p.z); if (d.length() < 9) d.set(0, 0, 1); d.normalize(); const s = p.z > -14 ? -7 : 4; /* near the plate, from the third-base side: the batter is on his way to first */ pos.set(p.x + d.x * 14 - d.z * s, 1.9, p.z + d.z * 14 + d.x * s); const y = THREE.MathUtils.clamp(bp.y, 1.1, 4.5); look.set(p.x, 0.75 + y * 0.42, p.z); fov = 17 + y * 2.2; name = 'field'; follow = 8;
     }
-    else if (mode === 'home') { star.p.bonePos('Hips', rp); if (play instanceof Quiet && pa.bh === 'L' && !play.movers.some((m) => m.p === play.batter)) pos.set(4.6, 2.1, 8.6); else pos.set(9.6, 2.1, 6.4); /* round a left-hander still in the box */ look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.8 / rp.distanceTo(pos)) * 57.3, 8, 34); name = 'home'; follow = 12; }
+    else if (mode === 'home') { star.p.bonePos('Hips', rp); if (pa.bh === 'L' && !play.movers.some((m) => m.p === play.batter)) pos.set(4.6, 2.1, 8.6); else pos.set(9.6, 2.1, 6.4); /* round a left-hander still in the box */ look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.8 / rp.distanceTo(pos)) * 57.3, 8, 34); name = 'home'; follow = 12; }
     else if (mode === 'base') { // beyond the bag he is heading for, so he runs into the lens
       const b = BASES[star.to % 4], d = b.clone().sub(BASES[star.to - 1]).normalize(); star.p.bonePos('Hips', rp);
       pos.copy(b).addScaledVector(d, 9).add(rp.clone().set(-d.z, 0, d.x).multiplyScalar(3.2)).setY(2.2); look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.9 / rp.distanceTo(pos)) * 57.3, 9, 36); name = 'base' + star.to; follow = 12;
@@ -240,13 +241,13 @@ async function main() {
     const c = key.shadow.camera; if (c.right !== s) { c.left = c.bottom = -s; c.right = c.top = s; c.near = 1; c.far = 160; c.updateProjectionMatrix(); }
     const fx = shot === 'tv' ? 0 : smooth.x, fz = shot === 'tv' ? -9 : smooth.z; key.target.position.set(fx, 0, fz); key.position.set(fx + 22, 62, fz + 26);
     seek.value = String(Math.min(1, T / until())); if (!hidden) curve.move(card ? (card.loaded || card.to.i === pa.i ? card.to.i : pa.i + 0.999) : pa.i + Math.min(1, T / Math.max(LIVE, 0.1)) * 0.999);
-    const landed = t > play.tContact - 0.03, told = play.told, i = ab.scenes.indexOf(play), earlier = ab.scenes.slice(0, Math.max(0, i)).reverse().find((x) => x.pitchEv.t === 'PITCH'), before = earlier?.pitchEv, ev = play.pitchEv, quiet = play instanceof Quiet, thrown = !quiet || !!play.pitch;
+    const landed = t > play.tContact - 0.03, told = play.told, i = ab.scenes.indexOf(play), earlier = ab.scenes.slice(0, Math.max(0, i)).reverse().find((x) => x.pitchEv.t === 'PITCH'), before = earlier?.pitchEv, ev = play.pitchEv, thrown = !!play.pitch;
     { // the caption is written when it is shown, not before: screen readers announce it the moment it is in the page
       const show = !replay && t > told && !secret(), k = show ? i : -1; if (k !== callKey) { callKey = k; if (show && calls[i]) $('call').innerHTML = calls[i]; } $('call').classList.toggle('on', show); } $('replayTag').classList.toggle('on', replay); spill(last && (replay || t > told));
     $('pitch').classList.toggle('on', !secret()); if (!secret()) { // the last pitch stays up until the next one is on its way; a replay shows it as it ended
       const own = replay || (thrown && t > play.tRelease + 0.1), latest = own ? play : earlier, there = !own || replay || landed, pk = `${latest ? ab.scenes.indexOf(latest) : -1}|${there}`; if (pk !== pitchKey) { pitchKey = pk; drawPitch(latest, there); } }
-    const st = ab.states[i], moved = !replay && t > (play instanceof Play ? play.still : last && !!pa.result ? Math.max(play.tContact + 1.5, told) : told), out = !replay && t > play.outAt, count = quiet && landed && thrown ? ev : before;
-    const now: Now = { base: st.runs, scored: replay ? [] : play.scored(t), on: moved ? st.on1 : replay ? st.on0 : play.bases(t), b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: out ? st.outs1 : st.outs0, last, done: last && !replay && t > (quiet ? Math.min(told, play.tContact + 0.3) : isHit(pa) ? play.tContact + 1.5 : play.outAt) };
+    const st = ab.states[i], moved = !replay && t > play.still, out = !replay && t > play.outAt, count = landed && thrown && !play.ball ? ev : before; // one that is hit into play changes no count
+    const now: Now = { base: st.runs, scored: replay ? [] : play.scored(t), on: moved ? st.on1 : replay ? st.on0 : play.bases(t), b: Math.min(count?.b ?? 0, 4), s: Math.min(count?.s ?? 0, 3), outs: out ? st.outs1 : st.outs0, last, done: last && !replay && t > play.known };
     const k = JSON.stringify(now); if (k !== bugKey) { bugKey = k; drawBug(now); }
     if (hq) composer.render(); else renderer.render(scene, camera);
   }

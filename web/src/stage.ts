@@ -3,25 +3,15 @@ import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { BASES, CATCHER, facingOf, FIRST, MOUND_H, moundHeight, PITCHER, PLATE_Z, SPOTS, spotOf, STRIKE, UMPIRE } from './diamond.ts';
 import BAT from './bat.json';
 import { batsLeft, throwsLeft } from './hands';
+import { BALL_R, plateSpot, type Pitch } from './flight';
 import { FONT } from './lettering';
-import { codeOf, type Ev, type Game, type Leg, type PA } from './plan.ts';
+import { ss, V, wrap } from './maths';
+import { codeOf, type BallPlan, type Ev, type Game, type Leg, type PA } from './plan.ts';
 import { BOX } from './outline';
 import { NECK, Player, SIDES, type Kit, type Team } from './player';
 import { pickDistinct } from './looks';
 import { Run } from './run.ts';
 
-/** Name and colour of each pitch type. The colours can be told apart side by side (but FS has that of FO, and EP that of KN), from the white of the ball and from the grass; the dark numbers on the marks have to stay readable on every one. */
-export const PITCH: Record<string, [string, string]> = {
-  FF: ['四縫線速球', '#ff4d4d'], SI: ['伸卡／二縫', '#ff9a3c'], FC: ['卡特球', '#ff85b8'], SL: ['滑球', '#f7d40f'], SW: ['橫掃球', '#b9b592'],
-  CU: ['曲球', '#4cc3ff'], CH: ['變速球', '#46cc4e'], FO: ['指叉球', '#7de8df'], FS: ['快速指叉', '#7de8df'], KN: ['蝴蝶球', '#b48cff'], EP: ['小便球', '#b48cff'],
-};
-/** Extra acceleration (m/s2) from spin, for a right-hander: x toward first base is glove side. Gravity is added separately. */
-const BREAK: Record<string, [number, number]> = { FF: [-3, 6.2], SI: [-6.5, 3.4], FC: [1.5, 4.4], SL: [4, 0.8], SW: [8, 0.6], CU: [4, -5.5], CH: [-5.5, 2.4], FO: [-2.5, 0.8], FS: [-2.5, 1.2], KN: [0, 1], EP: [0, 0] };
-export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-export const ss = (a: number, b: number, x: number) => { const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-/** Angle folded into -PI..PI. */
-export const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-export const BALL_R = 0.0368;
 const RELEASE_F = 97;
 /** Swing clips: frame the barrel meets the ball, and frame the batter breaks into a run. */
 export const SWINGS = { hit_single: [63, 118], hit_double: [83, 110], hit_hr: [85, 150], swing_miss: [71, 400], bunt: [78, 100] } as const;
@@ -82,23 +72,6 @@ export class Squad {
 export interface Mover { p: Player; leg: Leg; run: Run | null; from: THREE.Vector3 }
 export interface Shot { a: number; b: number; rate: number; replay: boolean }
 
-/** Where a pitch crossed the front of the plate. The data can put it below ground; the ball cannot go there. */
-export const plateSpot = (ev: Ev, o = V()) => o.set(-(ev.x ?? 0) * STRIKE.unit, Math.max(0.12, STRIKE.middle + (ev.y ?? 0) * STRIKE.unit), PLATE_Z);
-/** How far behind the front of the plate the catcher takes a pitch, in metres. */
-export const TAKEN = 1.45;
-/** Flight of one pitch, from the hand to the recorded location at the front of the plate. */
-export class Pitch {
-  readonly end = V(); readonly time: number; private accel = V(); private v0 = V();
-  constructor(readonly ev: Ev, private from: THREE.Vector3, readonly release: number, lefty: boolean, at?: THREE.Vector3) {
-    if (at) this.end.copy(at); else plateSpot(ev, this.end);
-    this.time = (this.end.z - from.z) / (((ev.kph ?? 136) / 3.6) * 0.95); const [bx, by] = BREAK[ev.type ?? ''] ?? BREAK.FF;
-    this.accel.set(lefty ? -bx : bx, -9.81 + by, 0); this.v0.copy(this.end).sub(from).addScaledVector(this.accel, -0.5 * this.time ** 2).divideScalar(this.time);
-  }
-  get arrive() { return this.release + this.time; }
-  pos(t: number, o: THREE.Vector3) { const u = t - this.release; o.copy(this.from).addScaledVector(this.v0, u).addScaledVector(this.accel, 0.5 * u * u); if (o.y < BALL_R) o.y = BALL_R + (BALL_R - o.y) * 0.55; return o; } // skips off the dirt
-  /** Seconds after the plate when it has travelled dz further back. */
-  beyond(dz: number) { return dz / this.v0.z; }
-}
 /** A pitch already thrown in this plate appearance, for the marks left on the strike zone. */
 export interface Mark { n: number; at: THREE.Vector3; color: string }
 
@@ -219,6 +192,17 @@ export abstract class Stage {
     const fall = Math.sqrt(Math.max(0.05, d.from.y - 0.035) / 4.905), k = Math.min(1, (t - d.at) / fall), carry = 0.1 * (1 - Math.exp(-(t - d.at) / 0.1)); d.mesh.position.copy(d.from).addScaledVector(d.drift, k * k * (3 - 2 * k)).addScaledVector(d.v, carry); d.mesh.position.y = Math.max(0.035, d.from.y - (d.from.y - 0.035) * k * k); d.mesh.quaternion.setFromAxisAngle(d.axis, d.spin * carry).multiply(d.q0).slerp(d.q1, ss(0, 1, k));
   }
 
+  // What every kind of scene has to say for itself, so that nobody has to ask which kind it is.
+  /** The ball that is hit into play, or undefined: the scripts in tools/ go by that too. */
+  abstract readonly ball: BallPlan | undefined;
+  /** The pitch of this scene, or null when none is thrown. */
+  abstract readonly pitch: Pitch | null;
+  /** From when on the bases are as the scene leaves them. */
+  abstract get still(): number;
+  /** From when on the board may tell how the plate appearance ended, if it ends in this scene. */
+  abstract get known(): number;
+  /** How far the camera has got through following the ball that is hit into play, 0-1. */
+  follow(_t: number) { return 0; }
   abstract update(t: number, camera: THREE.Camera): void;
   /** Once the camera has moved: name tags and the ball keep their size on screen. */
   late(camera: THREE.PerspectiveCamera) { this.sizeBall(camera); this.tags(camera); }

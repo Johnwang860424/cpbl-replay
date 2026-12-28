@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { BASES, CATCHER, facingOf, FIRST, PITCHER, SPOTS } from './diamond.ts';
-import { campSpot, codeOf, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, reaction, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
+import { campSpot, codeOf, covers, coverSpot, cutShort, lastPitch, legsOf, planBall, reaction, isHit, walkOff, type BallPlan, type Game, type Leg, type PA } from './plan.ts';
+import { BALL_R, Pitch, TAKEN } from './flight';
+import { ss, V, wrap } from './maths';
 import { clearance } from './outline';
+import { PITCH } from './pitchtypes';
 import { SIDES, type Player } from './player';
 import { basePath, campRun, leadOff, Run, sprintAt, sprintFrames } from './run.ts';
-import { BALL_R, Pitch, PITCH, ss, Stage, SWINGS, TAKEN, V, wrap, type Mark, type Squad, type Swing, type Teams, type View } from './stage';
+import { Stage, SWINGS, type Mark, type Squad, type Swing, type Teams, type View } from './stage';
 
 /** Pace of the running pick-up clip (m/s and metres per frame), and the seconds taken to slow down to it. */
 const SCOOP = 4.3, STEP = SCOOP / 60, SLOW = 0.4;
@@ -275,6 +278,8 @@ export class Play extends Stage {
   star(t: number) { if (!this.scores.some((x) => t < x + 0.9)) { const m = this.put.find((q) => t < q.run!.end) ?? this.put[this.put.length - 1]; if (m) return { p: m.p, to: m.leg.to }; } return super.star(t, this.movers.filter((m) => (m.p === this.batter ? !this.ball.caught : m.leg.to > m.leg.from))); } // an out is the story, unless a run is coming in; nobody follows a man caught in the air
   /** When everybody is where he is going. */
   get still() { return Math.max(this.tContact + 1.5, ...this.movers.filter((m) => m.run && m.leg.to !== m.leg.from).map((m) => (m.leg.to === 4 && !m.leg.out ? m.run!.when(BASES[0]) : m.run!.end - 0.6))); }
+  /** For a hit soon after contact, for an out once it can be seen. */
+  get known() { return isHit(this.pa) ? this.tContact + 1.5 : this.outAt; }
   /** When the last out of the play can be seen. */
   get outAt() { return this.ball.caught ? this.tReach + 0.3 : Math.max(this.tReach + 0.2, ...this.movers.filter((m) => m.leg.out && m.run).map((m) => m.run!.end - 0.6)); }
   get told() { const n = this.scores.length, B = this.ball; if (B.caught || this.movers.some((m) => m.leg.out)) return Math.max(this.outAt, n ? this.scores[n - 1] - 0.2 : 0); return n ? this.scores[n - 1] - 0.2 : Math.max(this.tReach, this.tContact + 2); }
