@@ -36,7 +36,7 @@ cd web && node ../pipeline/assign-looks.mjs && cd ..
 cd web && npm run dev
 ```
 
-`web/src/plan.ts` 只負責計算：球落在哪、誰去接、每位跑者跑到哪。`atbat.ts` 把一個打席剪成一球一景：打進場的是 `play.ts`，其餘是 `quiet.ts`，共用部分在 `stage.ts`，球的飛行和球種在 `flight.ts`、`pitchtypes.ts`。要檢查全季打席：
+`web/src/plan.ts` 只負責計算：球落在哪、誰去接、每位跑者跑到哪。`atbat.ts` 把一個打席剪成一球一景：打進場的是 `play.ts`，其餘是 `quiet.ts`，共用部分在 `stage.ts`，球的飛行、球種和共用的小函式在 `flight.ts`、`pitchtypes.ts`、`maths.ts`。要檢查全季打席：
 
 ```bash
 python pipeline/convert.py data/raw <暫存資料夾> --write CPBL

@@ -278,7 +278,7 @@ export class Play extends Stage {
   star(t: number) { if (!this.scores.some((x) => t < x + 0.9)) { const m = this.put.find((q) => t < q.run!.end) ?? this.put[this.put.length - 1]; if (m) return { p: m.p, to: m.leg.to }; } return super.star(t, this.movers.filter((m) => (m.p === this.batter ? !this.ball.caught : m.leg.to > m.leg.from))); } // an out is the story, unless a run is coming in; nobody follows a man caught in the air
   /** When everybody is where he is going. */
   get still() { return Math.max(this.tContact + 1.5, ...this.movers.filter((m) => m.run && m.leg.to !== m.leg.from).map((m) => (m.leg.to === 4 && !m.leg.out ? m.run!.when(BASES[0]) : m.run!.end - 0.6))); }
-  /** For a hit soon after contact, for an out once it can be seen. */
+  /** For a hit soon after contact, for anything else once the ball is fielded and any out can be seen. */
   get known() { return isHit(this.pa) ? this.tContact + 1.5 : this.outAt; }
   /** When the last out of the play can be seen. */
   get outAt() { return this.ball.caught ? this.tReach + 0.3 : Math.max(this.tReach + 0.2, ...this.movers.filter((m) => m.leg.out && m.run).map((m) => m.run!.end - 0.6)); }

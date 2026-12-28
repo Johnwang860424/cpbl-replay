@@ -197,11 +197,11 @@ export abstract class Stage {
   abstract readonly ball: BallPlan | undefined;
   /** The pitch of this scene, or null when none is thrown. */
   abstract readonly pitch: Pitch | null;
-  /** From when on the bases are as the scene leaves them. */
+  /** From when on the scoreboard shows the bases as the scene leaves them, which can be before a man who walks has got there; 1e9 if it never has to. */
   abstract get still(): number;
   /** From when on the board may tell how the plate appearance ended, if it ends in this scene. */
   abstract get known(): number;
-  /** How far the camera has got through following the ball that is hit into play, 0-1. */
+  /** How far the camera has got through following the ball that is hit into play, 0-1: 0 where there is none. */
   follow(_t: number) { return 0; }
   abstract update(t: number, camera: THREE.Camera): void;
   /** Once the camera has moved: name tags and the ball keep their size on screen. */
