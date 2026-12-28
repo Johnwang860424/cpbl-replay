@@ -9,7 +9,7 @@
 // After every press, and at every frame from there on, it compares: the menu's choice and its place in the list, how far along it is, whether it plays, what is
 // on the title card, in the menu, on the buttons (and whether they can be pressed), in the address and in the page's title, the curve with its tip and team names, the
 // scoreboard, the caption, the pitch panel, the replay tag, the short message, the text when there is no such game, what the browser keeps, what was copied, where the keys go, how large the picture is,
-// where the camera is, where everybody on the field and the ball are (to 1 mm), and errors. Two games take about two minutes.
+// where the camera is, where everybody on the field and the ball are (to 1 mm), and errors. Two games take some two and a quarter minutes.
 // Once the site is loaded, time is this tool's own: its frames, performance.now() and setTimeout() move only when the tool says so, 30 times a second unless told otherwise. So
 // nothing depends on how fast this computer is. (Date and setInterval() are left alone: the site uses neither after loading.) Loading goes at its own pace, and is given up after 40 s.
 // Both versions share what the browser keeps for this address. It is emptied, but for the quality to begin in, whenever a round opens the site, and put back at the end, also when this page is closed meanwhile.
@@ -79,7 +79,7 @@ async () => { const free = await window.hold?.(); /* no rebuild meanwhile */ con
       await s.click('next'); await s.run(3); for (const t of [0.3, 0.3]) { await s.key('Space'); await s.run(t); } // right after a click
       for (const t of [0.1, 6]) { await s.key('ArrowRight'); await s.run(t); } for (const t of [0.5, 6]) { await s.key('ArrowLeft'); await s.run(t); } for (const t of [0.5, 3]) { await s.click('prev'); await s.run(t); }
       for (const [b, t] of [['next', 0.1], ['next', 3], ['prev', 3], ['play', 0.3], ['play', 0.3]]) { await s.focus(b); await s.key(b === 'prev' ? 'Enter' : 'Space'); await s.run(t); } await s.key('ArrowRight'); await s.run(3); await s.focus('');
-      for (const x of [0.3, 0.7, 0.1]) { await s.seek(x); await s.run(0.2); } for (const k of ['ArrowRight', 'ArrowLeft', 'Space']) { await s.key(k); await s.run(0.3); } await s.seek(1); await s.run(0.2); await s.key('Space'); await s.run(1);
+      for (const x of [0.3, 0.7, 0.1]) { await s.seek(x); await s.run(0.2); } for (const k of ['ArrowRight', 'ArrowLeft', 'Space']) { await s.key(k); await s.run(0.3); } await s.seek(1); await s.run(0.2); await s.key('Space'); await s.run(1); await s.focus('hits'); for (const k of ['ArrowRight', 'ArrowLeft', 'Space', 'Space']) { await s.key(k); await s.run(0.3); }
       const stars = s.stars(), plain = s.plain(), [a, b] = [plain[Math.floor(plain.length / 2)], stars.at(-1)]; await s.menu(a); await s.run(3); await s.click('next'); await s.run(3); await s.menu(a); await s.run(0.5); await s.click('prev'); await s.run(3);
       await s.menu(b); await s.run(3); await s.seek(0.97); await s.key('Space'); await s.run(4); await s.key('Space'); await s.run(3); // the end of the reel, and from there to its beginning
       for (const i of whole ?? stars.slice(2, 3)) { await s.menu(`${i}`); await s.run(2.5); await s.run(180, { stop: s.ended }); await s.run(3); }
@@ -97,14 +97,14 @@ async () => { const free = await window.hold?.(); /* no rebuild meanwhile */ con
     },
     quality: async (s, game, _, query = { game }, how) => {
       const swap = async (t) => { await s.click('quality'); await s.again(); await s.run(t); }; await s.open(query, how); await s.run(6); await swap(3); await s.click('play'); await s.seek(0.6); await s.run(0.2); await swap(1); await s.focus(''); await s.key('Space'); await s.run(1);
-      await s.menu(s.stars()[3]); await s.run(1); await swap(4); await s.click('full'); await s.run(1); await s.menu(s.plain()[4]); await s.run(4); await swap(4); await s.click('next'); await s.run(3);
+      await s.menu(s.stars()[3]); await s.run(1); await swap(4); await s.menu(s.stars()[5]); await s.run(0.1); /* before the card has put it on the field */ await swap(4); await s.click('full'); await s.run(1); await s.menu(s.plain()[4]); await s.run(4); await swap(4); await s.click('next'); await s.run(3);
     },
     blocked: (s, game) => ROUNDS.quality(s, game, undefined, { game, q: 'low' }, { nothing: true }),
     slow: async (s, game) => {
       const each = 1000 / 18; await s.open({ game }, { quality: 'high' }); await s.run(3); await s.focus(''); await s.run(2.3, { each }); await s.run(2.5); await s.focus(''); await s.run(3.6, { each }); await s.again(); await s.run(3); await s.run(6); await s.focus(''); await s.run(8, { each }); await s.run(1);
     },
     links: async (s, game) => {
-      await s.open({ game }); await s.run(0.5); const [a, b] = [s.plain()[6], s.stars()[4]]; await s.open({ game, pa: a, mode: 'full' }); await s.run(3); await s.click('next'); await s.run(3); await s.open({ game, pa: b, t: 3 }); await s.run(0.5); await s.key('Space'); await s.run(1); await s.open({ game, pa: 9999, mode: 'other' }); await s.run(3); await s.open({ game: 'CPBL-2026-Nothing' });
+      await s.open({ game }); await s.run(0.5); const [a, b] = [s.plain()[6], s.stars()[4]]; await s.open({ game, pa: a, mode: 'full' }); await s.run(3); await s.click('next'); await s.run(3); await s.click('reel'); await s.run(3); await s.open({ game, pa: b, t: 3 }); await s.run(0.5); await s.click('share'); await s.focus(''); await s.key('Space'); await s.run(1); await s.click('quality'); await s.again(); await s.run(1); await s.open({ game, pa: 9999, mode: 'other' }); await s.run(3); await s.open({ game: 'CPBL-2026-Nothing' });
     },
   };
   const diffs = (window.__diffs = []), looked = { rounds: 0, steps: 0, moments: 0 }, again = [], unfinished = [];

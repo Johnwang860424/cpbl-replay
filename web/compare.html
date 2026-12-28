@@ -1,5 +1,5 @@
 <!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>compare</title>
-<p>In the console: <code>await start('compare')</code>, or <code>'layout'</code>, <code>'controls'</code>, <code>'motion'</code>, <code>'catching'</code>, <code>'gear'</code>, <code>'batting'</code>, <code>'sheet'</code>, then <code>result()</code> at any time. <code>await start('motion', 'new')</code> looks at the new version only, for the last five. <code>await rebuild()</code> after a change.</p>
+<p>In the console: <code>await start('compare')</code>, or <code>'layout'</code>, <code>'controls'</code>, <code>'motion'</code>, <code>'catching'</code>, <code>'gear'</code>, <code>'batting'</code>, <code>'sheet'</code>, then <code>result()</code> at any time. <code>await start('motion', 'new')</code> looks at the new version only, for the last five. Set <code>window.__quality = 'high'</code> first for <code>'compare'</code> or <code>'controls'</code> in high quality; the tools say what else can be set. <code>await rebuild()</code> after a change.</p>
 <p><a href="old/">old</a>: {{old}}</p><p><a href="new/">new</a>: the working folder</p>
 <script>
   // The page of `npm run compare`: see compare.mjs. A tool is a file with one function in it. compare, layout and controls look at both versions and can be pasted here as well; the others look at the page they are in.
