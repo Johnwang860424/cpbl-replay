@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BASES, CATCHER, CENTRE, FIRST, LEFT, PITCHER, SECOND, SHORT, SPOTS, THIRD, zoneCenter } from './diamond.ts';
 import { flat } from './maths.ts';
-import { clearance, edge, EYE, TIERS, TREAD } from './outline.ts';
+import { clearance, EYE, TIERS, TREAD, wallAt } from './outline.ts';
 
 export interface Move { n: string; t: string; out: boolean; run: boolean }
 export interface Ev { t: string; pitcher: string; code?: string; type?: string | null; kph?: number | null; x?: number | null; y?: number | null; b?: number; s?: number; moves: Move[]; /** Runners before and after, lead runner first; the bases they held and went to (4 = home). For somebody put out it is the base he was going for, or, when he was picked off, the one he held; on the final event it is null: nobody says where. */ on0: (string | null)[]; on1: (string | null)[]; at: number[]; to: (number | null)[]; /** Pitcher's hand, when he is not the one who finished the plate appearance. */ ph?: string; outs: number; field?: (string | null)[] }
@@ -91,12 +91,6 @@ export interface BallPlan {
   /** The recorded zone, for the glow on the grass. */
   zone: THREE.Vector3;
 }
-/** Distance to the wall along a bearing from home. */
-export function wallAt(x: number, z: number) { // walk the outline; plenty accurate for a padded wall
-  const want = Math.atan2(x, -z); let best = 9, r = 0;
-  for (let i = -100; i <= 100; i++) { const p = edge((i / 100) * 1.6), d = Math.abs(Math.atan2(p.x, -p.z) - want); if (d < best) { best = d; r = Math.hypot(p.x, p.z); } }
-  return r;
-}
 /** Which way a ball coming down at `land` is from the plate, as a point out there: straight behind it for one that comes down on it. */
 export const outward = (land: THREE.Vector3) => (Math.hypot(land.x, land.z) > 4 ? land : flat(0, 5));
 /** Where a man stands to take a fly ball coming down at `land`: just behind it, facing the plate. */
@@ -139,7 +133,7 @@ export function planBall(pa: PA): BallPlan {
   const land = dir.clone().multiplyScalar(r), hang = pa.traj === 'L' ? Math.max(0.5, r / 36) : pa.traj === 'P' ? 3.6 : 2.5 + r / 45;
   const extra = { '2B': 9, '3B': 14, IHR: 18 }[pa.result] ?? 0, roll = (pa.traj === 'L' ? 3 + r * 0.09 : 2 + r * 0.045) + (outfield ? extra : 0);
   let pick = dir.clone().multiplyScalar(r + roll), wall: THREE.Vector3 | null = null, dist = roll;
-  if (r + roll > wallR - 0.4) { wall = dir.clone().multiplyScalar(wallR - 0.15); pick = dir.clone().multiplyScalar(wallR - 4.2).add(flat(-dir.z, dir.x).multiplyScalar(jitter(pa.i + 5) * 5)); dist = wallR - r + 4; } // comes back some 4 m off the wall
+  if (r + roll > wallR - 0.4) { wall = dir.clone().multiplyScalar(wallR); wall.addScaledVector(clearance(wall.x, wall.z).out, -0.15); /* straight off it: down the lines the ball may come in nearly along the wall */ pick = dir.clone().multiplyScalar(wallR - 4.2).add(flat(-dir.z, dir.x).multiplyScalar(jitter(pa.i + 5) * 5)); dist = wallR - r + 4; } // comes back some 4 m off the wall
   // a hit has to look like one: bring it down before anybody could have run under it
   const spot = SPOTS[nearest(land, outfield)], soon = REACT + Math.hypot(land.x - spot[1], land.z - spot[2]) / 6.4, fall = THREE.MathUtils.clamp(soon, Math.max(0.45, r / 42), hang);
   return finish({ grounder: false, homer, land, hang: fall, pick, rest: fall + 0.6 + dist / 9, wall }, outfield);

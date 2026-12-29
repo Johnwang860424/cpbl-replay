@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { BAG, BASE, BASES, DIRT, MOUND_H, MOUND_Z, moundHeight, PATH, PLATE, PLATE_Z, RUBBER } from './diamond';
+import { BAG, BASES, DIRT, MOUND_H, MOUND_Z, moundHeight, PLATE, PLATE_Z, RUBBER } from './diamond';
 import { dice } from './maths';
-import { BOX, CHALK, edge, FENCE, FOUL_START, GROUND, TRACK } from './outline';
+import { BOX, CHALK, FENCE, FOUL_START, GROUND, LINES, turfEdge } from './outline';
 
+/** As in the photos that src/outline.ts names, but for how bright the dome is there. */
+const COLOUR = { turf: '#6a762b', track: '#a8431c', dirt: '#a8705a', line: '#d8d5ca' };
 /** A square of ground: its corner toward left field, and its side. */
 type Square = typeof GROUND;
 /** The one drawn sharper: home, the mound and the corners of the diamond. */
@@ -30,38 +32,23 @@ function fieldTexture(size: number, { x0, z0, span }: Square) {
   const g = cv.getContext('2d', { willReadFrequently: true })!;
   const k = size / span;
   const X = (x: number) => (x - x0) * k, Z = (z: number) => (z - z0) * k;
-  g.fillStyle = '#1f4d1c'; g.fillRect(0, 0, size, size);
-  // mowing bands, arcs around home
-  for (let r = 132, i = 0; r > 28; r -= 6.5, i++) {
-    g.beginPath(); g.arc(X(0), Z(0), r * k, 0, Math.PI * 2);
-    g.fillStyle = i % 2 ? '#25581f' : '#1c4719'; g.fill();
-  }
-  const dirt = '#7d4527';
-  // warning track
-  g.fillStyle = '#6b3d25'; g.beginPath();
-  for (const grow of [0.5, -TRACK]) { for (let i = 0; i <= 400; i++) { const a = -Math.PI + (i / 400) * 2 * Math.PI, p = edge(a, grow); if (i) g.lineTo(X(p.x), Z(p.z)); else g.moveTo(X(p.x), Z(p.z)); } g.closePath(); }
-  g.fill('evenodd');
-  g.save();
-  const far = 60; g.beginPath(); g.moveTo(X(0), Z(DIRT.back)); g.lineTo(X(far), Z(DIRT.back - far)); g.lineTo(X(far), Z(GROUND.z0)); g.lineTo(X(-far), Z(GROUND.z0)); g.lineTo(X(-far), Z(DIRT.back - far)); g.closePath(); g.clip();
-  g.beginPath(); g.arc(X(0), Z(MOUND_Z), DIRT.infield * k, 0, 7); g.fillStyle = dirt; g.fill();
-  g.restore();
-  const w = DIRT.path; g.fillStyle = dirt; g.beginPath(); g.moveTo(X(0), Z(w)); g.lineTo(X(BASE + w), Z(-BASE)); g.lineTo(X(BASE), Z(-BASE - w)); g.lineTo(X(0), Z(-w)); g.lineTo(X(-BASE), Z(-BASE - w)); g.lineTo(X(-BASE - w), Z(-BASE)); g.closePath(); g.fill();
-  // infield grass
-  g.save(); g.translate(X(0), Z(-BASE)); g.rotate(Math.PI / 4);
-  const h = (PATH / 2 - w) * k; g.beginPath(); g.roundRect(-h, -h, 2 * h, 2 * h, 3 * k); g.fillStyle = '#22531d'; g.fill(); g.clip();
-  g.rotate(-Math.PI / 4); g.fillStyle = 'rgba(255,255,255,.035)';
-  for (let i = -8; i < 8; i += 2) g.fillRect(i * 2.4 * k, -40 * k, 2.4 * k, 80 * k);
-  g.restore();
-  g.fillStyle = dirt;
-  g.beginPath(); g.arc(X(0), Z(MOUND_Z), DIRT.mound * k, 0, 7); g.fill();
-  g.beginPath(); g.arc(X(0), Z(0), DIRT.home * k, 0, 7); g.fill();
+  const area = (pts: { x: number; z: number }[]) => { g.beginPath(); for (const p of pts) g.lineTo(X(p.x), Z(p.z)); g.closePath(); g.fill(); }, disc = (z: number, r: number) => { g.beginPath(); g.arc(X(0), Z(z), r * k, 0, 7); g.fill(); };
+  g.fillStyle = COLOUR.track; g.fillRect(0, 0, size, size);
+  g.fillStyle = COLOUR.turf; area(turfEdge());
+  g.fillStyle = COLOUR.dirt; disc(MOUND_Z, DIRT.mound); disc(0, DIRT.home);
+  for (const [i, x, z] of [[1, 1, 0], [2, 0, -1], [3, -1, 0]]) area([...DIRT.bag, ...DIRT.bag.map(([out, across]) => [out, -across]).reverse()].map(([out, across]) => ({ x: BASES[i].x + x * out - z * across, z: BASES[i].z + z * out + x * across })));
   noise(g, size, 16);
-  // chalk
-  g.strokeStyle = g.fillStyle = '#d8d5ca'; g.lineWidth = Math.max(1.5, CHALK * k);
-  const pole = FENCE.line * Math.SQRT1_2; for (const s of [-1, 1]) {
-    g.beginPath(); g.moveTo(X(s * FOUL_START), Z(-FOUL_START)); g.lineTo(X(s * pole), Z(-pole)); g.stroke();
+  // white lines
+  g.strokeStyle = COLOUR.line; g.lineWidth = Math.max(1.5, CHALK * k);
+  const line = (...pts: [number, number][]) => { g.beginPath(); for (const [x, z] of pts) g.lineTo(X(x), Z(z)); g.stroke(); }, pole = FENCE.line * Math.SQRT1_2, { arc, coach, lane } = LINES;
+  for (const s of [-1, 1]) {
+    /** A place by how far along the foul line it is, from home, and how far outside it. */ const by = (along: number, off: number): [number, number] => [s * (along + off) * Math.SQRT1_2, (off - along) * Math.SQRT1_2];
+    line([s * FOUL_START, -FOUL_START], [s * pole, -pole]);
+    line(by(coach.from, coach.off + coach.deep), by(coach.from, coach.off), by(coach.to, coach.off), by(coach.to, coach.off + coach.deep));
+    if (s > 0) line(by(lane.from, lane.off), by(lane.to, lane.off));
     g.strokeRect(X((s * (BOX.near + BOX.far)) / 2) - ((BOX.far - BOX.near) / 2) * k, Z(BOX.front), (BOX.far - BOX.near) * k, (BOX.back - BOX.front) * k);
   }
+  { const w = Math.PI / 4 - Math.asin((-MOUND_Z * Math.SQRT1_2) / arc); g.beginPath(); g.arc(X(0), Z(MOUND_Z), arc * k, w - Math.PI, -w); g.stroke(); } // from foul line to foul line
   t.needsUpdate = true;
   });
   return t;
@@ -106,7 +93,7 @@ export function buildField(hq: boolean, light: THREE.Texture) {
   };
   plane(hq ? 4096 : 2048, GROUND, 0);
   const near = plane(hq ? 4096 : 2048, NEAR, 0.004);
-  const apron = new THREE.Mesh(new THREE.CircleGeometry(170, 64).rotateX(-Math.PI / 2).translate(0, -0.03, -40), new THREE.MeshStandardMaterial({ color: '#1c4719', roughness: 1 }));
+  const apron = new THREE.Mesh(new THREE.CircleGeometry(170, 64).rotateX(-Math.PI / 2).translate(0, -0.03, -40), new THREE.MeshStandardMaterial({ color: COLOUR.track, roughness: 1 }));
   G.add(apron);
   // mound: a displaced disc that shares the infield texture, so there is no seam
   const disc = new THREE.RingGeometry(0.001, 3, 72, 24).rotateX(-Math.PI / 2).translate(0, 0, MOUND_Z), p = disc.attributes.position, uv = disc.attributes.uv;

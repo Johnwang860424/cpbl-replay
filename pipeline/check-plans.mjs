@@ -1,6 +1,6 @@
 // Run the play planner over every plate appearance the site can show and check it against the data.  node pipeline/check-plans.mjs <converted dir>
 import { readFileSync, readdirSync } from 'node:fs';
-const { clearance } = await import('../web/src/outline.ts'), P = await import('../web/src/plan.ts'), D = await import('../web/src/diamond.ts'), R = await import('../web/src/run.ts'); const dir = process.argv[2];
+const { clearance, wallAt } = await import('../web/src/outline.ts'), P = await import('../web/src/plan.ts'), D = await import('../web/src/diamond.ts'), R = await import('../web/src/run.ts'); const dir = process.argv[2];
 const bad = {}, n = {}; const fail = (k, s) => { (bad[k] ??= []).push(s); }; let steps = 0, mid = 0, maxV = 0, late = 0, total = 0, reached = 0, sumReach = 0;
 for (const f of readdirSync(dir)) {
   const g = JSON.parse(readFileSync(`${dir}/${f}`, 'utf8'));
@@ -21,7 +21,9 @@ for (const f of readdirSync(dir)) {
     const b = P.planBall(p), [, x, z] = D.SPOTS[b.fielder], d = Math.hypot(b.pick.x - x, b.pick.z - z), v = d / (b.reach - 0.75); if (!b.homer) { maxV = Math.max(maxV, v); reached++; sumReach += b.reach; } // nobody fields a home run
     if (![b.hang, b.rest, b.reach, b.land.x, b.pick.z].every(Number.isFinite)) fail('not finite', id);
     if (!b.homer && clearance(b.pick.x, b.pick.z).gap < 1.4) fail('picked up against the wall', id);
-    if (b.homer && Math.hypot(b.land.x, b.land.z) < P.wallAt(b.land.x, b.land.z)) fail('homer inside', id);
+    if (b.caught) { const at = P.campSpot(b.land, b.fielder), { gap } = clearance(at.x, at.z); if (gap < 0.9) fail('caught in the wall', `${id} ${p.loc} ${gap.toFixed(2)} m`); }
+    if (b.wall && Math.abs(clearance(b.wall.x, b.wall.z).gap - 0.15) > 0.1) fail('comes back off nothing', id);
+    if (b.homer && Math.hypot(b.land.x, b.land.z) < wallAt(b.land.x, b.land.z)) fail('homer inside', id);
     if (b.caught) { const at = P.campSpot(b.land, b.fielder), from = b.land.clone().set(x, 0, z), run = R.campRun(from, at, P.reaction(b.fielder), b.reach); if (run && run.end > b.reach) fail('not under the ball in time', `${id} ${p.loc} ${p.traj} ${(run.end - b.reach).toFixed(2)} s`); }
     if (b.cut && b.reach > 4) fail('slow to a grounder', `${id} ${p.loc} ${p.hard} ${b.reach.toFixed(1)}`); if (b.caught && b.hang > 6.6) fail('hangs too long', `${id} ${p.loc} ${b.hang.toFixed(1)}`);
     if (P.isHit(p) && !b.homer && d / Math.max(0.1, b.hang - P.REACT) < 5.5 && !b.grounder && Math.hypot(b.land.x - x, b.land.z - z) / Math.max(0.1, b.hang - P.REACT) < 5.5) late++;

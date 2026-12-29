@@ -52,7 +52,7 @@ rings = []
 
 
 def loft(name, ring, profile, material, px_per_m=11, u0=0.0):
-    """Sweep a profile [(grow, z), ...] along a ring. Each profile segment gets its own hard-edged strip."""
+    """Sweep a profile [(grow, z), ...] along a ring. Each profile segment gets its own hard-edged strip. Where z is a function, it is given the point of the ring."""
     global cursor
     k = ATLAS_H / 2048
     n = len(ring) - 1
@@ -63,16 +63,17 @@ def loft(name, ring, profile, material, px_per_m=11, u0=0.0):
     verts, faces, uv0, uv1 = [], [], [], []
     charts = []
     v_m = 0.0
+    high = lambda z, f: z(f) if callable(z) else z
     for (g0, z0), (g1, z1) in zip(profile, profile[1:]):
-        seg = math.hypot(g1 - g0, z1 - z0)
+        longs = [math.hypot(g1 - g0, high(z1, f) - high(z0, f)) for f in ring]; seg = max(longs)
         h = max(3, round(seg * px_per_m * k))
         v0, v1 = (cursor + 0.5) / ATLAS_H, (cursor + h - 0.5) / ATLAS_H
         charts.append((v0, v1)); cursor += h + 3
         base = len(verts)
         for i, f in enumerate(ring):
             u = (4 + (ATLAS_W - 8) * i / n) / ATLAS_W
-            verts += [at(f, g0, z0), at(f, g1, z1)]
-            uv0 += [(run[i] + u0, v_m), (run[i] + u0, v_m + seg)]
+            verts += [at(f, g0, high(z0, f)), at(f, g1, high(z1, f))]
+            uv0 += [(run[i] + u0, v_m), (run[i] + u0, v_m + longs[i])]
             uv1 += [(u, v0), (u, v1)]
         for i in range(n):
             q = base + i * 2
@@ -102,13 +103,14 @@ for t, T in enumerate(TIERS):
     loft(f"Bowl{t}", T["ring"], prof, CONC, 9)
 end = [(T["g"] + T["rows"] * T["tread"], T["y"] + (T["rows"] - 1) * T["rise"]) for T in TIERS]
 # walls
-loft("WallOF", P["fence"], [(0, 0.0), (0, WALL["fence"])], mat("wall", "#17386b"), 16)
-loft("WallFoul", P["foul"], [(0, 0.0), (0, WALL["foul"])], mat("wall", "#17386b"), 16)
-CAP = 0.04      # how far the padding on top sticks up
-loft("CapOF", P["fence"], [(-0.05, WALL["fence"] - 0.08), (-0.05, WALL["fence"] + CAP), (0.42, WALL["fence"] + CAP)], mat("cap", "#e2aa10"), 14)
-loft("CapFoul", P["foul"], [(-0.05, WALL["foul"] - 0.08), (-0.05, WALL["foul"] + CAP), (0.42, WALL["foul"] + CAP)], mat("cap", "#e2aa10"), 14)
+PAD, CAP = mat("wall", "#6e6365"), 0.04      # the second is how far the padding on top sticks up
+TOP = lambda f, up=0.0: f[5] + up      # how high the wall is at a point of the edge
+loft("WallOF", P["fence"], [(0, 0.0), (0, WALL["fence"])], PAD, 16)
+loft("WallFoul", P["foul"], [(0, 0.0), (0, TOP)], PAD, 16)
+loft("CapOF", P["fence"], [(-0.03, WALL["fence"] - WALL["band"]), (-0.03, WALL["fence"] + CAP), (0.42, WALL["fence"] + CAP)], mat("cap", "#e2a010"), 14)
+loft("CapFoul", P["foul"], [(-0.03, lambda f: TOP(f, -0.08)), (-0.03, lambda f: TOP(f, CAP)), (0.42, lambda f: TOP(f, CAP))], mat("coping", "#a39d92"), 14)
 loft("LedgeOF", P["fence"], [(0.42, WALL["fence"] + CAP), (TIERS[0]["g"], TIERS[0]["y"])], CONC, 9)
-loft("LedgeFoul", P["foul"], [(0.42, WALL["foul"] + CAP), (TIERS[0]["g"], LEDGE)], CONC, 9)
+loft("LedgeFoul", P["foul"], [(0.42, lambda f: TOP(f, CAP)), (TIERS[0]["g"], LEDGE)], CONC, 9)
 # club level between the decks: back wall, glazing, LED band, underside of the upper deck. This dome has two decks, which run along the same line
 LOW, HIGH = (T["ring"] for T in TIERS)
 gA, zA = end[0]; gB = TIERS[1]["g"]; zB = TIERS[1]["y"] - TIERS[1]["rise"]
@@ -252,14 +254,14 @@ for a, x, z3, nx, nz3 in P["dugouts"]:
     for z, r in ((1.12, 0.055), (0.62, 0.022), (0.3, 0.022)):
         tube(c0 - side * (L / 2 - 0.4) - n * 1.5 + Vector((0, 0, z)), c0 + side * (L / 2 - 0.4) - n * 1.5 + Vector((0, 0, z)), r, team if z > 1 else STEEL, 6, cuts=16)
 
-# foul poles with mesh wings, backstop net posts
+# foul poles with mesh wings on the fair side, a line down the wall below them; backstop net posts
 for s, (x, z3) in zip((1, -1), P["poles"]):
-    p = Vector((x, -z3, 0)); tube(p, p + Vector((0, 0, 17)), 0.1, YEL, 10, cuts=14)
-    d = Vector((-s, 1, 0)).normalized() * -1
-    for i in range(20):
-        z = 3 + i * 0.7
-        tube(p + Vector((0, 0, z)), p + d * 0.6 * -1 + Vector((0, 0, z)), 0.012, YEL, 4)
-    tube(p - d * 0.6 + Vector((0, 0, 3)), p - d * 0.6 + Vector((0, 0, 16.3)), 0.02, YEL, 5, cuts=6)
+    p = Vector((x, -z3, 0)); up = lambda z: Vector((0, 0, z)); tube(p, p + up(WALL["fence"]), 0.05, YEL, 6, cuts=3); tube(p + up(WALL["fence"]), p + up(P["pole"]), 0.16, YEL, 10, cuts=14)
+    d = Vector((-s, 1, 0)).normalized() * 0.75; low, high = WALL["fence"] + 0.6, P["pole"] - 0.6; n = round((high - low) / 0.7)
+    for i in range(n + 1):
+        z = low + (high - low) * i / n
+        tube(p + up(z), p + d + up(z), 0.012, YEL, 4)
+    tube(p + d + up(low), p + d + up(high), 0.02, YEL, 5, cuts=6)
 for i in range(0, len(P["net"]), 5):
     p = at(P["net"][i], 0.25); tube(p, p + Vector((0, 0, 9.5)), 0.05, DARK, 6, cuts=8)
 for z in (9.5,):
@@ -360,10 +362,10 @@ for l, u in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
 screen = obj("Screen", bm, mat("screen", "#000000"), props_=False)
 bm = bmesh.new(); uvl = bm.loops.layers.uv.new(); run = 0; prev = None
 for i, fr in enumerate(P["net"]):
-    a, b = at(fr, 0.25, 1.5), at(fr, 0.25, 9.5)
+    a, b = at(fr, 0.25, WALL["foul"]), at(fr, 0.25, 9.5)
     if prev:
         L = (a - prev[0]).length; f = bm.faces.new([bm.verts.new(v) for v in (prev[0], a, b, prev[1])])
-        for l, u in zip(f.loops, ((run, 0), (run + L, 0), (run + L, 8), (run, 8))):
+        for l, u in zip(f.loops, ((run, 0), (run + L, 0), (run + L, 9.5 - WALL["foul"]), (run, 9.5 - WALL["foul"]))):
             l[uvl].uv = u
         run += L
     prev = (a, b)
@@ -449,6 +451,7 @@ def save(name, arr):
 
 os.makedirs(OUT, exist_ok=True)
 save("light", A); save("fieldlight", F)
+# "len" is for the site as it was before the wall was painted without the lengths (#78): npm run compare gives that these files too
 json.dump({"bowl": [CHARTS[f"Bowl{t}"] for t in range(len(TIERS))], "len": {o.name: o["len"] for o in rings}, "pad": 4 / ATLAS_W}, open(os.path.join(OUT, "stadium.json"), "w"))
 bpy.data.objects.remove(field)
 for o in list(scene.objects):

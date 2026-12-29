@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** Shared ground plan of the ballpark. Used by the web app and, through blender/export-plan.mjs, by Blender. */
-const Q = Math.PI / 4, S = Math.SQRT1_2;
+const Q = Math.PI / 4;
 
 /** The batter's boxes: from the middle of the plate to the lines beside it, and from its back corner to the ones in front of and behind him (z, metres). */
 export const BOX = { near: 0.37, far: 1.59, front: -1.13, back: 0.7 };
@@ -9,32 +9,36 @@ export const BOX = { near: 0.37, far: 1.59, front: -1.13, back: 0.7 };
 /** Width of the chalk lines, and how far to the side of home and in front of it the foul lines start. */
 export const CHALK = 0.1, FOUL_START = 1.1;
 /** The square of ground that is drawn, and lit by Blender: its corner toward left field, and its side. */
-export const GROUND = { x0: -75, z0: -130, span: 150 };
-/** Width of the warning track, and how high the wall is between the foul poles and round the rest. */
-export const TRACK = 4.2, WALL = { fence: 2.6, foul: 1.5 };
-/** Height of the LED ribbon on the front of the upper deck. */
-export const RIBBON = 1.4;
-/** From home to the wall along the foul lines and to centre field. */
-export const FENCE = { line: 99, centre: 122 };
-/** Outfield fence distance. */
-export function fenceR(a: number) { return FENCE.line + (FENCE.centre - FENCE.line) * Math.pow(Math.max(0, Math.cos(a * 2)), 0.8 + 0.4 * Math.abs(a)); }
+export const GROUND = { x0: -78, z0: -128, span: 156 };
+
+// The field is the one of the Taipei Dome as it was in November 2023 (docs/adr/0001-dome-after-photos-of-2023.md). "Published" is what the Chinese Wikipedia gives
+// (臺北大巨蛋, read on 2026-12-29), with whoever else says the same. "Photos" is what was read off two by the Taipei City Government on Wikimedia Commons,
+// Interior_of_Taipei_Dome_20231118_01.jpg and _02.jpg (licence: Attribution), good to about 0.3 m on the ground and 0.5 m at the fence; tools/photo.js holds the page against them.
+/** From home to the wall. Published: `line`, along the foul lines (335 feet), and `centre`, to centre field (400 feet), both also by the WBSC and ltsports.com.tw; `back`, behind home (60 feet), by nobody else. Photos: `between`, how far it is at a bearing, in degrees from centre field. */
+export const FENCE = { line: 102.11, centre: 121.92, back: 18.29, between: [[12, 120.1], [22, 116.7], [32, 111.3], [39, 106.6]] };
+/** Metres as they are painted on the fence. */
+export const inFeet = (metres: number) => Math.round(metres / 0.3048);
+/** How high the wall is. Published: `fence`, between the foul poles (also by ltsports.com.tw and sports.ltn.com.tw; the photos show 3.2). Photos: `foul`, round the rest, but see wallTop; `band`, the yellow along the top of the fence. */
+export const WALL = { fence: 3.5, foul: 1.25, band: 0.28 };
+/** Photos, x and z on the first-base side: the corner a little past the pole where the fence meets the wall in foul ground, that wall from there toward home, and how high it is at some z: it climbs along the stands to that corner. */
+const CORNER = [73.9, -67.6], FOUL = [[63.3, -56.9], [56.8, -50.2], [52.4, -44.3], [48.5, -38.5], [45.6, -34], [43, -30], [38.8, -23.2], [36.1, -16.9], [33.2, -10.9], [30, -4.8], [26.2, 1.3], [21.1, 6.5], [15.1, 11.4], [8.1, 16.3]];
+const CLIMB = [[-35.5, WALL.foul], [-44.3, 2.3], [-50, 2.4], [CORNER[1], 6.2]];
 
 /**
- * Playing-area outline as one closed curve, offset along its normals so seating rows stay
- * parallel everywhere, including round the foul poles.
- * Angle a: 0 = centre field, +-PI/4 = foul poles, +-PI = behind home.
+ * The edge of the field as one closed curve: the foot of the fence and of the wall in foul ground. Stands are set behind it along its normals.
+ * Angle a: 0 = centre field, +-PI/4 = foul poles, +-PI = behind home; between those it goes evenly along the wall.
  */
 const outline = (() => {
-  const half: THREE.Vector3[] = [];
-  for (let i = 0; i <= 10; i++) { const a = (i / 10) * (Q - 0.03); half.push(new THREE.Vector3(Math.sin(a) * fenceR(a), 0, -Math.cos(a) * fenceR(a))); }
-  for (const [d, off] of [[93, 3.2], [78, 6], [60, 10], [42, 14], [24, 17.5], [8, 19]]) half.push(new THREE.Vector3(d * S + off * S, 0, -d * S + off * S));
-  half.push(new THREE.Vector3(8.5, 0, 17.6));
-  const left = half.slice(1).reverse().map((p) => new THREE.Vector3(-p.x, 0, p.z));
-  const curve = new THREE.CatmullRomCurve3([...half, new THREE.Vector3(0, 0, 19.2), ...left], true, 'centripetal');
-  const M = 1600, pts = curve.getSpacedPoints(M);
-  let pole = 0, best = 1e9; for (let i = 0; i < M / 2; i++) { const d = Math.hypot(pts[i].x - FENCE.line * S, pts[i].z + FENCE.line * S); if (d < best) { best = d; pole = i / M; } }
+  const at = ([x, z]: number[]) => new THREE.Vector3(x, 0, z), polar = ([deg, r]: number[]) => [r * Math.sin((deg * Math.PI) / 180), -r * Math.cos((deg * Math.PI) / 180)], other = ([x, z]: number[]) => [-x, z];
+  const right = [...FENCE.between, [45, FENCE.line]].map(polar), line = (pts: number[][]) => new THREE.CatmullRomCurve3(pts.map(at), false, 'centripetal');
+  const fence = line([...[...right, CORNER].map(other).reverse(), [0, -FENCE.centre], ...right, CORNER]), foul = line([CORNER, ...FOUL, [0, FENCE.back], ...FOUL.map(other).reverse(), other(CORNER)]);
+  const M = 1600, f = fence.getLength() / 2, all = f + foul.getLength() / 2;
+  const half = Array.from({ length: M / 2 + 1 }, (_, i) => { const s = (i / (M / 2)) * all; return s <= f ? fence.getPointAt(0.5 + s / f / 2) : foul.getPointAt((s - f) / (all - f) / 2); }), pts = [...half, ...half.slice(1, -1).reverse().map((p) => new THREE.Vector3(-p.x, 0, p.z))];
+  let pole = 0; for (let i = 0; i < M / 2; i++) { const p = pts[i].x + pts[i].z, q = pts[i + 1].x + pts[i + 1].z; if (p < 0 && q >= 0) { pole = (i + p / (p - q)) / M; break; } } // where it crosses the foul line
   return { pts, pole, M };
 })();
+/** Height of the LED ribbon on the front of the upper deck. */
+export const RIBBON = 1.4;
 /** A point of a line and the way out there, square to it: away from the field. */
 export interface Frame { x: number; z: number; nx: number; nz: number }
 /** Base point and outward unit normal at angle a. */
@@ -51,9 +55,36 @@ export function clearance(x: number, z: number) {
   const d = pts[(i + 1) % M].clone().sub(pts[(i + M - 1) % M]).normalize(), out = new THREE.Vector3(d.z, 0, -d.x);
   return { gap: (pts[i].x - x) * out.x + (pts[i].z - z) * out.z, out };
 }
+/** How far the wall is from home toward a point on the field: where that line first meets it. */
+export function wallAt(x: number, z: number) {
+  const { pts, M } = outline, l = Math.hypot(x, z), side = (p: THREE.Vector3) => (p.x * z - p.z * x) / l; let r = Infinity;
+  for (let i = 0; i < M; i++) { const p = pts[i], q = pts[(i + 1) % M], a = side(p), b = side(q); if (a > 0 === b > 0) continue; const k = a / (a - b), d = ((p.x + (q.x - p.x) * k) * x + (p.z + (q.z - p.z) * k) * z) / l; if (d > 0 && d < r) r = d; }
+  return r;
+}
+/** How high the wall is at angle a. */
+export function wallTop(a: number) {
+  const { z } = frame(a); if (z <= CORNER[1]) return WALL.fence;
+  const i = CLIMB.findIndex(([from]) => z >= from); if (i === 0) return WALL.foul;
+  const [z1, h1] = CLIMB[i - 1], [z0, h0] = CLIMB[i]; return h0 + ((z - z0) / (z1 - z0)) * (h1 - h0);
+}
 /** The point `grow` metres out from a point of a line, `y` metres up. */
 const behind = (f: Frame, grow: number, y = 0) => new THREE.Vector3(f.x + f.nx * grow, y, f.z + f.nz * grow);
 export function edge(a: number, grow = 0, y = 0) { return behind(frame(a), grow, y); }
+
+/** Photos: how wide the warning track is along the fence, and where the turf ends in foul ground, x and z on the first-base side: from behind home to the foul line, which it follows from there on to its corner by the pole. */
+const TRACK = 5.6, TURF = [[0, 11], [7, 9.8], [13.2, 6.3], [17.8, 0.8], [21.3, -4.6], [24.5, -9.4], [27.5, -14.1], [30.5, -18.9], [33.7, -24.1], [37.2, -30], [41.7, -37.3], [47.9, -47.9]], TURF_CORNER = [66.5, -66.5];
+/** Round the turf, from its middle behind home and back there. What lies between it and the wall is the warning track. */
+export function turfEdge() {
+  const foul = new THREE.CatmullRomCurve3([...TURF.slice(1).map(([x, z]) => new THREE.Vector3(-x, 0, z)).reverse(), ...TURF.map(([x, z]) => new THREE.Vector3(x, 0, z))], false, 'centripetal').getPoints(TURF.length * 16);
+  const right = [...foul.slice(foul.length >> 1), new THREE.Vector3(TURF_CORNER[0], 0, TURF_CORNER[1]), ...Array.from({ length: 81 }, (_, i) => edge(Q * (1 - i / 80), -TRACK))];
+  return [...right, ...right.slice(1, -1).reverse().map((p) => new THREE.Vector3(-p.x, 0, p.z))];
+}
+/** Photos: the other white lines. `arc`: how far from the mound the one round the infield is. `coach`: the boxes beside first and third, how far from the foul line, how deep, and from where to where along it, counted from home. `lane`: the runner's, how far outside the line to first, and from where to where along it. */
+export const LINES = { arc: 28.96, coach: { off: 4.7, deep: 3.05, from: 21.9, to: 27.9 }, lane: { off: 0.91, from: 13.72, to: 27.3 } };
+/** Photos: where the middle of the dugout on the first-base side is, by the angle a of `frame`. */
+export const DUGOUT = 2.55;
+/** How high the foul poles are (photos), and what is painted on the fence (photos): how high the digits are and how far from the pole the middle of them is. */
+export const POLE = 20.5, SIGN = { high: 0.55, off: 1.2 };
 
 /** What a deck of the stands runs along: `at` gives its point for every place from `start` to `end`, in whatever measure suits the line. A closed one goes on over its end. */
 export interface Line { start: number; end: number; closed: boolean; at(a: number): Frame }

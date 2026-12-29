@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MOUND_Z } from './diamond';
-import { fenceR, RIBBON, seating, share, TIERS, WALL, type SeatSpot } from './outline';
+import { FENCE, frame, inFeet, RIBBON, seating, share, SIGN, TIERS, WALL, type SeatSpot } from './outline';
 import { canvasTex, FONT } from './lettering';
 import { dice } from './maths';
 import { Player, type Team } from './player';
@@ -92,7 +92,7 @@ function buildCrowd(tex: THREE.Texture, seats: { s: SeatSpot; lum: number; r: nu
 /** What the main board and LED ribbon say. `rows` are runs by inning, away first; null = not batted yet. */
 export interface Board { rows: (number | null)[][]; text: string; big: boolean; ribbon: string }
 export interface Stadium { group: THREE.Group; /** The crowd's portraits: ask for their programs early, draw them once those are ready. */ crowd: { compile(): void; draw(): void }; show(b: Board): void; /** What they say now, null before the first `show`. */ readonly board: Board | null; update(t: number, cheer: number, homeFans: boolean): void }
-export interface StadiumAssets { model: GLTF; light: THREE.Texture; field: THREE.Texture; meta: { bowl: [number, number][][]; len: Record<string, number>; pad: number } }
+export interface StadiumAssets { model: GLTF; light: THREE.Texture; field: THREE.Texture; meta: { bowl: [number, number][][]; pad: number } }
 
 export async function loadStadium(gltf: GLTFLoader, file: string, progress?: (e: ProgressEvent) => void): Promise<StadiumAssets> {
   const tl = new THREE.TextureLoader();
@@ -117,26 +117,30 @@ function flatSeat() {
   const g = new THREE.BufferGeometry(), w = 0.22; g.setAttribute('position', new THREE.Float32BufferAttribute([-w, 0.42, -0.2, w, 0.42, -0.2, w, 0.84, -0.26, -w, 0.84, -0.26, -w, 0.42, 0.2, w, 0.42, 0.2, w, 0.42, -0.2, -w, 0.42, -0.2], 3)); g.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]); g.computeVertexNormals(); return g;
 }
 
+/** How far it is from home, painted on the fence in feet: beside both poles and in centre field, halfway up. */
+function distances() {
+  const h = SIGN.high * 1.4, w = SIGN.high * 2.8, pos: number[] = [], uv: number[] = [], index: number[] = [], far = [FENCE.line, FENCE.centre];
+  const map = canvasTex(256, 256, (g) => { g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 125px ${FONT}`; g.fillStyle = '#d99a2b'; far.forEach((m, i) => g.fillText(String(inFeet(m)), 128, 70 + i * 128, 226)); });
+  for (const [side, i] of [[-1, 0], [0, 1], [1, 0]]) {
+    const f = frame((side * Math.PI) / 4), rx = -f.nz, rz = f.nx, x = f.x - side * SIGN.off * rx - f.nx * 0.04, z = f.z - side * SIGN.off * rz - f.nz * 0.04, n = pos.length / 3; // r: to the right, seen from the field
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(x + rx * (u - 0.5) * w, WALL.fence / 2 + (v - 0.5) * h, z + rz * (u - 0.5) * w); uv.push(u, (1 - i + v) / 2); }
+    index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index);
+  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }));
+}
+
 export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: StadiumAssets, teams: { away: string; home: string; kits: { home: Team; away: Team } }, hq: boolean): Stadium {
   const G = new THREE.Group(); G.add(assets.model.scene);
-  const len = assets.meta.len, tile = (t: THREE.Texture, w: number, h: number) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.repeat.set(1 / w, 1 / h); t.offset.y = 1 - 1 / h; return t; };
+  const tile = (t: THREE.Texture, w: number, h: number) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.repeat.set(1 / w, 1 / h); t.offset.y = 1 - 1 / h; return t; };
   const lit = (color: string, map: THREE.Texture | null = null) => new THREE.MeshBasicMaterial({ color, map, lightMap: assets.light, lightMapIntensity: 2 * LEVEL * Math.PI, side: THREE.DoubleSide });
 
   // --- drawn textures
   const speck = canvasTex(512, 512, (g) => { g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, 512, 512); const r = dice(3); for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '60,60,60'},${r() * 0.12})`; g.fillRect(r() * 512, r() * 512, 1 + r() * 3, 1 + r() * 3); } for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(40,40,46,${0.03 + r() * 0.05})`; g.beginPath(); g.ellipse(r() * 512, r() * 512, 20 + r() * 70, 8 + r() * 30, r() * 3, 0, 7); g.fill(); } });
-  const pad = (w: number, h: number, metres: number, label: boolean) => canvasTex(w, h, (g) => {
-    const k = w / metres; g.fillStyle = '#17386b'; g.fillRect(0, 0, w, h);
-    for (let x = 0; x < metres; x += 2.4) {
-      const sh = g.createLinearGradient(x * k, 0, (x + 2.4) * k, 0); sh.addColorStop(0, 'rgba(0,0,0,.55)'); sh.addColorStop(0.03, 'rgba(255,255,255,.16)'); sh.addColorStop(0.12, 'rgba(255,255,255,.03)'); sh.addColorStop(0.9, 'rgba(0,0,0,.04)'); sh.addColorStop(0.985, 'rgba(0,0,0,.22)'); sh.addColorStop(1, 'rgba(0,0,0,.6)');
-      g.fillStyle = sh; g.fillRect(x * k, 0, 2.4 * k + 1, h);
-    }
-    const v = g.createLinearGradient(0, 0, 0, h); v.addColorStop(0, 'rgba(255,255,255,.14)'); v.addColorStop(0.07, 'rgba(255,255,255,0)'); v.addColorStop(0.9, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.4)'); g.fillStyle = v; g.fillRect(0, 0, w, h);
-    if (!label) return;
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    const text = (s: string, u: number, px: number, col: string) => { g.font = `900 ${px * h}px ${FONT}`; g.fillStyle = col; g.fillText(s, u * w, h * 0.55); };
-    const far = (a: number) => String(Math.round(fenceR(a))), pole = far(Math.PI / 4); text(far(0), 0.5, 0.42, '#f4f1ea'); for (const u of [0.3, 0.7]) text('2026 台灣大賽', u, 0.4, '#f0b81c'); for (const u of [0.13, 0.87]) text('臺北大巨蛋', u, 0.36, '#f4f1ea');
-    text(pole, 0.02, 0.36, '#f4f1ea'); text(pole, 0.98, 0.36, '#f4f1ea');
-  });
+  const padding = tile(canvasTex(512, 512, (g) => { // 4.8 m of the wall round the field: brown pads with a seam between them
+    g.fillStyle = '#6e6365'; g.fillRect(0, 0, 512, 512); const r = dice(7); for (let i = 0; i < 7000; i++) { g.fillStyle = `rgba(${r() > 0.5 ? '255,250,245' : '20,16,14'},${r() * 0.04})`; g.fillRect(r() * 512, r() * 512, 1 + r() * 2, 1 + r() * 2); }
+    for (const x of [0, 256]) { const sh = g.createLinearGradient(x, 0, x + 256, 0); sh.addColorStop(0, 'rgba(0,0,0,.3)'); sh.addColorStop(0.02, 'rgba(255,255,255,.05)'); sh.addColorStop(0.1, 'rgba(255,255,255,0)'); sh.addColorStop(0.97, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.25)'); g.fillStyle = sh; g.fillRect(x, 0, 256, 512); }
+  }), 4.8, 4.8);
   const glass = canvasTex(1024, 128, (g) => { // 12 m of club-level windows
     g.fillStyle = '#0b1118'; g.fillRect(0, 0, 1024, 128); const r = dice(9);
     for (let i = 0; i < 4; i++) { const on = r() > 0.25, sh = g.createLinearGradient(0, 0, 0, 128); sh.addColorStop(0, on ? '#ffdca0' : '#2a3a4c'); sh.addColorStop(1, on ? '#7a5a34' : '#131c26'); g.fillStyle = sh; g.fillRect(i * 256 + 6, 8, 244, 114); g.fillStyle = 'rgba(20,16,14,.8)'; if (on) for (let j = 0; j < 7; j++) { const x = i * 256 + 24 + r() * 210, h = 34 + r() * 22; g.beginPath(); g.arc(x, 122 - h, 7, 0, 7); g.fill(); g.beginPath(); g.roundRect(x - 11, 128 - h, 22, h, 8); g.fill(); } g.fillStyle = 'rgba(190,215,240,.10)'; g.beginPath(); g.moveTo(i * 256 + 40, 8); g.lineTo(i * 256 + 110, 8); g.lineTo(i * 256 + 50, 122); g.lineTo(i * 256 + 6, 122); g.fill(); }
@@ -150,8 +154,8 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
   // --- materials by object name
   const led = new THREE.MeshBasicMaterial({ map: strip(`${teams.away} VS ${teams.home}`, false), side: THREE.DoubleSide }), concrete = tile(speck, 3, 3);
   const mats: Record<string, THREE.Material> = {
-    Bowl: lit('#6d7480', concrete), Ledge: lit('#6d7480', concrete), Cap: lit('#e2aa10'), LEDCap: lit('#3a424e'), ClubWall: lit('#4a515c', concrete), Soffit: lit('#3a424e'), Rim: lit('#39414d'),
-    WallOF: lit('#ffffff', tile(pad(8192, 192, len.WallOF, true), len.WallOF, WALL.fence)), WallFoul: lit('#ffffff', tile(pad(960, 128, 24, false), 24, WALL.foul)),
+    Bowl: lit('#6d7480', concrete), Ledge: lit('#6d7480', concrete), CapOF: lit('#e2a010'), CapFoul: lit('#a39d92'), LEDCap: lit('#3a424e'), ClubWall: lit('#4a515c', concrete), Soffit: lit('#3a424e'), Rim: lit('#39414d'),
+    Wall: lit('#ffffff', padding),
     Glass: new THREE.MeshBasicMaterial({ map: tile(glass, 12, 2.2), side: THREE.DoubleSide, color: '#c8c8c8' }), LED: led,
     Props: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(LEVEL, LEVEL, LEVEL), side: THREE.DoubleSide }),
     Lamps: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 6, 6.2) }), Screen: new THREE.MeshBasicMaterial({ map: bt, color: new THREE.Color(1.15, 1.15, 1.15) }),
@@ -189,6 +193,7 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
     });
     g.textAlign = 'left'; fit(g, b.text, b.big ? 104 : 72, 1440); g.fillStyle = b.big ? '#ffc52e' : '#f4f1ea'; g.fillText(b.text, 40, 410); bt.needsUpdate = true;
   };
+  G.add(distances());
   let state = '';
   return {
     group: G, crowd: atlas,

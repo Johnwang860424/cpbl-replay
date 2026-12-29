@@ -72,5 +72,5 @@ export const build = (web, out) => npm(web, `run --silent build${out ? ` -- --em
 export const CHECKS = ['compare', 'layout', 'controls', 'motion', 'catching', 'gear', 'batting', 'sheet'];
 /** What `npm test` covers, apart from the rest of the site's own src/ and public/, which it only builds, as git pathspecs from the top of the repository: a push that changes any of it has to pass the tests (pre-push.mjs), and they run on it as it is in the working folder (throwaway.mjs). */
 export const TESTED = [':/.githooks', ':/.gitignore', ':(top,glob)web/*.mjs', ':/web/compare.html', ':/web/package.json', ':/web/package-lock.json', ':/web/models.json', ':/web/index.html', ':/web/vite.config.ts', ':/web/tsconfig.json', ':/web/src/outline.ts', ':/web/src/hands.json', ':(top,glob)tools/*.js'];
-/** Everything `npm test` runs: the tests of these scripts, which need a repository to clone (so not for the folder of checkout()), and those of tools/ and of the decks in the ground plan. */
+/** Everything `npm test` runs: the tests of these scripts, which need a repository to clone (so not for the folder of checkout()), and those of tools/ and of the ground plan: the edge of the field and the decks. */
 export const runTests = (web) => npm(web, 'test --silent', 'The tests failed');
