@@ -1,4 +1,4 @@
-// Paste into the page (dev server) to check how fielders, catcher and umpire come to rest in the last scene of a plate appearance. For everybody who runs: `slide`, metres
+// Paste into the page (dev server, or old/ and new/ of `npm run compare`) to check how fielders, catcher and umpire come to rest in the last scene of a plate appearance. For everybody who runs: `slide`, metres
 // both feet move at once after he has pulled up (somebody standing on a foot scores 0); `glide`, the same for whoever fields the ball on
 // his way there, as long as both are down, and in how long a way (a man who goes less than `near` metres has to step there: anything
 // farther is a run, for a fly ball sooner than for a ground ball, which skids a little as it starts and ends); `turn`, the most he turns in one frame
@@ -11,7 +11,7 @@
 // It stops after 50 s. NOT CHECKED says from where on nothing was looked at then, and which plate appearances did not load (of a whole game, not those
 // without a result); it has to say `none`.
 async () => { while(!document.getElementById('load').classList.contains('off')) await new Promise(r=>setTimeout(r,100));
- const {clearance}=await import('/src/outline.ts'), beyond=(q)=>-clearance(q.x,q.z).gap;
+ const {clearance}=await import(new URL('src/outline.ts',document.baseURI).href), beyond=(q)=>-clearance(q.x,q.z).gap;
  const AWAY=-9 /* nowhere near it */, BODY=['Hips','Spine2','Head','LeftArm','RightArm','LeftForeArm','RightForeArm','LeftHand','RightHand','LeftLeg','RightLeg','LeftToeBase','RightToeBase'], FLESH=.1;
  const inWall=(q)=>{ if(beyond(q.bonePos('Hips',new V()))<-3) return AWAY; let deep=Math.max(...BODY.map(b=>beyond(q.bonePos(b,new V()))+FLESH)); const m=q.meshes.get(q.glove); q.root.updateMatrixWorld(true); if(m) for(let i=0,P=m.geometry.attributes.position;i<P.count;i+=Math.ceil(P.count/60)) deep=Math.max(deep,beyond(m.getVertexPosition(i,new V()).applyMatrix4(m.matrixWorld))); return deep; };
  const D=window.__dbg, V=D.camera.position.constructor, AB=D.ab.constructor, a0=D.ab.last, out=[], missing=[], skipped=[], T0=Date.now(), done=()=>({'MISSING GAMES':missing.length?missing:'none','NOT CHECKED':skipped.length?skipped:'none',found:out});
