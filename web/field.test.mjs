@@ -2,7 +2,7 @@
 // Every number here comes from outside the code: published ones as src/outline.ts names their sources, the others read off the photos, two to four times each.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { clearance, edge, FENCE, inFeet, turfEdge, wallAt, wallTop } from './src/outline.ts';
+import { clearance, edge, FENCE, inFeet, LINES, POLE_H, turfEdge, wallAt, wallTop } from './src/outline.ts';
 
 const AT_POLE = Math.PI / 4, HOME = Math.PI, far = (p) => Math.hypot(p.x, p.z), near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} instead of ${b}`);
 
@@ -36,4 +36,9 @@ test('the turf ends where the photos show it, and leaves a warning track all rou
   const ring = turfEdge(), M = ring.length, off = (x, z) => Math.min(...ring.map((p, i) => { const q = ring[(i + 1) % M], dx = q.x - p.x, dz = q.z - p.z, k = Math.min(1, Math.max(0, ((x - p.x) * dx + (z - p.z) * dz) / (dx * dx + dz * dz))); return Math.hypot(p.x + k * dx - x, p.z + k * dz - z); }));
   for (const [x, z] of [[39.3, -33.4], [35.4, -26.9], [44.3, -41.8], [58, -58], [66.4, -69.1], [65.7, -73.5], [63.2, -79.1], [59.5, -83.5]]) for (const s of [-1, 1]) near(off(s * x, z), 0, 0.6, `the edge at ${s * x}, ${z}`); // none of these is in the list the edge is made of
   for (const { x, z } of ring) { const { gap } = clearance(x, z); assert.ok(gap > 4.2 && gap < 8, `a track of ${gap} m at ${x}, ${z}`); }
+});
+test('the fence bulges in the alleys as in the photos, the poles are as high, and the white arc runs as far out', () => {
+  // each the middle of what both photos show, on both sides of the field: the foot of the fence, the tops of the poles (20.2 and 20.6 m), and the arc, seen best from first base
+  for (const [x, z] of [[14.9, -120.1], [35, -112.8], [51.1, -102], [63.9, -87.9]]) for (const s of [-1, 1]) near(clearance(s * x, z).gap, 0, 0.8, `the fence at ${s * x}, ${z}`);
+  near(POLE_H, 20.4, 0.4, 'top of the poles'); near(LINES.arc, 29.3, 0.5, 'the arc, from the mound');
 });

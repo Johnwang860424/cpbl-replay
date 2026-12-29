@@ -14,8 +14,8 @@ function noise(ctx: CanvasRenderingContext2D, size: number, amount: number) {
   const img = ctx.getImageData(0, 0, size, size), d = img.data;
   let s = 7;
   for (let i = 0; i < d.length; i += 4) {
-    s = (s * 1103515245 + 12345) & 0x7fffffff;
-    const n = ((s >> 8) % 1000 / 1000 - 0.5) * amount;
+    s ^= s << 13; s ^= s >>> 17; s ^= s << 5; // chance that does not repeat within a picture: where it does so every 2^n pixels, the rows line up and the turf gets stripes
+    const n = (s / 0x100000000) * amount;
     d[i] += n; d[i + 1] += n; d[i + 2] += n;
   }
   ctx.putImageData(img, 0, 0);
