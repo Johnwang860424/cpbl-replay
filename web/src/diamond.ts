@@ -17,7 +17,7 @@ export const moundHeight = (x: number, z: number) => {
   const d = Math.hypot(x, z - MOUND_Z), t = Math.min(1, Math.max(0, (d - 0.75) / 2.05));
   return MOUND_H * (1 - t) * (1 - t * 0.25) * (1 - t ** 6);
 };
-/** The dirt, as in the photos that src/outline.ts names; the mound has the size of the rule book, and there. `home` and `mound`: the radius round home and round the middle of the mound. `bag`: the corners of the piece at a base, on one side of the line from the middle of the diamond through that base: how far out from the base, and how far across. */
+/** The dirt, as in the photos that src/outline.ts names; the mound has the size of the rule book there too. `home` and `mound`: the radius round home and round the middle of the mound. `bag`: the corners of the piece at a base, on one side of the line from the middle of the diamond through that base: how far out from the base, and how far across. */
 export const DIRT = { home: 4.1, mound: 2.75, bag: [[2.4, 0], [-1.5, 3.9], [-3.3, 2.2]] };
 /** Index 0 is home, 1-3 the bases. Home is the middle of the plate, where a runner's foot should land. */
 export const BASES = [new THREE.Vector3(0, 0, PLATE_Z / 2), new THREE.Vector3(BASE, 0, -BASE), new THREE.Vector3(0, 0, -2 * BASE), new THREE.Vector3(-BASE, 0, -BASE)];

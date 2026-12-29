@@ -1,4 +1,4 @@
-// That the edge of the field is the one of the Taipei Dome: the published distances, and what two photos of November 2023 show of the wall round it.
+// That the field is the one of the Taipei Dome: the published distances, and what two photos of November 2023 show of the wall round it, the turf, the foul poles and the white lines.
 // Every number here comes from outside the code: published ones as src/outline.ts names their sources, the others read off the photos, two to four times each.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

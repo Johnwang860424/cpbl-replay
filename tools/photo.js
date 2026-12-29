@@ -8,7 +8,7 @@
 //   window.__lines = true draws the plan of src/outline.ts over both: foot and top of the wall, edge of the turf, foul lines, poles.
 // It returns where the bases, the mound, the poles and the wall of this page would be in the photo, against where they are: `px` in the photo at 3840 wide, `metres` across the line of sight.
 // Neither that nor the lines on the live site or in a version from before #78: they need src/outline.ts, with that wall.
-// The places of the cameras were worked out from the same photos, from the bases, the batter's boxes and the whole length of the fence at its published distances, 1 px off on average. The points it returns
+// The places of the cameras were worked out from the same photos, from the bases, the batter's boxes and the fence, at its published distances down the lines and to centre field, 1 px off on average. The points it returns
 // were read off one by one and are up to 10 px off. It draws without the glow of high quality, and
 // for 'first' without what is less than 14 m from the lens: there somebody's head fills the picture.
 // The picture lies over the page: take a screenshot, or save window.__photo, its canvas. window.__photoOff() is rid of it.

@@ -14,7 +14,7 @@ function noise(ctx: CanvasRenderingContext2D, size: number, amount: number) {
   const img = ctx.getImageData(0, 0, size, size), d = img.data;
   let s = 7;
   for (let i = 0; i < d.length; i += 4) {
-    s ^= s << 13; s ^= s >>> 17; s ^= s << 5; // chance that does not repeat within a picture: where it does so every 2^n pixels, the rows line up and the turf gets stripes
+    s ^= s << 13; s ^= s >>> 17; s ^= s << 5; // chance that does not repeat within a picture: where it does so every 2^n pixels, the rows line up and the turf gets stripes. Not `dice`, which takes nearly twice as long for these millions
     const n = (s / 0x100000000) * amount;
     d[i] += n; d[i + 1] += n; d[i + 2] += n;
   }

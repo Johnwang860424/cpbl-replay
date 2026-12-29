@@ -80,7 +80,7 @@ export function turfEdge() {
   return [...right, ...right.slice(1, -1).reverse().map((p) => new THREE.Vector3(-p.x, 0, p.z))];
 }
 /** The other white lines, of the sizes in the rule book, which the photos agree with but for `coach.off` and where those boxes begin and end: that is off the photos. `arc`: how far from the mound the one round the infield is. `coach`: the boxes beside first and third, how far from the foul line, how deep, and from where to where along it, counted from home. `lane`: the runner's, how far outside the line to first, and from where to where along it. */
-export const LINES = { arc: 28.96, coach: { off: 4.7, deep: 3.05, from: 21.9, to: 27.9 }, lane: { off: 0.91, from: 13.72, to: 27.3 } };
+export const LINES = { arc: 28.96, coach: { off: 4.7, deep: 3.05, from: 21.9, to: 27.9 }, lane: { off: 0.91, from: 13.72, to: 27.43 } };
 /** Photos: where the middle of the dugout on the first-base side is, by the angle a of `frame`. */
 export const DUGOUT = 2.55;
 /** How high the foul poles are (photos), and what is painted on the fence (photos): how high the digits are and how far from the pole the middle of them is. */
