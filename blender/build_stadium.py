@@ -77,16 +77,16 @@ def across(col, t):
     return (ATLAS_W / 2 * col + 4 + (ATLAS_W / 2 - 8) * t) / ATLAS_W
 
 
-def sheet(name, verts, faces, uv0, uv1, charts, material, down=False, toward=(0, 25, 14)):
+def sheet(name, verts, faces, uv0, uv1, charts, material, down=False, toward=(0, 25, 14), away=False):
     me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces)
     a, b = me.uv_layers.new(name="UVMap"), me.uv_layers.new(name="Light")
     for l in me.loops:
         a.data[l.index].uv = uv0[l.vertex_index]; b.data[l.index].uv = uv1[l.vertex_index]
     o = bpy.data.objects.new(name, me); scene.collection.objects.link(o); me.materials.append(material)
     CHARTS[name] = charts; rings.append(o)
-    # face the field, or another point that it is seen from, and what lies flat upwards or down
+    # face the field, or another point that it is seen from, or away from there, and what lies flat upwards or down
     bm = bmesh.new(); bm.from_mesh(me)
-    flip = [f for f in bm.faces if (f.normal.z < 0) != down and abs(f.normal.z) > 0.9 or abs(f.normal.z) <= 0.9 and f.normal.dot(Vector(toward) - f.calc_center_median()) < 0]
+    flip = [f for f in bm.faces if (f.normal.z < 0) != down and abs(f.normal.z) > 0.9 or abs(f.normal.z) <= 0.9 and (f.normal.dot(Vector(toward) - f.calc_center_median()) < 0) != away]
     bmesh.ops.reverse_faces(bm, faces=flip); bm.to_mesh(me); bm.free()
     return o
 
@@ -158,7 +158,8 @@ loft("CapOF", P["fence"], [(-0.03, WALL["fence"] - WALL["band"]), (-0.03, WALL["
 loft("CapFoul", P["foul"], [(-0.03, lambda f: TOP(f, -0.08)), (-0.03, lambda f: TOP(f, CAP)), (0.42, lambda f: TOP(f, CAP))], mat("coping", "#a39d92"), 14)
 LOW, MID, CLUB = INFIELD[:3]
 KERB = lambda f: max(f[5][0] + CAP, f[5][1] + 0.1)      # behind the wall in foul ground a kerb closes off the rows that the wall cuts
-loft("Kerb", P["curb"], [(0.42, lambda f: f[5][0] + CAP), (0.42, KERB), (0.72, KERB), (0.72, lambda f: KERB(f) - 0.45)], LIP, 9, 0)
+loft("Kerb", P["curb"], [(0.42, lambda f: f[5][0] + CAP), (0.42, KERB), (0.72, KERB)], LIP, 9, 0)
+loft("KerbBack", P["curb"], [(0.72, KERB), (0.72, 0.03)], LIP, 6, 0, away=True)      # seen from the stands, over the dugouts and the passages
 # the infield: every deck but the lowest has a front, and an underside back to the wall of the building; behind each is a floor back to there
 BACK = lambda f: f[5]
 for t, T in enumerate(INFIELD):
@@ -417,19 +418,22 @@ for s in (-1, 1):
             patch(spot(a, g0, z0), spot(b, g0, z0), spot(b, g1, z1), spot(a, g1, z1), m, toward((a + b) / 2), 1, nv, "dugout")
     field, sky = (lambda a: spot(a, -20, 1)), (lambda a: spot(a, 3, 60))
     A0, A1, R0, R1, H, TH = DUG["from"], DUG["to"], ROOF["from"], ROOF["to"], ROOF["high"], ROOF["thick"]
-    sweep(A0, A1, 0.42, 0.03, R1, 0.03, mat("rubber", "#8b8f92"), sky, 16, 4)
+    sweep(A0, A1, 0.3, 0.03, R1, 0.03, mat("rubber", "#8b8f92"), sky, 16, 4)
     sweep(A0, A1, R1 - 0.05, 0.0, R1 - 0.05, H, INNER, field, 16, 3)
     sweep(A0, A1, R0, H, R1 + 0.05, H, WHITE, sky); sweep(A0, A1, R0, H - TH, R0, H, WHITE, field); sweep(A0, A1, R0, H - TH, R1, H - TH, WHITE, lambda a: spot(a, 3, -9), 16, 2)
     row = LOW["holes"][1]["row1"]; sweep(A0, A1, R1 + 0.03, H, R1 + 0.03, LOW["y"] + row * LOW["rise"], CONC, field)      # up to the first row behind it
     side = lambda g: s * (PAS["to"] + PAS["lean"] * g)      # the wall between dugout and passage, and the one toward home
     inner = lambda g: s * (PAS["from"] + PAS["lean"] * g); mid = spot((PAS["from"] + PAS["to"]) / 2 + PAS["lean"] * 8, 8, 1.2)
-    for g0, g1, h0, h1 in ((0.42, R0, WALL["foul"], WALL["foul"]), (R0, R1, H, H)):
-        for wall, to in ((side, mid), (side, spot(A0 + 5, 2, 1))):
-            patch(at(on(LOW["ring"], wall(g0)), g0), at(on(LOW["ring"], wall(g1)), g1), at(on(LOW["ring"], wall(g1)), g1, h1), at(on(LOW["ring"], wall(g0)), g0, h0), WOOD, to, 3, 2)
-    patch(at(on(LOW["ring"], inner(0.42)), 0.42), at(on(LOW["ring"], inner(LOW["g"])), LOW["g"]), at(on(LOW["ring"], inner(LOW["g"])), LOW["g"], LOW["y"] + 0.12), at(on(LOW["ring"], inner(0.42)), 0.42, WALL["foul"]), WOOD, mid)
+    def upright(wall, g0, g1, h0, h1, to):
+        """A piece of such a wall in front of the rows, 4 cm to the side it is seen from: two faces in one plane bake black."""
+        a, b = (at(on(LOW["ring"], wall(g)), g, 0.05) for g in (g0, g1)); off = Vector((b.y - a.y, a.x - b.x, 0)).normalized() * 0.04; off = off if off.dot(to - a) > 0 else -off
+        patch(a + off, b + off, (*(b + off).xy, h1), (*(a + off).xy, h0), WOOD, to, 4, 3)
+    for to, end in ((mid, LOW["g"] + (row - 1) * LOW["tread"]), (spot(A0 + 5, 2, 1), R1)):      # in the passage its rows follow
+        upright(side, 0.45, R0, WALL["foul"], WALL["foul"], to); upright(side, R0, end, H - 0.03, H - 0.03, to)
+    upright(inner, 0.45, LOW["g"], WALL["foul"], LOW["y"] + 0.12, mid)
     cheek(LOW, side, row - 1, PAS["rows"], 0.03, WOOD, mid); cheek(LOW, inner, 0, PAS["rows"], 0.03, WOOD, mid)
     far = [spot(A1, g, 0) for g in (0.42, R1)]; up = Vector((0, 0, LOW["y"] + row * LOW["rise"])); patch(far[0], far[1], far[1] + up, far[0] + up, WOOD, spot(A1 - 5, 2, 1), 4, 2)
-    corners = [at(on(LOW["ring"], w(g)), g, 0.03) for w, g in ((inner, 0.42), (side, 0.42), (side, gP), (inner, gP))]; patch(*corners, RAMP, mid + Vector((0, 0, 40)), 5, 12, "ramp")
+    corners = [at(on(LOW["ring"], w(g)), g, 0.03) for w, g in ((inner, 0.3), (side, 0.3), (side, gP), (inner, gP))]; patch(*corners, RAMP, mid + Vector((0, 0, 40)), 5, 12, "ramp")
     p, q = corners[3], corners[2]; up = Vector((0, 0, zP + 0.1)); patch(p, q, q + up, p + up, WOOD, mid, 6, 4)
     d = (q - p).normalized(); n = Vector((mid.x - p.x, mid.y - p.y, 0)); n = (n - d * n.dot(d)).normalized(); c = (p + q) / 2 + n * 0.04; w = (q - p).length * 0.3; patch(c - d * w, c + d * w, c + d * w + Vector((0, 0, 2.6)), c - d * w + Vector((0, 0, 2.6)), DARK, mid)
     for w, r in ((side, row), (inner, 0)):
