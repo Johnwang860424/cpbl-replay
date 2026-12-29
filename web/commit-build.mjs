@@ -1,7 +1,7 @@
 // Builds a commit in a temporary folder with the site's own build: only what is committed counts, and the working folder is
 // left alone. Packages and models are borrowed from this checkout instead of being downloaded again, so ask first
 // whether they are the ones the commit needs (otherPackages, otherModels). compare.mjs builds the working folder with it too,
-// and pre-push.mjs runs the tests of these scripts there (runTests).
+// and pre-push.mjs runs `npm test` there (runTests).
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, unlinkSync } from 'node:fs';
@@ -72,5 +72,5 @@ export const build = (web, out) => npm(web, `run --silent build${out ? ` -- --em
 export const CHECKS = ['compare', 'layout', 'controls', 'motion', 'catching', 'gear', 'batting', 'sheet'];
 /** What `npm test` covers, apart from the rest of the site's own src/ and public/, which it only builds, as git pathspecs from the top of the repository: a push that changes any of it has to pass the tests (pre-push.mjs), and they run on it as it is in the working folder (throwaway.mjs). */
 export const TESTED = [':/.githooks', ':/.gitignore', ':(top,glob)web/*.mjs', ':/web/compare.html', ':/web/package.json', ':/web/package-lock.json', ':/web/models.json', ':/web/index.html', ':/web/vite.config.ts', ':/web/tsconfig.json', ':/web/src/outline.ts', ':/web/src/hands.json', ':(top,glob)tools/*.js'];
-/** The tests of these scripts, which need a repository to clone: not for the folder of checkout(). */
+/** Everything `npm test` runs: the tests of these scripts, which need a repository to clone (so not for the folder of checkout()), and those of tools/ and of the decks in the ground plan. */
 export const runTests = (web) => npm(web, 'test --silent', 'The tests failed');
