@@ -56,6 +56,6 @@ await lighten('../assets/build/stadium/a.glb', 'public/models/stadium-lite.glb',
   // the roof keeps its main trusses and loses the lacing between them: thousands of thin bars nobody sees on a phone
   for (const n of doc.getRoot().listNodes()) if (n.getName() === 'Props') for (const p of n.getMesh().listPrimitives()) if (p.getMaterial()?.getName() === 'truss') sift(p, (t) => t > 12);
   for (const n of doc.getRoot().listNodes()) if (n.getName() === 'Props') { const m = n.getMesh(), ps = m.listPrimitives(), one = ps[0].getMaterial(); ps.forEach((p) => p.setMaterial(one)); const all = F.joinPrimitives(ps); ps.forEach((p) => p.dispose()); m.addPrimitive(all); } // they share one material on the page
-  for (const [kind, ...except] of [['Bowl'], ['Front'], ['Soffit'], ['Floor'], ['ClubWall', 'ClubWallRooms'], ['Glass'], ['WingLow'], ['Wing', 'WingLow']]) gather(doc, kind, except); // to be drawn in one go: the page gives all of a kind the same material
+  for (const [kind, ...except] of [['Bowl'], ['Front'], ['Soffit'], ['Floor'], ['Glass'], ['Ledge'], ['HallLow'], ['HallBand'], ['HallTop'], ['Rim'], ['Tower']]) gather(doc, kind, except); // to be drawn in one go: the page gives all of a kind the same material
   for (const n of doc.getRoot().listNodes()) if (/^(Props|Bowl)$/.test(n.getName())) wedges(doc, n, 8);
 });

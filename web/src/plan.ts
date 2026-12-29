@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BASES, CATCHER, CENTRE, FIRST, LEFT, PITCHER, SECOND, SHORT, SPOTS, THIRD, zoneCenter } from './diamond.ts';
 import { flat } from './maths.ts';
-import { clearance, EYE, OUTFIELD, wallAt } from './outline.ts';
+import { clearance, OUTFIELD, rowAt, wallAt } from './outline.ts';
 
 export interface Move { n: string; t: string; out: boolean; run: boolean }
 export interface Ev { t: string; pitcher: string; code?: string; type?: string | null; kph?: number | null; x?: number | null; y?: number | null; b?: number; s?: number; moves: Move[]; /** Runners before and after, lead runner first; the bases they held and went to (4 = home). For somebody put out it is the base he was going for, or, when he was picked off, the one he held; on the final event it is null: nobody says where. */ on0: (string | null)[]; on1: (string | null)[]; at: number[]; to: (number | null)[]; /** Pitcher's hand, when he is not the one who finished the plate appearance. */ ph?: string; outs: number; field?: (string | null)[] }
@@ -104,14 +104,19 @@ export const REACT = 0.35;
 export const reaction = (who: number) => (who === CATCHER ? 0.95 : REACT);
 function jitter(seed: number) { const s = Math.sin(seed * 127.1) * 43758.5453; return s - Math.floor(s) - 0.5; }
 
+/** Where a home run toward `dir` comes down, `far` metres behind the wall there or as near that as there is a row to land on in the open, and how high that row is: in the lowest deck up to a metre before the one that hangs over it, or in that from its second row on. */
+export function inStands(dir: THREE.Vector3, wallR: number, far: number) {
+  const [low, mid] = OUTFIELD, at = (d: number) => dir.clone().multiplyScalar(wallR + d), row = (t: typeof low, d: number) => { const p = at(d); return rowAt(t, p.x, p.z); };
+  let edge = 0; while (edge < 16 && !row(mid, edge)) edge += 0.1; // where the upper of the two begins, if there is any
+  for (let off = 0; ; off += 0.1) for (const d of [far - off, far + off]) { const r = d > edge + 1 ? row(mid, d) : d > 0 && d < edge - 1 ? row(low, d) : null; if (r) return { p: at(d), y: r.y }; }
+}
 export function planBall(pa: PA): BallPlan {
   const homer = pa.result === 'HR', zone = zoneCenter(pa.loc!); zone.x += jitter(pa.i + 1) * 2.4; zone.z += jitter(pa.i + 77) * 2.4;
   const dir = zone.clone().normalize(), wallR = wallAt(zone.x, zone.z), hard = pa.hard ?? 'M';
   if (homer) {
-    const depth = THREE.MathUtils.clamp(zone.length() - wallR, 3.5, 13), p = dir.clone().multiplyScalar(wallR + depth), a = Math.atan2(p.x, -p.z);
-    const y = Math.abs(a) < EYE * 1.35 ? 4 + depth * 0.3 : OUTFIELD[0].y + (depth / OUTFIELD[0].tread) * OUTFIELD[0].rise + 0.6;
+    const { p, y } = inStands(dir, wallR, THREE.MathUtils.clamp(zone.length() - wallR, 3.5, 13));
     const hang = pa.traj === 'L' ? 3.6 : 4.4, chase = p.clone().setLength(wallR - 2.2), fielder = nearest(chase, true);
-    return { grounder: false, homer, land: p.setY(y), hang, pick: chase, rest: hang, wall: null, fielder, reach: hang, caught: false, cut: false, zone: chase };
+    return { grounder: false, homer, land: p.setY(y + 0.6), hang, pick: chase, rest: hang, wall: null, fielder, reach: hang, caught: false, cut: false, zone: chase };
   }
   const r = Math.min(zone.length(), wallR - 1.5), outfield = r > 50;
   if (isCaught(pa)) {

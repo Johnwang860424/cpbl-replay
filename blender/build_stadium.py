@@ -2,7 +2,7 @@
 
 Two kinds of output share one GLB:
 * Swept surfaces (decks of the stands, walls, fascias): UV0 in metres for tiling textures, UV1 into one baked light atlas.
-* Props (dugouts, passages, trusses, scoreboard, stairs, rails): lit colour baked straight into vertex colours.
+* Props (dugouts, passages, towers, trusses, scoreboard, stairs, rails): lit colour baked straight into vertex colours.
 Everything is normalised so 1.0 = average light on the infield. World axes: x = first base side, y = toward centre field, z = up.
 """
 import bpy, bmesh, json, math, os, sys, time
@@ -55,7 +55,7 @@ def part(ring, a, b):
 
 
 # the shell of the roof, which some walls go up to
-RC, RR = Vector((0, 40, -154)), 230.0
+RC, RR = Vector((0, 40, -146)), 230.0      # as high as it takes for the grey wall to end below it, until the roof is the real one (#82)
 roofz = lambda x, y, k=0.0: math.sqrt((RR - k) ** 2 - (x - RC.x) ** 2 - (y - RC.y) ** 2) + RC.z
 under_roof = lambda f: roofz(f[1], -f[2]) + 0.3
 
@@ -147,8 +147,9 @@ def steps(name, T, material, px_per_m, col):
 CONC, RISE, LIP, DIM = mat("concrete", "#8f8d88"), mat("riser", "#4a515c"), mat("lip", "#a5a196"), mat("soffit", "#3b3c3f")
 for t, T in enumerate(TIERS):
     T["rows_n"] = len(T["rows"]); T["back"] = T["g"] + T["rows_n"] * T["tread"]; T["high"] = T["y"] + (T["rows_n"] - 1) * T["rise"]      # where its last row ends, and how high that is
-    steps(f"Bowl{t}", T, CONC, 7, 0 if T["inside"] else 1)
+    T["col"] = 0 if T["inside"] else 1; steps(f"Bowl{t}", T, CONC, 7, T["col"])
 # walls
+HOME_ = (0, 0, 8)
 PAD, CAP = mat("wall", "#6e6365"), 0.04      # the second is how far what lies on top sticks up
 THICK, BACK_OF_KERB = WALL["thick"], WALL["kerb"]
 TOP = lambda f, up=0.0: f[5] + up      # how high the wall is at a point of the edge
@@ -156,7 +157,7 @@ loft("WallOF", P["fence"], [(0, 0.0), (0, WALL["fence"])], PAD, 16)
 loft("WallFoul", P["foul"], [(0, 0.0), (0, TOP)], PAD, 16)
 loft("CapOF", P["fence"], [(-0.03, WALL["fence"] - WALL["band"]), (-0.03, WALL["fence"] + CAP), (THICK, WALL["fence"] + CAP)], mat("cap", "#e2a010"), 14)
 loft("CapFoul", P["foul"], [(-0.03, lambda f: TOP(f, -0.08)), (-0.03, lambda f: TOP(f, CAP)), (THICK, lambda f: TOP(f, CAP))], mat("coping", "#a39d92"), 14)
-LOW, MID, CLUB = INFIELD[:3]
+LOW, MID, CLUB = INFIELD[:3]; LOW_OUT, MID_OUT, CLUB_OUT = OUTFIELD; HUNG = [(t, T) for t, T in enumerate(TIERS) if "front" in T]
 KERB = lambda f: max(f[5][0] + CAP, f[5][1] + 0.1)      # behind the wall in foul ground a kerb closes off the rows that the wall cuts
 loft("Kerb", P["curb"], [(THICK, lambda f: f[5][0] + CAP), (THICK, KERB), (BACK_OF_KERB, KERB)], LIP, 9, 0)
 loft("KerbBack", P["curb"], [(BACK_OF_KERB, KERB), (BACK_OF_KERB, 0.03)], LIP, 6, 0, away=True)      # seen from the stands, over the dugouts and the passages
@@ -164,13 +165,12 @@ loft("KerbBack", P["curb"], [(BACK_OF_KERB, KERB), (BACK_OF_KERB, 0.03)], LIP, 6
 DUGOUT_END = -at(on(LOW["ring"], P["dugout"]["to"]), 0).y; away_ = [f for f in P["curb"] if f[2] < DUGOUT_END]
 for k, half in enumerate(([f for f in away_ if f[1] > 0], [f for f in away_ if f[1] < 0])):
     loft(f"FloorKerb{k}", half, [(BACK_OF_KERB - 0.05, lambda f: f[5][1] - 0.15), (BACK_OF_KERB + 0.9, lambda f: f[5][1] - 0.15)], CONC, 3, 0)
-# the infield: every deck but the lowest has a front, and an underside back to the wall of the building; behind each is a floor back to there
+# every deck but the lowest has a front, and an underside back to the wall of the building; behind each is a floor back to there
 BACK = lambda f: f[5]
-for t, T in enumerate(INFIELD):
-    if "front" in T:
-        low, top = T["front"]["bottom"], T["front"]["top"]
-        loft(f"Front{t}", T["ring"], [(0, low), (0, top), (T["g"], top), (T["g"], T["y"])], LIP, 9, 0)
-        loft(f"Soffit{t}", T["ring"], [(0, low), (BACK, low)], DIM, 1, 0, down=True)
+for t, T in HUNG:
+    low, top = T["front"]["bottom"], T["front"]["top"]
+    loft(f"Front{t}", T["ring"], [(0, low), (0, top), (T["g"], top), (T["g"], T["y"])], LIP, 9, T["col"])
+    loft(f"Soffit{t}", T["ring"], [(0, low), (BACK, low)], DIM, 1, T["col"], down=True)
 
 
 def shorter(T):
@@ -182,11 +182,13 @@ def rows_at(T, a):
     return min([n for x, y, n in shorter(T) if x < a < y], default=T["rows_n"])
 
 
-for t, T in enumerate(INFIELD):
+for t, T in enumerate(TIERS):
+    if T is LOW_OUT:
+        continue      # it has a walk behind it, see below
     cuts = sorted({T["from"], T["to"], *(x for a, b, _ in shorter(T) for x in (a, b) if T["from"] < x < T["to"])})
     for k, (a, b) in enumerate(zip(cuts, cuts[1:])):
         n = rows_at(T, (a + b) / 2); g, z = T["g"] + n * T["tread"], T["y"] + (n - 1) * T["rise"]
-        loft(f"Floor{t}{k}", part(T["ring"], a, b), [(g, h) for h in ([z, P["walk"]["high"]] if T is LOW else [z])] + [(lambda f, g=g: max(f[5], g + 0.1), P["walk"]["high"] if T is LOW else z)], CONC, 1, 0)
+        loft(f"Floor{t}{k}", part(T["ring"], a, b), [(g, h) for h in ([z, P["walk"]["high"]] if T is LOW else [z])] + [(lambda f, g=g: max(f[5], g + 0.1), P["walk"]["high"] if T is LOW else z)], CONC, 1, T["col"])
 loft("LED", P["ribbonAt"], [(-0.05, MID["front"]["bottom"]), (-0.05, MID["front"]["bottom"] + P["ribbon"])], mat("led", "#0d1b3a", 0.35), 9)
 # the club deck behind home: rooms with a glass front behind its first rows, up to the next deck
 ROOMS = P["rooms"]; gR, zR, zT = CLUB["g"] + ROOMS["row"] * CLUB["tread"], CLUB["y"] + (ROOMS["row"] - 1) * CLUB["rise"], INFIELD[3]["front"]["bottom"]
@@ -198,30 +200,47 @@ WHITE_WALL, GREY = mat("hall band", "#cfccc0"), mat("hall top", "#8d8a82")
 inner = lambda f: min(LOW["back"] + P["walk"]["deep"], f[5]); loft("HallLow", LOW["ring"], [(inner, WALK), (inner, MID["front"]["bottom"] + 0.2)], mat("hall low", "#9a948a"), 6)
 loft("Hall", P["hall"], [(0, MID["front"]["bottom"]), (0, BAND[0])], mat("hall", "#a9a69b"), 4)
 loft("HallBand", P["hall"], [(0, BAND[0]), (-0.3, BAND[0]), (-0.3, BAND[1]), (0, BAND[1])], WHITE_WALL, 5)
-# from the ends of the upper decks to the poles it leans in over the stands, as in the photos
-SIDE = P["face"]["lean"]; LEAN = SIDE["in"]; lean = lambda k: lambda f: -k * min(max((SIDE["from"] - f[2]) / SIDE["over"], 0), 1)
-loft("HallTop", P["hall"], [(lean(k), z) for z, k in LEAN] + [(lean(LEAN[-1][1]), lambda f: under_roof([0, *(lambda p: (p.x, -p.y))(at(f, lean(LEAN[-1][1])(f)))]))], GREY, 3)
-# the outfield, as it was before: a club level between its two decks, which run along the same line, with a gap for the batter's eye
-FIRST, SECOND = OUTFIELD; GAP = FIRST["holes"][0]
-loft("LedgeOF", P["ledge"], [(THICK, WALL["fence"] + CAP), (FIRST["g"], FIRST["y"])], CONC, 9)
-gA, zA = FIRST["back"], FIRST["high"]; gB, zB = SECOND["g"], SECOND["y"] - SECOND["rise"]
-for k, half in enumerate((part(FIRST["ring"], FIRST["from"], GAP["from"]), part(FIRST["ring"], GAP["to"], FIRST["to"]))):
-    loft(f"ClubWall{k}", half, [(gA, zA), (gA, zA + 1.0)], RISE, 9)
-    loft(f"Glass{k}", half, [(gA, zA + 1.0), (gA, zB - 1.1)], mat("glass", "#26384c"), 9)
-    loft(f"SoffitOF{k}", half, [(gA, zB - 1.1), (gB, zB - 1.5)], DIM, 9)
-    loft(f"FrontOF{k}", half, [(gB, zB - 1.5), (gB, SECOND["y"])], LIP, 9)
-gC, zC = SECOND["back"], SECOND["high"]
-loft("Rim", FIRST["ring"], [(gC, zC - 1.5), (gC, zC + 3.2), (gC + 3.5, zC + 3.2), (gC + 7, zC + 18)], mat("rim", "#2a303a"), 6)
-# where infield and outfield meet, a wall goes out from the fence along the end of the outfield's decks: as high as the walk up to where the wall of the building ends, from there up to the roof
-WINGS = []
+# the lowest deck of the outfield: from the cap of the fence down to its first row, and behind its rows the walk goes on, back to the wall of the building. Where vehicles come in there are no rows, only the back of the fence
+GAP = next(h for h in LOW_OUT["holes"] if h.get("once")); CAP_Z = WALL["fence"] + CAP
+for k, (a, b) in enumerate(((LOW_OUT["from"], GAP["from"]), (GAP["to"], LOW_OUT["to"]))):
+    loft(f"Ledge{k}", part(LOW_OUT["ring"], a, b), [(THICK, CAP_Z), (THICK, LOW_OUT["y"]), (LOW_OUT["g"], LOW_OUT["y"])], CONC, 9)
+loft("LedgeGap", part(LOW_OUT["ring"], GAP["from"], GAP["to"]), [(THICK, CAP_Z), (THICK, 0.03)], CONC, 6, toward=(60, 140, 3))
+loft("FloorWalk", P["walkOut"], [(lambda f: f[5][0], lambda f: f[5][1] - 0.4), (lambda f: f[5][0], WALK), (lambda f: f[5][2], WALK)], CONC, 3)
+loft("HallLowOF", P["rear"], [(0, WALK), (0, MID_OUT["front"]["bottom"] + 1.5)], mat("hall low", "#9a948a"), 5)
+# its club deck: rooms with a glass front behind the seats, and over them a roof with the white band
+TER = P["terrace"]; B0, B1 = TER["band"]
+loft("GlassOF", CLUB_OUT["ring"], [(TER["glass"], CLUB_OUT["high"]), (TER["glass"], B0)], mat("glass", "#26384c"), 9)
+loft("SoffitOF", CLUB_OUT["ring"], [(TER["glass"], B0), (TER["front"], B0)], DIM, 5, down=True)
+loft("HallBandOF", CLUB_OUT["ring"], [(TER["front"], B0), (TER["front"], B1)], WHITE_WALL, 9)
+loft("FloorOF", CLUB_OUT["ring"], [(TER["front"], B1), (BACK, B1)], CONC, 1)
+# the grey wall: from behind the stands of the outfield, and along the sides from the white band, up to the edge of the roof, leaning in from its bend on; over it something dark up to the shell
+BOW = P["lean"]["bow"]; edge_top = lambda f: min(f[5][1], under_roof([0, *(lambda p: (p.x, -p.y))(at(f, -f[5][2]))]) - 0.5)
+lean = lambda k: (lambda f: -f[5][2] * k ** BOW, lambda f: f[5][0] + (edge_top(f) - f[5][0]) * k)
+for k, (ring_, foot) in enumerate(zip(P["grey"], (MID_OUT["high"] - 0.3, BAND[1] - 0.1))):
+    loft(f"HallTop{k}", ring_, [(0, foot)] + [lean(i / 6) for i in range(7)], GREY, 3, 1 - k, down=True)      # down: where it leans in most it is nearly a ceiling
+    loft(f"Rim{k}", ring_, [(lean(1)[0], edge_top), (lean(1)[0], lambda f: under_roof([0, *(lambda p: (p.x, -p.y))(at(f, -f[5][2]))]))], mat("rim", "#1d2127"), 1, 1 - k)
+# where infield and outfield meet: behind each pole a low and a tall tower, and a white wall from there along the end of the rows of the middle deck
+UP = Vector((0, 0, 1)); spot_of = lambda p, s, z=0.0: Vector((s * p[0], -p[1], z))      # x and z on the first-base side, in the plan
+ends_of = lambda T, s, g: (lambda r, k: T["rows"][r][k][0][0] if s < 0 else T["rows"][r][k][-1][1])(*((lambda r: (r, 0) if r < T["rows_n"] else (r - 1, 1))(round((g - T["g"]) / T["tread"]))))      # where the rows of a deck end beside it, on its line
+TOW = P["towers"]; U, FL, (H0, H1) = TOW["under"], TOW["floor"], TOW["tops"]; TOP_W = MID_OUT["high"] + 0.4
+
+
+def face(name, pts, z0, z1, **facing):
+    """A wall over a line of points."""
+    line, ring_ = [], []
+    for p, q in zip(pts, pts[1:]):
+        n = max(1, round((q - p).length / 2)); line += [p.lerp(q, i / n) for i in range(n)]
+    for i, p in enumerate(line + [pts[-1]]):
+        ring_.append([i, p.x, -p.y, 0, 0, 0])
+    return loft(name, ring_, [(0, z0), (0, z1)], mat("tower", "#d2cdbd"), 3, 0 if cursor[0] < cursor[1] else 1, **facing)
+
+
 for s in (-1, 1):
-    f = on(FIRST["ring"], s * P["wing"]); e = P["hall"][0 if s < 0 else -1]; side = (f[4] * 0.12 * s, -f[3] * 0.12 * s)      # a little off those ends, toward home
-    f = [f[0], f[1] - side[0], f[2] - side[1], f[3], f[4]]; meet = (e[1] - f[1]) * f[3] + (e[2] - f[2]) * f[4]
-    near, corner, far = at(f, THICK), Vector((e[1], -e[2], 0)), at(f, SECOND["back"] + 7.5)      # by the fence, where the wall of the building ends, and behind the rim
-    line = lambda a, b, n: [[i, *(lambda p: (p.x, -p.y))(a.lerp(b, i / n)), f[4] * s, -f[3] * s] for i in range(n + 1)]
-    WINGS.append((s, f, meet)); k = "l" if s < 0 else "r"
-    loft(f"WingLow{k}", line(near, corner, 6), [(0, 0.0), (0, WALK)], mat("wing low", "#4a4542"), 6, toward=(0, 110, 14))
-    loft(f"Wing{k}", line(corner, far, 24), [(0, 0.0), (0, under_roof)], GREY, 3, toward=(0, 110, 14))
+    k = "l" if s < 0 else "r"; L0, L1, T0, T1 = (spot_of(p, s) for p in (*TOW["low"], *TOW["tall"])); rear = [f for f in P["rear"] if f[1] * s > 0]
+    R0 = at(max(rear, key=lambda f: f[2]), 0.5); R1 = at(min(rear, key=lambda f: abs(f[2] - TOW["tall"][0][1])), 0.5); R2 = at(min(rear, key=lambda f: abs(abs(f[1]) - TOW["tall"][1][0])), 0.5)      # behind them, a little into the wall of the building
+    face(f"TowerLow{k}", (R0, L0, L1, T0), U, H0, toward=HOME_); face(f"TowerTall{k}", (T0, T1), U, H1, toward=HOME_); face(f"TowerBack{k}", (R1, T0), H0, H1, toward=HOME_); face(f"TowerSide{k}", (T1, R2), U, B1, toward=(0, 120, 14))
+    gs = [MID_OUT["g"] + r * MID_OUT["tread"] for r in range(6, MID_OUT["rows_n"] + 1)]; along_ = [at(on(MID_OUT["ring"], ends_of(MID_OUT, s, g)), g) for g in gs]; off = Vector((-s * 0.04, 0, 0))
+    face(f"TowerWall{k}", [Vector((T1.x, along_[0].y, 0)), along_[0] + off], FL, TOP_W, toward=HOME_); face(f"TowerEnd{k}", [along_[0] + off + Vector((0, -0.3, 0)), *(p + off for p in along_)], FL, TOP_W, toward=(0, 118, 30))
 print("atlas rows used", cursor, "of", ATLAS_H); assert max(cursor) < ATLAS_H
 
 # ------------------------------------------------------------------ props
@@ -319,15 +338,15 @@ def clear_of(a, b, toward):
 STEEL, DARK = mat("steel", "#aeb6c2"), mat("dark", "#1b2029")
 STEP, YEL = mat("step", "#7d8694"), mat("yellow", "#e8b818")
 
-# aisle stairs (two steps per row, where a row is high enough for that), handrails and tunnels
+# aisle stairs (two steps per row, where a row is high enough for that) and handrails
 for T in TIERS:
-    tread, POR = T["tread"], T.get("portal")
+    tread = T["tread"]
     for w in T["aisles"]:
         n = Vector((w["nx"], -w["nz"], 0)); side = Vector((n.y, -n.x, 0)); o0 = Vector((w["x"], -w["z"], 0)) - n * P["aisle"]["back"]
         M3 = turned(n); room = 0.7 * (T["to"] - T["from"]) / sum((at(a, T["g"]) - at(b, T["g"])).length for a, b in zip(T["ring"], T["ring"][1:]))
         there = lambda r: 0 <= r < T["rows_n"] and all(any(a + room < w["a"] < b - room for a, b in edge) for edge in T["rows"][r])      # rows are left out in places
         for r in range(T["rows_n"] - 1):
-            if w["portal"] and POR["row0"] <= r <= POR["row1"] or not (there(r) and there(r + 1)):
+            if not (there(r) and there(r + 1)):
                 continue
             z = T["y"] + r * T["rise"]
             c = o0 + n * (T["g"] + (r + 1) * tread - 0.27) + Vector((0, 0, z + T["rise"] / 4 + 0.015))   # clear of the riser: touching corners bake black
@@ -336,21 +355,11 @@ for T in TIERS:
             q = c + (n * -0.2 + Vector((0, 0, T["rise"] / 4 + 0.01)) if T["rise"] > 0.2 else n * -0.48 + Vector((0, 0, -T["rise"] / 4)))      # the middle of a yellow line along the edge
             patch(*(q + side * x + n * y for x, y in ((-0.525, -0.025), (0.525, -0.025), (0.525, 0.025), (-0.525, 0.025))), YEL, q + Vector((0, 0, 1)))
         for r in range(1, T["rows_n"] - 2, 4):
-            if w["portal"] and POR["row0"] - 4 <= r <= POR["row1"] or not (there(r) and there(r + 2)):
+            if not (there(r) and there(r + 2)):
                 continue
             a = o0 + n * (T["g"] + r * tread + 0.4) + Vector((0, 0, T["y"] + r * T["rise"])); b = a + n * tread * 2 + Vector((0, 0, T["rise"] * 2))
             up = Vector((0, 0, 0.92))
             tube(a, a + up, 0.022, STEEL, 5); tube(b, b + up, 0.022, STEEL, 5); tube(a + up, b + up, 0.026, STEEL, 5)
-        if w["portal"]:
-            r0, r1 = POR["row0"], POR["row1"]
-            z = T["y"] + r0 * T["rise"]; depth = (r1 - r0 + 1) * tread; h = 2.35; hw = POR["half"]
-            c = o0 + n * (T["g"] + r0 * tread + depth / 2)
-            for s in (-1, 1):
-                box((0.18, depth, h), Matrix.Translation(c + side * s * hw + Vector((0, 0, z + h / 2))) @ M3, mat("portal", "#6c7480"), cuts=3)
-            box((hw * 2 + 0.2, depth, 0.2), Matrix.Translation(c + Vector((0, 0, z + h))) @ M3, mat("portal", "#6c7480"), cuts=3)
-            box((hw * 2, 0.1, h), Matrix.Translation(c + n * (depth / 2 - 0.1) + Vector((0, 0, z + h / 2))) @ M3, DARK)
-            box((hw * 2, depth, 0.08), Matrix.Translation(c + Vector((0, 0, z + 0.02))) @ M3, CONC, cuts=3)
-            box((1.2, 0.05, 0.36), Matrix.Translation(c - n * (depth / 2 + 0.03) + Vector((0, 0, z + h - 0.32))) @ M3, mat("exit", "#1f8f4e", 1.2))
 
 
 def rail(pts, h, lower, post):
@@ -362,12 +371,10 @@ def rail(pts, h, lower, post):
             tube(a, a + Vector((0, 0, h)), 0.024, STEEL, 4)
 
 
-# front rails: on the kerb, on the fronts of the decks above it, and on the front row of the outfield's upper deck
+# front rails: on the kerb, and on the fronts of the decks above it
 rail([at(f, (THICK + BACK_OF_KERB) / 2, KERB(f)) for f in P["curb"][::2]], 0.93, (0.51,), 1)
-for T in INFIELD[1:]:
+for _, T in HUNG:
     rail([at(f, 0.12, T["front"]["top"]) for f in T["ring"]], 0.72, (0.36,), 1)
-for a, b in ((SECOND["from"], GAP["from"]), (GAP["to"], SECOND["to"])):
-    rail([at(f, SECOND["g"] + 0.12, SECOND["y"]) for f in part(SECOND["ring"], a, b)], 0.95, (0.53,), 2)
 
 
 def cheek(T, place, r0, r1, low, m, toward):
@@ -381,11 +388,11 @@ def cheek(T, place, r0, r1, low, m, toward):
         patch(a + up * z0, b + up * z1, b - off * 3 + up * z1, a - off * 3 + up * z0, m, a + up * 99, name="cheek")      # its top, over the ends of the steps, so that nothing shows between
 
 
-ENDS, HOME = mat("endwall", "#77756e"), Vector((0, 0, 8))
-for T in INFIELD[1:]:      # the ends of the hung decks: the rows, and the floor behind them back to the wall of the building
+ENDS, HOME = mat("endwall", "#77756e"), Vector(HOME_)
+for T in [*INFIELD[1:], CLUB_OUT]:      # the ends of the hung decks: the rows, and the floor behind them back to the wall of the building
     for s in (-1, 1):
         f = T["ring"][0 if s < 0 else -1]; last = rows_at(T, f[0] - s)
-        out = at(f, 4, 12) + Vector((0, 60, 0)); low = T["front"]["bottom"]; cheek(T, f[0], 0, last, low, ENDS, out)
+        out = HOME if T is CLUB_OUT else at(f, 4, 12) + Vector((0, 60, 0)); low = T["front"]["bottom"]; cheek(T, f[0], 0, last, low, ENDS, out)
         g, z = T["g"] + last * T["tread"], T["y"] + (last - 1) * T["rise"]
         for a, b, h in ((0, T["g"], T["front"]["top"]), (g, max(f[5], g + 0.1), z)):
             patch(at(f, a, low), at(f, b, low), at(f, b, h), at(f, a, h), ENDS, out, 3 if a else 1)
@@ -400,32 +407,94 @@ for T in INFIELD[1:]:      # the ends of the hung decks: the rows, and the floor
             else:
                 cheek(T, x, n, T["rows_n"], T["y"] + (n - 1) * T["rise"], ENDS, seen)
 
-# the end of the lowest deck by each pole, and the walk on beyond it to the wall between infield and outfield
-WOOD, RAMP = mat("brown wall", "#4b423d"), mat("ramp", "#aaa79e")
-for (s, f, meet), c in zip(WINGS, (P["curb"][-1], P["curb"][0])):
-    end = LOW["ring"][0 if s < 0 else -1]; e = P["hall"][0 if s < 0 else -1]; up = Vector((0, 0, 60))
-    a, b = at(c, THICK, WALK), at(f, THICK, WALK); far, near_ = Vector((e[1], -e[2], WALK)), at(end, end[5], WALK)
-    off = clear_of(a, b, HOME); beside = (b - a).normalized() * 0.05; patch(a + off * 1.5, near_, far, b + off * 1.5, CONC, up, 4, 4, "walk")      # over the top of the wall below
-    for (z0, k0), (z1, k1) in zip(LEAN, LEAN[1:] + [(under_roof(e), LEAN[-1][1])]):      # the edge of the wall that leans in
-        patch(at(e, -k0, z0), at(e, 0, z0), at(e, 0, z1), at(e, -k1, z1), GREY, Vector((0, 110, 20)), 3, 3)
-    low = Vector((0, 0, WALK - WALL["fence"] - CAP - 0.005)); wa, wb = a + off - beside, b + off + beside; patch(wb - low, wa - low, wa, wb, PAD, HOME, 4, 4)      # on the cap of the fence, but clear of it, and a little past both its ends
+# the end of the lowest deck by each pole, and the walk on beyond it to the outfield's
+WOOD, RAMP = mat("brown wall", "#4b423d"), mat("ramp", "#aaa79e"); out_ = lambda z=14: Vector((0, 110, z))
+for s, c, o in zip((-1, 1), (P["curb"][-1], P["curb"][0]), (P["walkOut"][0], P["walkOut"][-1])):
+    end = LOW["ring"][0 if s < 0 else -1]; e = P["hall"][0 if s < 0 else -1]
+    a, near_, far = at(c, THICK, WALK), at(end, end[5], WALK), Vector((e[1], -e[2], WALK)); beyond = at(o, o[5][2], WALK)
+    patch(a + Vector((0, -0.05, 0)), near_ + Vector((0, -0.05, 0)), beyond, at(o, o[5][0], WALK), CONC, Vector((0, 0, 60)), 4, 1, "walk")
     g0 = (at(c, THICK) - at(end, 0)).dot(Vector((end[3], -end[4], 0))); patch(at(end, g0, 3.4), at(end, LOW["back"], 3.4), at(end, LOW["back"], WALK), at(end, g0, WALK), PAD, HOME, 4, 2)
-    h = Vector((0, 0, MID["front"]["bottom"] - WALK + 0.2)); on_ = far + (far - near_).normalized() * 0.3      # past the corner, so that no crack shows there
+    p, q = at(o, THICK, LOW_OUT["y"]), at(o, o[5][0], LOW_OUT["y"]); off = Vector((0, 0.04, 0)); patch(p + off, q + off, q + off + UP * (WALK - LOW_OUT["y"]), p + off + UP * (WALK - LOW_OUT["y"]), PAD, out_(), 3, 4)      # the same end, from the rows of the outfield
+    h = UP * (MID["front"]["bottom"] - WALK + 0.2); on_ = far + (far - near_).normalized() * 0.3      # past the corner, so that no crack shows there
     patch(near_, on_, on_ + h, near_ + h, WHITE_WALL, HOME, 4, 3)
-    rail([a, b], 1.0, (0.5,), 1); rail([b, at(f, meet, WALK)], 1.0, (0.5,), 1)
+    side_ = [f for f in P["walkOut"] if f[5][0] < LOW_OUT["back"] - 0.05 and f[1] * s > 0]; rail([at(f, f[5][0] + 0.1, WALK) for f in side_], 1.0, (0.5,), 3)
+
+# in the outfield: the way in for vehicles, between two brown walls that follow the rows, up to a wall below the last of them
+gE, zE = LOW_OUT["g"] + GAP["row1"] * LOW_OUT["tread"], LOW_OUT["y"] + GAP["row1"] * LOW_OUT["rise"]; inside_ = at(on(LOW_OUT["ring"], (GAP["from"] + GAP["to"]) / 2), gE / 2, 3)
+for k in ("from", "to"):
+    cheek(LOW_OUT, GAP[k], 0, GAP["row1"], 0.03, WOOD, inside_); f = on(LOW_OUT["ring"], GAP[k]); patch(at(f, THICK, 0.05), at(f, LOW_OUT["g"], 0.05), at(f, LOW_OUT["g"], CAP_Z), at(f, THICK, CAP_Z), WOOD, inside_)
+across_ = [GAP["from"] + (GAP["to"] - GAP["from"]) * i / 6 for i in range(7)]
+for i, (a, b) in enumerate(zip(across_, across_[1:])):
+    f, h = on(LOW_OUT["ring"], a), on(LOW_OUT["ring"], b); g = gE - 0.04; patch(at(f, g, 0.03), at(h, g, 0.03), at(h, g, zE + 0.1), at(f, g, zE + 0.1), WOOD, inside_, 1, 3)
+    if i in (1, 2, 3):      # a gate
+        patch(at(f, g - 0.05, 0.05), at(h, g - 0.05, 0.05), at(h, g - 0.05, 3.2), at(f, g - 0.05, 3.2), mat("post", "#8b8a86"), inside_, 1, 2)
+    for g0, g1 in ((0.3, 3), (3, 6), (6, gE + 0.1)):
+        patch(at(f, g0, 0.02), at(h, g0, 0.02), at(h, g1, 0.02), at(f, g1, 0.02), RAMP, inside_ + UP * 40)
+
+# the wells in the front of its middle deck, by which one comes in, each with a door at its back
+WELL = MID_OUT["well"]; gW, zW = MID_OUT["g"] + WELL["rows"] * MID_OUT["tread"], MID_OUT["y"] + WELL["rows"] * MID_OUT["rise"]
+for w in MID_OUT["aisles"]:
+    f = on(MID_OUT["ring"], w["a"]); l, r_ = (on(MID_OUT["ring"], w["a"] + s * WELL["half"]) for s in (-1, 1)); seen = at(f, 2, MID_OUT["y"] + 1.5)
+    for k in (-1, 1):
+        cheek(MID_OUT, w["a"] + k * WELL["half"], 0, WELL["rows"], MID_OUT["y"], LIP, seen)
+    y0 = MID_OUT["y"]; g = gW - 0.04; patch(at(l, g, y0 + 0.02), at(r_, g, y0 + 0.02), at(r_, g, zW + 0.12), at(l, g, zW + 0.12), LIP, seen, 3, 3)
+    d0, d1 = (on(MID_OUT["ring"], w["a"] + s * WELL["half"] * 0.6) for s in (-1, 1)); patch(at(d0, g - 0.05, y0 + 0.03), at(d1, g - 0.05, y0 + 0.03), at(d1, g - 0.05, zW - 0.5), at(d0, g - 0.05, zW - 0.5), DARK, seen)
+    patch(at(l, MID_OUT["g"], y0 + 0.01), at(r_, MID_OUT["g"], y0 + 0.01), at(r_, gW, y0 + 0.01), at(l, gW, y0 + 0.01), CONC, seen + UP * 40, 3, 4)
+
+# where infield and outfield meet: behind each pole a low and a tall block with a floor before them, between which and the middle deck a white wall closes the rows off
+for s in (-1, 1):
+    L0, L1, T0, T1 = (lambda z, p=p: spot_of(p, s, z) for p in (*TOW["low"], *TOW["tall"]))
+    rear = sorted((f for f in P["rear"] if f[1] * s > 0), key=lambda f: f[2])      # from centre field to the pole
+    R0 = lambda z: at(rear[-1], 0.5, z); R1 = lambda z: at(min(rear, key=lambda f: abs(f[2] - TOW["tall"][0][1])), 0.5, z); R2 = lambda z: at(min(rear, key=lambda f: abs(abs(f[1]) - TOW["tall"][1][0])), 0.5, z)
+    patch(L0(H0), R0(H0), R1(H0), L1(H0), CONC, HOME + UP * 90, 4, 4); patch(L1(H0), R1(H0), R1(H0), T0(H0), CONC, HOME + UP * 90)
+    patch(T0(H1), R1(H1), R2(H1), T1(H1), CONC, HOME + UP * 90, 4, 6)
+    f = MID_OUT["ring"][0 if s < 0 else -1]; m = lambda z, g=0.0: at(f, g, z); down = HOME - UP * 60
+    patch(L0(U), R0(U), R1(U), T0(U), DIM, down, 4, 4); patch(T0(U), R1(U), R2(U), T1(U), DIM, down, 4, 6); patch(T1(U), R2(U), m(U, f[5]), m(U), DIM, down, 2, 6)
+    e = P["hall"][0 if s < 0 else -1]; patch(at(e, -0.32, BAND[0]), at(e, 0.1, BAND[0]), at(e, 0.1, BAND[1]), at(e, -0.32, BAND[1]), WHITE_WALL, out_())      # the end of the white band
+    patch(m(U), T1(U), T1(FL), m(FL), LIP, HOME, 4, 2)      # the front of the floor, which goes on from that of the middle deck
+    edge_of = lambda g: at(on(MID_OUT["ring"], ends_of(MID_OUT, s, g)), g); gs = [MID_OUT["g"] + r * MID_OUT["tread"] for r in range(0, MID_OUT["rows_n"] + 1)]; g4 = gs[6]
+    w4 = edge_of(g4); p4 = Vector((T1(0).x, w4.y, 0)); patch(m(FL), T1(FL), p4 + UP * FL, w4 + UP * FL, CONC, HOME + UP * 60, 4, 4)
+    centre = Vector((0, 118, 30))
+    for i, (g, h) in enumerate(zip(gs, gs[1:])):      # beside the rows: as high as they are at the front, then the white wall
+        a, b = edge_of(g), edge_of(h); z = [MID_OUT["y"] + i * MID_OUT["rise"], MID_OUT["y"] + (i + 1) * MID_OUT["rise"]]; off = clear_of(a, b, centre)
+        if g < g4 - 0.1:
+            patch(a - off + UP * U, b - off + UP * U, b - off + UP * (z[1] + 0.5), a - off + UP * (z[0] + 0.5), LIP, Vector((s * 200, 100, 20)), 1, 3); patch(a + off + UP * (z[0] - 0.3), b + off + UP * (z[0] - 0.3), b + off + UP * (z[1] + 0.5), a + off + UP * (z[0] + 0.5), LIP, centre)
+            patch(a + off + UP * (z[0] + 0.5), b + off + UP * (z[1] + 0.5), b - off + UP * (z[1] + 0.5), a - off + UP * (z[0] + 0.5), LIP, a + UP * 99)
+    h = MID_OUT["high"] - 0.05; R3 = at(min(rear, key=lambda f: abs(abs(f[1]) - abs(edge_of(gs[-1]).x) + 1)), 0.5, h); patch(w4 + UP * h, p4 + UP * h, R2(h), R3, CONC, HOME + UP * 90, 4, 4)      # the floor behind the white wall
+    e = CLUB_OUT["ring"][0 if s < 0 else -1]; patch(at(e, TER["front"], B0), at(e, e[5], B0), at(e, e[5], B1), at(e, TER["front"], B1), WHITE_WALL, HOME, 4, 2); patch(at(e, TER["glass"], CLUB_OUT["high"]), at(e, e[5], CLUB_OUT["high"]), at(e, e[5], B0), at(e, TER["glass"], B0), ENDS, HOME, 3, 2)      # the end of the roof over the club deck, and of its rooms
+    rail([L0(H0), L1(H0)], 1.0, (0.5,), 1); rail([T0(H1), T1(H1)], 1.0, (0.5,), 1); rail([T1(FL), m(FL)], 1.0, (0.5,), 1); rail([w4 + UP * TOP_W, p4 + UP * TOP_W], 0.9, (0.45,), 1)
+    g_ = P["grey"][0]; hole = [f for f in g_ if f[1] * s > 0 and 84 < -f[2] < 97]; k0, k1 = min(hole, key=lambda f: -f[2]), max(hole, key=lambda f: -f[2])
+    face = lambda f, k: at(f, lean(k)[0](f) - 0.25, lean(k)[1](f)); patch(face(k0, 0.05), face(k1, 0.05), face(k1, 0.5), face(k0, 0.5), DARK, HOME, 4, 4)      # an opening in the grey wall over them, black behind
+    for q in ((k0, 0.05, k0, 0.5), (k1, 0.05, k1, 0.5), (k0, 0.5, k1, 0.5), (k0, 0.05, k1, 0.5), (k0, 0.5, k1, 0.05)):
+        d = Vector((-s * 0.15, 0, 0)); tube(face(q[0], q[1]) + d, face(q[2], q[3]) + d, 0.12, STEEL, 4, cuts=3)
+    for p in TOW["columns"]:
+        tube(spot_of(p, s, WALK), spot_of(p, s, U), P["walk"]["column"]["radius"], mat("column", "#2a4d85"), 10, cuts=4)
+# the steel frame of the lift on the third-base side
+(x0, z0), (x1, z1) = P["lift"]["from"], P["lift"]["to"]; feet = [Vector((x, -z, 0)) for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))]
+for i, p in enumerate(feet):
+    q = feet[(i + 1) % 4]; tube(p + UP * FL, p + UP * P["lift"]["top"], 0.13, STEEL, 4, cuts=6); n = 8
+    for k in range(1, n + 1):
+        z = FL + (P["lift"]["top"] - FL) * k / n; d = (q - p).normalized() * 0.15; tube(p + d + UP * z, q - d + UP * z, 0.07, STEEL, 4)      # not into the uprights: what lies inside them bakes black
+# green posts behind the middle deck, up to the club deck
+for f in P["posts"]["at"]:
+    if abs(f[1]) < MID_OUT["side"]["x"]:
+        tube(at(f, -P["posts"]["before"], MID_OUT["high"]), at(f, -P["posts"]["before"], CLUB_OUT["front"]["bottom"]), P["posts"]["radius"], mat("green post", "#4d7328"), 8, cuts=3)
 # blue columns along the walk, between the aisles; posts on the wall behind the middle deck
 COL = P["walk"]["column"]
-for a, b in zip(LOW["aisles"], LOW["aisles"][1:]):
-    f = on(LOW["ring"], (a["a"] + b["a"]) / 2); tube(at(f, LOW["back"] + COL["behind"], WALK), at(f, LOW["back"] + COL["behind"], MID["front"]["bottom"]), COL["radius"], mat("column", "#2a4d85"), 10, cuts=4)
+for T, over_ in ((LOW, MID), (LOW_OUT, MID_OUT)):
+    for a, b in zip(T["aisles"], T["aisles"][1:]):
+        f = on(T["ring"], (a["a"] + b["a"]) / 2); g = T["back"] + COL["behind"]
+        if T is LOW or abs(at(f, g).x) < MID_OUT["side"]["x"] + 2:      # beyond that they stand under the towers
+            tube(at(f, g, WALK), at(f, g, over_["front"]["bottom"]), COL["radius"], mat("column", "#2a4d85"), 10, cuts=4)
 for i in range(4, len(P["hall"]) - 1, 5):
     f = P["hall"][i]
-    if f[2] < SIDE["from"]:
+    if f[2] < P["lean"]["from"]:
         box((0.9, 0.7, BAND[0] - MID["high"]), Matrix.Translation(at(f, -0.35, (BAND[0] + MID["high"]) / 2)) @ turned(way_out(f)), mat("post", "#8b8a86"), cuts=3)
 
 # small lights under the decks: the banks under the roof do not reach there
 SMALL = []
-for T, g, under, k in ((LOW, LOW["back"] + 3.5, MID, 1.0), (CLUB, CLUB["back"], CLUB, 0.5), (INFIELD[3], INFIELD[3]["back"], INFIELD[3], 0.5)):      # under the middle deck, over the walk; under the next two, below the back of their rows. T: the deck along whose line they go
-    n = round(T["ring"][-1][0] * 2 / 11)
+for T, g, under, k in ((LOW, LOW["back"] + 3.5, MID, 1.0), (CLUB, CLUB["back"], CLUB, 0.5), (INFIELD[3], INFIELD[3]["back"], INFIELD[3], 0.5), (LOW_OUT, LOW_OUT["back"] + 3, MID_OUT, 0.5), (MID_OUT, MID_OUT["back"] + 0.5, CLUB_OUT, 0.5)):      # under the middle deck, over the walk; under the next two, below the back of their rows; and under the two hung ones of the outfield. T: the deck along whose line they go
+    n = round(sum((at(a, 0) - at(b, 0)).length for a, b in zip(T["ring"], T["ring"][1:])) / 11)
     for i in range(n):
         f = on(T["ring"], T["from"] + (i + 0.5) / n * (T["to"] - T["from"])); M = Matrix.Translation(at(f, min(g, f[5] - 1.5), under["front"]["bottom"] - 0.12)) @ turned(way_out(f))
         area_light("small", M, 6, 4, 2200 * k, (1.0, 0.95, 0.86)); SMALL.append(M)
@@ -493,28 +562,13 @@ for z in (NET,):
     for i in range(len(P["net"]) - 1):
         tube(at(P["net"][i], 0.25, z), at(P["net"][i + 1], 0.25, z), 0.02, DARK, 4)
 
-# batter's eye, scoreboard, bowl end walls
-cf = P["cf"]
-box((34, 0.4, 12.5), Matrix.Translation((0, cf + 5.6, 6.2)) @ Matrix.Rotation(-0.10, 4, "X"), mat("eye", "#123524"), cuts=14)
-for i in range(17):
-    box((0.12, 0.5, 12.3), Matrix.Translation((-16 + i * 2, cf + 5.35, 6.2)) @ Matrix.Rotation(-0.10, 4, "X"), mat("eye2", "#0c281b"), cuts=8)
-SY, SZ = cf + 15, 25.2
+# the big screen, still the old one (#81), before the grey wall over the club deck, on posts from the roof of that
+SY, SZ = 138.6, 43.0
 box((42.4, 1.6, 15.6), Matrix.Translation((0, SY + 1.0, SZ)), mat("frame", "#20262f"), cuts=14)
 for x in (-15, -5, 5, 15):
-    box((0.7, 0.9, 17.6), Matrix.Translation((x, SY + 1.2, 8.8)), mat("frame", "#20262f"), cuts=8)
-for z in (17.05, 33.35):
+    box((0.7, 0.9, SZ - 7.8 - B1), Matrix.Translation((x, SY + 1.2, (SZ - 7.8 + B1) / 2)), mat("frame", "#20262f"), cuts=8)
+for z in (SZ - 8.15, SZ + 8.15):
     box((42.8, 0.5, 0.35), Matrix.Translation((0, SY + 0.1, z)), STEEL, cuts=14)
-for x in (-24.5, 24.5):                                              # speaker stacks
-    for i in range(6):
-        box((3.0, 1.5, 1.7), Matrix.Translation((x, SY + 0.8 - 0.12 * i, 20 + i * 1.9)) @ Matrix.Rotation(0.05 * (5 - i), 4, "X"), DARK, cuts=2)
-FAR = mat("endwall far", "#39414d")
-for T, zb in ((FIRST, 0), (SECOND, SECOND["y"] - SECOND["rise"] - 1.4)):      # the first stands on the ground, the other ends a little under its front
-    for a, toward in ((GAP["from"], (0, cf, 9)), (GAP["to"], (0, cf, 9)), (FIRST["from"], HOME), (FIRST["to"], HOME)):
-        cheek(T, a, 0, T["rows_n"], zb, FAR, toward)
-
-p, q = (on(FIRST["ring"], GAP[k]) for k in ("from", "to")); patch(at(p, gC), at(q, gC), at(q, gC, zC), at(p, gC, zC), FAR, (0, 0, 9), 12, 10)      # behind the gap, up to the rim
-for f in (p, q):      # and on its sides, under the upper deck
-    patch(at(f, gA), at(f, gC), at(f, gC, zB), at(f, gA, zB), FAR, (0, cf, 9), 6, 4)
 
 # roof: panelled shell (its shape is further up), space-frame ribs, ring beams
 bm = bmesh.new(); NR, NA = 26, 96; rows = []
@@ -682,7 +736,7 @@ def save(name, arr):
 os.makedirs(OUT, exist_ok=True)
 save("light", A); save("fieldlight", F)
 # for the crowd, which reads the light on its row: per deck the strips of its rows, a riser and a tread each, and from where to where they go across
-json.dump({"bowl": [CHARTS[f"Bowl{t}"] for t in range(len(TIERS))], "span": [[across(0 if T["inside"] else 1, k) for k in (0, 1)] for T in TIERS]}, open(os.path.join(OUT, "stadium.json"), "w"))
+json.dump({"bowl": [CHARTS[f"Bowl{t}"] for t in range(len(TIERS))], "span": [[across(T["col"], k) for k in (0, 1)] for T in TIERS]}, open(os.path.join(OUT, "stadium.json"), "w"))
 bpy.data.objects.remove(field); bpy.data.objects.remove(whole)
 for o in list(scene.objects):
     if o.type == "LIGHT":
