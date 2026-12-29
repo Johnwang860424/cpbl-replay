@@ -12,7 +12,7 @@
 // The scores, captions, pitch panels and title cards are everything the page writes there in the games it looks at (GAMES), one after the other, at the end of their
 // transitions. The edges are the farthest any of that gets, so a change that only moves what is shorter does not show. The menu and the controls are
 // taken at their fullest: the plate appearances of all those games, the longest count of plate appearances and the longer name of the two qualities. The
-// short message (a link that cannot be copied, a change of quality) is up all the time, as it can come at any moment; the page itself hides it behind the title card.
+// short message (a link that cannot be copied, a change of quality) is up all the time, as it can come at any moment without a title card; when a card goes up over it, the page itself hides it.
 // Set window.__sizes = [[width, height], ...] or window.__games = [game id, ...] first to choose.
 // Two of GAMES are only on the disk of whoever converted them (README.md), not in git. The result lists the games it looked at and the MISSING ones, which
 // were not there when the versions were built (convert them, then rebuild()); it goes on without those, so it may then not see what only long names and captions do.

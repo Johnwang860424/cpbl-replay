@@ -79,7 +79,8 @@ export class Panels {
     $('card').innerHTML = `<div class="in"><div class="n">${full || n < 0 ? `第 ${k + 1} 個打席${n < 0 ? '' : '　★ 關鍵打席'}` : `關鍵打席 ${n + 1} / ${reel.length}`}</div><div class="when">${p.inn} 局${p.half ? '下' : '上'}</div><div class="score"><span style="--t:${team(game.away).jersey}">${game.away}</span><b>${s[0]} : ${s[1]}</b><span style="--t:${team(game.home).jersey}">${game.home}</span></div><div class="sit"><svg viewBox="0 0 54 38" aria-hidden="true">${bags(on, 14, [[41, 26], [27, 12], [13, 26]])}</svg><span>${outs ? `${outs} 出局` : '無人出局'}，${names.length === 3 ? '滿壘' : names.length ? `${names.join('、')}壘有人` : '壘上無人'}</span></div><div class="vs">投手 <b>${e.pitcher}</b>　對　打者 <b>${p.batter}</b></div></div>`;
     $('card').classList.add('on');
   }
-  uncover() { $('card').classList.remove('on'); }
+  /** Takes the title card away, and says what had to wait for that. */
+  uncover() { $('card').classList.remove('on'); const { waiting } = this; this.waiting = null; if (waiting) this.say(waiting); }
 
   private entry(p: PA, told: boolean) { return `${this.reel.includes(p) ? '★ ' : ''}${p.inn}${p.half ? '下' : '上'} ${p.batter}${told ? ` ${labelOf(p)}` : ''}`; }
   private hushed = new Set<number>();
@@ -90,8 +91,10 @@ export class Panels {
   }
 
   private saying = 0;
-  /** Puts up a short message for five seconds. */
-  say(what: keyof typeof MESSAGES) { $('toast').textContent = MESSAGES[what]; $('toast').classList.add('on'); clearTimeout(this.saying); this.saying = window.setTimeout(() => $('toast').classList.remove('on'), 5000); }
+  /** The latest message that has to wait for the title card to go: like on screen, there is only one. */
+  private waiting: keyof typeof MESSAGES | null = null;
+  /** Puts up a short message for five seconds, once no title card covers it any more. */
+  say(what: keyof typeof MESSAGES) { if ($('card').classList.contains('on')) { this.waiting = what; return; } $('toast').textContent = MESSAGES[what]; $('toast').classList.add('on'); clearTimeout(this.saying); this.saying = window.setTimeout(() => $('toast').classList.remove('on'), 5000); }
 
   /** What there is to read at this moment. */
   update({ play, t, replay, next, secret }: Moment) {
