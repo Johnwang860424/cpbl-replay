@@ -5,9 +5,11 @@
 // Set first, if you like:
 //   window.__view = 'home' (as it is without) or 'first', from which photo
 //   window.__look = 'field' (without), 'infield', 'left', 'right' (the foul poles) or 'centre', or [x, y, z, degrees]: the point in the middle, and how much is seen from top to bottom
-//   window.__lines = true draws the plan of src/outline.ts over both: foot and top of the wall, edge of the turf, foul lines, poles. Not on the live site, which does not serve that file.
-// Returns where the bases, the mound, the poles and the wall of this page would be in the photo, against where they are: `px` in the photo at 3840 wide, `metres` across the line of sight.
-// The places of the cameras were worked out from the same photos (within 2 px), with the published distances of the fence. It draws without the glow of high quality, and
+//   window.__lines = true draws the plan of src/outline.ts over both: foot and top of the wall, edge of the turf, foul lines, poles.
+// It returns where the bases, the mound, the poles and the wall of this page would be in the photo, against where they are: `px` in the photo at 3840 wide, `metres` across the line of sight.
+// Neither that nor the lines on the live site or in a version from before #78: they need src/outline.ts, with that wall.
+// The places of the cameras were worked out from the same photos, from the bases, the batter's boxes and the whole length of the fence at its published distances, 1 px off on average. The points it returns
+// were read off one by one and are up to 10 px off. It draws without the glow of high quality, and
 // for 'first' without what is less than 14 m from the lens: there somebody's head fills the picture.
 // The picture lies over the page: take a screenshot, or save window.__photo, its canvas. window.__photoOff() is rid of it.
 async () => {
@@ -19,7 +21,7 @@ async () => {
     home: { at: [-0.694, 12.752, 36.521], turn: [0.17229, 0.04856, -0.01654], near: 0.5, file: '2/2d/Interior_of_Taipei_Dome_20231118_02.jpg' },
     first: { at: [33.807, 12.71, 24.119], turn: [0.18231, -0.70019, -0.07226], near: 14, file: 'c/cd/Interior_of_Taipei_Dome_20231118_01.jpg' },
   };
-  const LOOKS = { field: [0, 4, -62, 62], infield: [0, 0, -19, 34], left: [-71, 6, -73, 17], right: [71, 6, -73, 17], centre: [0, 3, -121.92, 14] };
+  const LOOKS = { field: [0, 4, -62, 62], infield: [0, 0, -19, 34], left: [-70, 6, -72, 17], right: [70, 6, -72, 17], centre: [0, 3, -120, 14] }; // roughly toward them: where they are is for src/
   const cam = CAMERAS[view], look = Array.isArray(window.__look) ? window.__look : LOOKS[window.__look ?? 'field']; if (!cam || look?.length !== 4) throw new Error('window.__view or window.__look says something this does not know. See the top of tools/photo.js.');
   const at = new V(...cam.at), axis = new V(...cam.turn), angle = axis.length(); axis.normalize();
   /** A direction in the photo's own space, x right, y up, z backward, and where that is in the photo. */
@@ -46,11 +48,11 @@ async () => {
   const spot = (p) => { const q = p.clone().project(eye); return q.z < 1 && p.clone().sub(at).dot(new V().setFromMatrixColumn(eye.matrixWorld, 2)) < 0 ? [((q.x + 1) / 2) * W, ((1 - q.y) / 2) * H] : null; };
   if (plan?.wallTop) {
     const round = (f) => Array.from({ length: 721 }, (_, i) => f(-Math.PI + (i / 720) * 2 * Math.PI)), pole = (s, y) => plan.edge((s * Math.PI) / 4, 0, y);
-    if (window.__lines) for (const top of [0, H]) { g.save(); g.beginPath(); g.rect(0, top, W, H); g.clip(); g.lineWidth = 1; for (const [colour, pts] of [['#00e5ff', round((a) => plan.edge(a))], ['#ff40ff', round((a) => plan.edge(a, 0, plan.wallTop(a)))], ['#fff', plan.turfEdge().map((p) => new V(p.x, 0, p.z))], ...[-1, 1].flatMap((s) => [['#ff0', [pole(s, 0), pole(s, plan.POLE)]], ['#f00', [new V(0, 0, 0), pole(s, 0)]]])]) { g.strokeStyle = colour; g.beginPath(); let on = false; for (const p of pts) { const q = spot(p); if (q) g[on ? 'lineTo' : 'moveTo'](q[0], q[1] + top); on = !!q; } g.stroke(); } g.restore(); }
+    if (window.__lines) for (const top of [0, H]) { g.save(); g.beginPath(); g.rect(0, top, W, H); g.clip(); g.lineWidth = 1; for (const [colour, pts] of [['#00e5ff', round((a) => plan.edge(a))], ['#ff40ff', round((a) => plan.edge(a, 0, plan.wallTop(a)))], ['#fff', plan.turfEdge().map((p) => new V(p.x, 0, p.z))], ...[-1, 1].flatMap((s) => [['#ff0', [pole(s, 0), pole(s, plan.POLE_H)]], ['#f00', [new V(0, 0, 0), pole(s, 0)]]])]) { g.strokeStyle = colour; g.beginPath(); let on = false; for (const p of pts) { const q = spot(p); if (q) g[on ? 'lineTo' : 'moveTo'](q[0], q[1] + top); on = !!q; } g.stroke(); } g.restore(); }
     // read off the photos at 3840 wide; the first number of each pair is across, the second down
-    const bag = (i) => BASES[i].clone().setY(0.1), mound = new V(0, 0, spots.MOUND_Z), KNOWN = {
-      home: [['first base', bag(1), 2392.7, 1365.5], ['second base', bag(2), 1852, 1269], ['third base', bag(3), 1314.5, 1353.6], ['mound, middle of its dirt', mound, 1857, 1373], ['left pole, top', pole(-1, plan.POLE), 886, 918], ['right pole, top', pole(1, plan.POLE), 2813, 947], ['fence in centre field, foot', plan.edge(0), 1850, 1126.5]],
-      first: [['first base', bag(1), 2528, 1436.7], ['second base', bag(2), 2262, 1260], ['third base', bag(3), 1623, 1265.5], ['mound, middle of its dirt', mound, 1960, 1344], ['left pole, top', pole(-1, plan.POLE), 1704, 876], ['left pole, foot', pole(-1, 0), 1702.1, 1108.4], ['fence in centre field, foot', plan.edge(0), 2703, 1140]],
+    const bag = (i) => BASES[i].clone().setY(spots.BAG.high), mound = new V(0, 0, spots.MOUND_Z), KNOWN = {
+      home: [['first base', bag(1), 2392.7, 1365.5], ['second base', bag(2), 1852, 1269], ['third base', bag(3), 1314.5, 1353.6], ['mound, middle of its dirt', mound, 1857, 1373], ['left pole, top', pole(-1, plan.POLE_H), 886, 918], ['right pole, top', pole(1, plan.POLE_H), 2813, 947], ['fence in centre field, foot', plan.edge(0), 1850, 1126.5]],
+      first: [['first base', bag(1), 2528, 1436.7], ['second base', bag(2), 2262, 1260], ['third base', bag(3), 1623, 1265.5], ['mound, middle of its dirt', mound, 1960, 1344], ['left pole, top', pole(-1, plan.POLE_H), 1704, 876], ['left pole, foot', pole(-1, 0), 1702.1, 1108.4], ['fence in centre field, foot', plan.edge(0), 2703, 1140]],
     }[view];
     said.off = KNOWN.map(([what, p, x, y]) => { const l = p.clone().sub(at), [u, v] = onPhoto(inside(l)), px = Math.hypot(u - x, v - y); return { what, px: +px.toFixed(1), metres: +((px / F) * l.length()).toFixed(2) }; });
   } else said.off = 'src/outline.ts of this version cannot be read here, or knows no such wall.';

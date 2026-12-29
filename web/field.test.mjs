@@ -4,21 +4,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clearance, edge, FENCE, inFeet, turfEdge, wallAt, wallTop } from './src/outline.ts';
 
-const POLE = Math.PI / 4, HOME = Math.PI, far = (p) => Math.hypot(p.x, p.z), near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} instead of ${b}`);
+const AT_POLE = Math.PI / 4, HOME = Math.PI, far = (p) => Math.hypot(p.x, p.z), near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} instead of ${b}`);
 
 test('the fence is as far from home as published: 335 feet down the lines, 400 to centre field, and the wall behind home 60', () => {
   near(far(edge(0)), 121.92, 0.02, 'centre field'); near(far(edge(HOME)), 18.29, 0.02, 'behind home');
-  for (const s of [-1, 1]) { const p = edge(s * POLE); near(far(p), 102.11, 0.02, 'pole'); near(Math.abs(p.x), -p.z, 0.02, 'the pole stands on the foul line'); }
+  for (const s of [-1, 1]) { const p = edge(s * AT_POLE); near(far(p), 102.11, 0.02, 'pole'); near(Math.abs(p.x), -p.z, 0.02, 'the pole stands on the foul line'); }
   assert.equal(inFeet(FENCE.line), 335); assert.equal(inFeet(FENCE.centre), 400);
 });
 test('the wall in foul ground runs where the photos show it, and climbs along the stands to the corner by the pole', () => {
   // the foot of it, and how high it is there: none of these is in the list the curve is made of
-  for (const [x, z, high] of [[40.7, -26.4, 1.25], [47, -35.5, 1.25], [50.9, -42.7, 2.1], [51.7, -43.5, 2.2], [69.9, -63.5, 5.3]]) for (const s of [-1, 1]) {
+  for (const [x, z, high] of [[40.7, -26.4, 1.25], [45, -33, 1.25], [50.9, -42.7, 2.1], [51.7, -43.5, 2.2], [69.9, -63.5, 5.3]]) for (const s of [-1, 1]) {
     near(clearance(s * x, z).gap, 0, 0.6, `the wall at ${s * x}, ${z}`);
-    let a = POLE; for (let k = POLE; k < HOME; k += 0.002) if (far({ x: edge(k).x - x, z: edge(k).z - z }) < far({ x: edge(a).x - x, z: edge(a).z - z })) a = k;
+    let a = AT_POLE; for (let k = AT_POLE; k < HOME; k += 0.002) if (far({ x: edge(k).x - x, z: edge(k).z - z }) < far({ x: edge(a).x - x, z: edge(a).z - z })) a = k;
     near(wallTop(s * a), high, 0.35, `its height at ${s * x}, ${z}`);
   }
-  near(wallTop(HOME), 1.25, 1e-9, 'behind home'); for (const a of [0, 0.4, -0.7, POLE, -POLE]) near(wallTop(a), 3.5, 1e-9, `the fence at ${a}`);
+  near(wallTop(HOME), 1.25, 1e-9, 'behind home'); for (const a of [0, 0.4, -0.7, AT_POLE, -AT_POLE]) near(wallTop(a), 3.5, 1e-9, `the fence at ${a}`);
 });
 test('the edge is the same on both sides, never crosses itself and turns no way back', () => {
   const N = 720, ring = Array.from({ length: N }, (_, i) => edge(-HOME + (i / N) * 2 * HOME)); let turned = 0;

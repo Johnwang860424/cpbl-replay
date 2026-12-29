@@ -40,7 +40,7 @@ def mat(name, color, emit=0.0):
 
 
 def at(f, grow, z=0.0):
-    """Plan frame [a, x, z3, nx, nz3] (three.js axes) offset outward -> Blender world."""
+    """Plan frame [a, x, z3, nx, nz3] (three.js axes) offset outward -> Blender world. Along the edge of the field a sixth value says how high the wall is there."""
     return Vector((f[1] + f[3] * grow, -(f[2] + f[4] * grow), z))
 
 
@@ -103,7 +103,7 @@ for t, T in enumerate(TIERS):
     loft(f"Bowl{t}", T["ring"], prof, CONC, 9)
 end = [(T["g"] + T["rows"] * T["tread"], T["y"] + (T["rows"] - 1) * T["rise"]) for T in TIERS]
 # walls
-PAD, CAP = mat("wall", "#6e6365"), 0.04      # the second is how far the padding on top sticks up
+PAD, CAP = mat("wall", "#6e6365"), 0.04      # the second is how far what lies on top sticks up
 TOP = lambda f, up=0.0: f[5] + up      # how high the wall is at a point of the edge
 loft("WallOF", P["fence"], [(0, 0.0), (0, WALL["fence"])], PAD, 16)
 loft("WallFoul", P["foul"], [(0, 0.0), (0, TOP)], PAD, 16)
@@ -216,10 +216,11 @@ for T in TIERS:
             box((hw * 2, depth, 0.08), Matrix.Translation(c + Vector((0, 0, z + 0.02))) @ M3, CONC, cuts=3)
             box((1.2, 0.05, 0.36), Matrix.Translation(c - n * (depth / 2 + 0.03) + Vector((0, 0, z + h - 0.32))) @ M3, mat("exit", "#1f8f4e", 1.2))
 
-# front rails: the lowest deck has its own on the ledge in foul ground, the others on their first row
-for ring, g, z, h in [(P["foul"], 1.0, LEDGE, 0.85)] + [(T["ring"], T["g"] + 0.12, T["y"], 0.95) for T in TIERS[1:]]:
+# front rails: the lowest deck has its own on the ledge in foul ground, which is higher where the wall is, the others on their first row
+ledge = lambda f, g: TOP(f, CAP) + (LEDGE - TOP(f, CAP)) * (g - 0.42) / (TIERS[0]["g"] - 0.42)
+for ring, g, foot, h in [(P["foul"], 1.0, lambda f: ledge(f, 1.0), 0.93)] + [(T["ring"], T["g"] + 0.12, lambda f, y=T["y"]: y, 0.95) for T in TIERS[1:]]:
     for i in range(0, len(ring) - 1):
-        a, b = at(ring[i], g, z + h), at(ring[i + 1], g, z + h)
+        z = foot(ring[i]); a, b = at(ring[i], g, z + h), at(ring[i + 1], g, foot(ring[i + 1]) + h)
         tube(a, b, 0.028, STEEL, 5)
         tube(a - Vector((0, 0, 0.42)), b - Vector((0, 0, 0.42)), 0.016, STEEL, 4)
         if i % 2 == 0:
@@ -256,15 +257,16 @@ for a, x, z3, nx, nz3 in P["dugouts"]:
 
 # foul poles with mesh wings on the fair side, a line down the wall below them; backstop net posts
 for s, (x, z3) in zip((1, -1), P["poles"]):
-    p = Vector((x, -z3, 0)); up = lambda z: Vector((0, 0, z)); tube(p, p + up(WALL["fence"]), 0.05, YEL, 6, cuts=3); tube(p + up(WALL["fence"]), p + up(P["pole"]), 0.16, YEL, 10, cuts=14)
-    d = Vector((-s, 1, 0)).normalized() * 0.75; low, high = WALL["fence"] + 0.6, P["pole"] - 0.6; n = round((high - low) / 0.7)
+    p = Vector((x, -z3, 0)); up = lambda z: Vector((0, 0, z)); tube(p, p + up(WALL["fence"]), 0.05, YEL, 6, cuts=3); tube(p + up(WALL["fence"]), p + up(P["poleHigh"]), 0.16, YEL, 10, cuts=14)
+    d = Vector((-s, 1, 0)).normalized() * 0.75; low, high = WALL["fence"] + 0.6, P["poleHigh"] - 0.6; n = round((high - low) / 0.7)
     for i in range(n + 1):
         z = low + (high - low) * i / n
         tube(p + up(z), p + d + up(z), 0.012, YEL, 4)
     tube(p + d + up(low), p + d + up(high), 0.02, YEL, 5, cuts=6)
+NET = 9.5      # how high the net behind home is
 for i in range(0, len(P["net"]), 5):
-    p = at(P["net"][i], 0.25); tube(p, p + Vector((0, 0, 9.5)), 0.05, DARK, 6, cuts=8)
-for z in (9.5,):
+    p = at(P["net"][i], 0.25); tube(p, p + Vector((0, 0, NET)), 0.05, DARK, 6, cuts=8)
+for z in (NET,):
     for i in range(len(P["net"]) - 1):
         tube(at(P["net"][i], 0.25, z), at(P["net"][i + 1], 0.25, z), 0.02, DARK, 4)
 
@@ -362,10 +364,10 @@ for l, u in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
 screen = obj("Screen", bm, mat("screen", "#000000"), props_=False)
 bm = bmesh.new(); uvl = bm.loops.layers.uv.new(); run = 0; prev = None
 for i, fr in enumerate(P["net"]):
-    a, b = at(fr, 0.25, WALL["foul"]), at(fr, 0.25, 9.5)
+    a, b = at(fr, 0.25, WALL["foul"]), at(fr, 0.25, NET)
     if prev:
         L = (a - prev[0]).length; f = bm.faces.new([bm.verts.new(v) for v in (prev[0], a, b, prev[1])])
-        for l, u in zip(f.loops, ((run, 0), (run + L, 0), (run + L, 9.5 - WALL["foul"]), (run, 9.5 - WALL["foul"]))):
+        for l, u in zip(f.loops, ((run, 0), (run + L, 0), (run + L, NET - WALL["foul"]), (run, NET - WALL["foul"]))):
             l[uvl].uv = u
         run += L
     prev = (a, b)
@@ -451,7 +453,7 @@ def save(name, arr):
 
 os.makedirs(OUT, exist_ok=True)
 save("light", A); save("fieldlight", F)
-# "len" is for the site as it was before the wall was painted without the lengths (#78): npm run compare gives that these files too
+# "len" is only for the site as it was before #78, which npm run compare gives these files too: drop it once main does not read it any more
 json.dump({"bowl": [CHARTS[f"Bowl{t}"] for t in range(len(TIERS))], "len": {o.name: o["len"] for o in rings}, "pad": 4 / ATLAS_W}, open(os.path.join(OUT, "stadium.json"), "w"))
 bpy.data.objects.remove(field)
 for o in list(scene.objects):

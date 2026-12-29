@@ -13,14 +13,14 @@ export const GROUND = { x0: -78, z0: -128, span: 156 };
 
 // The field is the one of the Taipei Dome as it was in November 2023 (docs/adr/0001-dome-after-photos-of-2023.md). "Published" is what the Chinese Wikipedia gives
 // (臺北大巨蛋, read on 2026-12-29), with whoever else says the same. "Photos" is what was read off two by the Taipei City Government on Wikimedia Commons,
-// Interior_of_Taipei_Dome_20231118_01.jpg and _02.jpg (licence: Attribution), good to about 0.3 m on the ground and 0.5 m at the fence; tools/photo.js holds the page against them.
+// Interior_of_Taipei_Dome_20231118_01.jpg and _02.jpg (licence: Attribution), good to about 0.3 m on the ground and 0.6 m at the fence and the tops of the poles; tools/photo.js holds the page against them.
 /** From home to the wall. Published: `line`, along the foul lines (335 feet), and `centre`, to centre field (400 feet), both also by the WBSC and ltsports.com.tw; `back`, behind home (60 feet), by nobody else. Photos: `between`, how far it is at a bearing, in degrees from centre field. */
 export const FENCE = { line: 102.11, centre: 121.92, back: 18.29, between: [[12, 120.1], [22, 116.7], [32, 111.3], [39, 106.6]] };
 /** Metres as they are painted on the fence. */
 export const inFeet = (metres: number) => Math.round(metres / 0.3048);
-/** How high the wall is. Published: `fence`, between the foul poles (also by ltsports.com.tw and sports.ltn.com.tw; the photos show 3.2). Photos: `foul`, round the rest, but see wallTop; `band`, the yellow along the top of the fence. */
+/** How high the wall is. Published: `fence`, between the foul poles and on to the corner just past each (also by ltsports.com.tw and sports.ltn.com.tw; the photos show 3.2). Photos: `foul`, round the rest, but see wallTop; `band`, the yellow along the top of the fence. */
 export const WALL = { fence: 3.5, foul: 1.25, band: 0.28 };
-/** Photos, x and z on the first-base side: the corner a little past the pole where the fence meets the wall in foul ground, that wall from there toward home, and how high it is at some z: it climbs along the stands to that corner. */
+/** Photos, x and z on the first-base side: the corner a little past the pole, up to which the wall is as high as the fence, that wall from there toward home, and how high it is at some z: it climbs along the stands to that corner. */
 const CORNER = [73.9, -67.6], FOUL = [[63.3, -56.9], [56.8, -50.2], [52.4, -44.3], [48.5, -38.5], [45.6, -34], [43, -30], [38.8, -23.2], [36.1, -16.9], [33.2, -10.9], [30, -4.8], [26.2, 1.3], [21.1, 6.5], [15.1, 11.4], [8.1, 16.3]];
 const CLIMB = [[-35.5, WALL.foul], [-44.3, 2.3], [-50, 2.4], [CORNER[1], 6.2]];
 
@@ -79,12 +79,12 @@ export function turfEdge() {
   const right = [...foul.slice(foul.length >> 1), new THREE.Vector3(TURF_CORNER[0], 0, TURF_CORNER[1]), ...Array.from({ length: 81 }, (_, i) => edge(Q * (1 - i / 80), -TRACK))];
   return [...right, ...right.slice(1, -1).reverse().map((p) => new THREE.Vector3(-p.x, 0, p.z))];
 }
-/** Photos: the other white lines. `arc`: how far from the mound the one round the infield is. `coach`: the boxes beside first and third, how far from the foul line, how deep, and from where to where along it, counted from home. `lane`: the runner's, how far outside the line to first, and from where to where along it. */
+/** The other white lines, of the sizes in the rule book, which the photos agree with but for `coach.off` and where those boxes begin and end: that is off the photos. `arc`: how far from the mound the one round the infield is. `coach`: the boxes beside first and third, how far from the foul line, how deep, and from where to where along it, counted from home. `lane`: the runner's, how far outside the line to first, and from where to where along it. */
 export const LINES = { arc: 28.96, coach: { off: 4.7, deep: 3.05, from: 21.9, to: 27.9 }, lane: { off: 0.91, from: 13.72, to: 27.3 } };
 /** Photos: where the middle of the dugout on the first-base side is, by the angle a of `frame`. */
 export const DUGOUT = 2.55;
 /** How high the foul poles are (photos), and what is painted on the fence (photos): how high the digits are and how far from the pole the middle of them is. */
-export const POLE = 20.5, SIGN = { high: 0.55, off: 1.2 };
+export const POLE_H = 20.5, SIGN = { high: 0.55, off: 1.2 };
 
 /** What a deck of the stands runs along: `at` gives its point for every place from `start` to `end`, in whatever measure suits the line. A closed one goes on over its end. */
 export interface Line { start: number; end: number; closed: boolean; at(a: number): Frame }
