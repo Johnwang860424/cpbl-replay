@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { OUTFIELD, REAR, rowAt, reaches, TOWERS, wallAt, WALL } from './src/outline.ts';
 import { flat } from './src/maths.ts';
-import { inStands } from './src/plan.ts';
+import { inStands, planBall } from './src/plan.ts';
 
 const [low, mid, club] = OUTFIELD, all = []; for (let deg = -44.5; deg <= 44.5; deg += 0.5) for (const far of [3.5, 5, 7, 9, 11, 13]) for (const hang of [3.6, 4.4]) all.push({ deg, far, hang });
 const at = ({ deg, far }) => { const a = (deg * Math.PI) / 180, x = Math.sin(a), z = -Math.cos(a), wall = wallAt(x * 100, z * 100), { p, y } = inStands(flat(x, z), wall, far); return { x, z, wall, y, beyond: Math.hypot(p.x, p.z) - wall }; };
@@ -28,5 +28,11 @@ test('none goes through the front of a deck, the roof over the club deck, a towe
       for (const [[[x0, z0], [x1, z1]], top] of [[TOWERS.low, TOWERS.tops[0]], [TOWERS.tall, TOWERS.tops[1]]]) { const k = (p.z - z0) / (z1 - z0); assert.ok(k < 0 || k > 1 || Math.abs(p.x) < x0 + k * (x1 - x0) || p.y < TOWERS.under || p.y > top, `${what} it goes into a tower`); }
       if (far > s.wall + 5) assert.ok(reaches({ x: p.x, z: p.z, nx: s.x, nz: s.z }, REAR) > 1, `${what} it goes into the wall behind the stands`);
     }
+  }
+});
+test('the ones of the game files stop just above such a row, at most 13 m behind the wall if there is one that near', () => {
+  for (const loc of ['7HR', '78HR', '8HR', '89HR', '9HR']) for (const traj of ['F', 'L']) for (let i = 0; i < 90; i += 3) {
+    const { land, hang } = planBall({ i, result: 'HR', loc, traj, hard: 'H', events: [] }), row = [low, mid].map((t) => rowAt(t, land.x, land.z)).find((r) => r && Math.abs(land.y - r.y - 0.6) < 1e-9), beyond = Math.hypot(land.x, land.z) - wallAt(land.x, land.z);
+    assert.ok(row, `${loc} #${i}: ${land.toArray()} is not just above a row`); assert.ok(beyond > 0.8 && beyond < 14.5, `${loc} #${i}: ${beyond} m behind the wall`); assert.ok(hang > 3 && hang < 5);
   }
 });
