@@ -37,8 +37,6 @@ const outline = (() => {
   let pole = 0; for (let i = 0; i < M / 2; i++) { const p = pts[i].x + pts[i].z, q = pts[i + 1].x + pts[i + 1].z; if (p < 0 && q >= 0) { pole = (i + p / (p - q)) / M; break; } } // where it crosses the foul line
   return { pts, pole, M };
 })();
-/** Height of the LED ribbon on the front of the upper deck. */
-export const RIBBON = 1.4;
 /** A point of a line and the way out there, square to it: away from the field. */
 export interface Frame { x: number; z: number; nx: number; nz: number }
 /** Base point and outward unit normal at angle a. */
@@ -81,8 +79,6 @@ export function turfEdge() {
 }
 /** The other white lines, of the sizes in the rule book, which the photos agree with but for `coach.off` and where those boxes begin and end: that is off the photos. `arc`: how far from the mound the one round the infield is. `coach`: the boxes beside first and third, how far from the foul line, how deep, and from where to where along it, counted from home. `lane`: the runner's, how far outside the line to first, and from where to where along it. */
 export const LINES = { arc: 28.96, coach: { off: 4.7, deep: 3.05, from: 21.9, to: 27.9 }, lane: { off: 0.91, from: 13.72, to: 27.43 } };
-/** Photos: where the middle of the dugout on the first-base side is, by the angle a of `frame`. */
-export const DUGOUT = 2.55;
 /** How high the foul poles are (photos), and what is painted on the fence (photos): how high the digits are and how far from the pole the middle of them is. */
 export const POLE_H = 20.5, SIGN = { high: 0.55, off: 1.2 };
 
@@ -90,51 +86,123 @@ export const POLE_H = 20.5, SIGN = { high: 0.55, off: 1.2 };
 export interface Line { start: number; end: number; closed: boolean; at(a: number): Frame }
 /** The edge of the field itself, by the angle a of `frame`. */
 export const EDGE: Line = { start: -Math.PI, end: Math.PI, closed: true, at: frame };
+/**
+ * A line round behind home and along both sides, through points x and z on the first-base side, the first of them behind home. A place on it is how many metres it is from there, less than none on the third-base side.
+ * `slant`: a deck on it does not end square to it: over the last `over` metres the way out turns to [x, z], which is as long as it takes to get a metre further from the line.
+ */
+function through(points: number[][], slant?: { over: number; x: number; z: number }): Line {
+  const v = ([x, z]: number[]) => new THREE.Vector3(x, 0, z), curve = new THREE.CatmullRomCurve3([...points.slice(1).reverse().map(([x, z]) => v([-x, z])), ...points.map(v)], false, 'centripetal'); curve.arcLengthDivisions = 2000;
+  const end = curve.getLength() / 2, M = Math.ceil(end * 4), pts = Array.from({ length: M + 1 }, (_, i) => curve.getPointAt(0.5 + i / M / 2)), get = (i: number) => (i < 0 ? new THREE.Vector3(-pts[-i].x, 0, pts[-i].z) : pts[Math.min(i, M)]);
+  return { start: -end, end, closed: false, at(a) {
+    const s = a < 0 ? -1 : 1, f = Math.min(1, Math.abs(a) / end) * M, i = Math.min(M - 1, Math.floor(f)), p = get(i).clone().lerp(get(i + 1), f - i), d = get(i + 16).clone().sub(get(i - 16)).normalize() /* over 8 m: what a wall does in short bends, the rows behind it do not */;
+    const w = slant ? Math.max(0, 1 - (end - Math.abs(a)) / slant.over) : 0; return { x: s * p.x, z: p.z, nx: s * (-d.z + (slant ? (slant.x + d.z) * w : 0)), nz: d.x + (slant ? (slant.z - d.x) * w : 0) };
+  } };
+}
 
 /** Half-width of the seatless batter's-eye gap in centre field, radians. */
 export const EYE = 0.115;
-/** One deck of the stands. Its seats, steps, aisles, tunnels and strip of the baked light follow from here, and so does the front rail of every deck but the lowest, whose rail stands on the ledge behind the wall. */
+/** One deck of the stands. Its seats, steps, aisles, tunnels and strip of the baked light follow from here, and so does its front rail, but for the decks at the wall of the field, whose rail stands on that. */
 export interface Tier {
   /** What its front runs along, and between which places: on a closed line `to` may lie past the end of it. */
   line: Line; from: number; to: number;
   /** How far inside its ends the seats and the aisles stop, in the measure of the line. */
   free: { seats: number; aisles: number };
-  /** Metres: how far behind the line its front is, how high its first row is, how deep a row is and how much higher the next one. */
+  /** Metres: how far behind the line its first row begins, how high that is, how deep a row is and how much higher the next one. */
   g: number; y: number; rows: number; tread: number; rise: number;
+  /** Metres from one aisle to the next, AISLE.back behind the line. */
+  every: number;
+  /** Its rows run on past the wall of the field, which cuts them off. */
+  cut?: boolean;
+  /** Where some of its rows are left out: from one place on the line to another, on both sides if they are not round the middle, and from which row to which. `lean`: how much further along the line that is for every metre back. */
+  holes?: { from: number; to: number; row0: number; row1: number; lean?: number }[];
+  /** How high the top and the bottom of its front are, if it hangs over another one. */
+  front?: { top: number; bottom: number };
   /** The rows that the tunnels of every third aisle take up, and half the width of a tunnel. */
   portal?: { row0: number; row1: number; half: number };
 }
-/** Metres: how deep a row is in the decks of this dome (plan.ts goes by it for home runs that come down in the lowest one), and how much of a row a seat takes. */
-export const TREAD = 0.92, SEAT = 0.56;
-const BOWL = { line: EDGE, from: EYE, to: 2 * Math.PI - EYE, free: { seats: 0.012, aisles: 0.03 }, tread: TREAD };
-export const TIERS: Tier[] = [{ ...BOWL, g: 1.2, y: 2.5, rows: 24, rise: 0.42, portal: { row0: 12, row1: 16, half: 1.35 } }, { ...BOWL, g: 20.3, y: 17.4, rows: 22, rise: 0.56 }];
+/** Metres: how much of a row a seat takes. */
+export const SEAT = 0.56;
+
+// The infield has the decks of the Taipei Dome. "Photos" are the two named above: points that both show were intersected, good to about 0.3 m, and 0.5 m up in the corners. "Guessed" is what neither shows.
+/** Photos: the fronts of the four upper decks, seen from above, but for the last points behind home, from where the pictures were taken. */
+const MID = through([[0, 36.3], [13, 34.2], [24, 30], [33.4, 23.6], [39.3, 18], [46, 8.4], [53.6, -4.2], [59.6, -15.5], [62.2, -23], [64.4, -30.4], [66.2, -43.7], [66.7, -50], [68, -56.4], [69.8, -62]], { over: 5.5, x: 1, z: -0.9 });
+const CLUB = through([[0, 43.5], [13.1, 41.9], [23.4, 37.5], [31, 32.7], [44, 24.5], [55.2, 14], [59.9, 4.7], [62.9, -1.4], [66, -8.2], [68.6, -15.4]], { over: 6, x: 1.06, z: 0 });
+const HIGH = through([[0, 52.5], [14, 51.5], [28, 48.2], [41.3, 39.5], [51, 29], [61.1, 13.5], [67.5, 3.4], [71.2, -2.3], [74.4, -8.2], [75.9, -13.6]], { over: 6, x: 1.05, z: 0 }), TOP = through([[0, 63], [20, 60], [38, 53], [51.8, 44.3], [57.1, 36.2], [65.1, 25.8], [70.8, 18], [75, 11.5]]);
+/** Photos: the front of the lowest one. Behind home and past the dugouts it is the wall; then the wall turns away from the rows, which go on straight ahead and end where it cuts them off. */
+const LOW = through([[0, FENCE.back], ...FOUL.slice(7).reverse(), [38.6, -24], [41.4, -34.5], [43.2, -46], [43.7, -56], [43.7, -68]]);
+/** Photos: beside each dugout, on the side of home, a passage at the level of the field goes in under the stands; both by where they lie on LOW. `roof`: from how far behind the wall to how far, and how high it is; `rows`: how many of the deck it goes in, `lean` as in `holes`. */
+export const DUGOUT = { from: 16.4, to: 36, roof: { from: 3.1, to: 6.1, high: 1.55, thick: 0.3 } }, PASSAGE = { from: 10.2, to: 16.4, rows: 19, lean: -0.1 };
+/** Photos: the LED ribbon on the front of the middle deck, how far it goes to each side of the middle behind home and how high it is. */
+export const RIBBON = { to: 24, high: 1.2 };
+/** Photos: the walk behind the lowest deck, how high it is. */
+export const WALK = 6.3;
+/** What closes the building off behind the infield. Photos: the sides, from the last deck to the pole. Guessed: behind home; but it is 170 m wide inside, as published. */
+export const HALL = through([[0, 76.4], [20, 74.4], [40, 68], [60, 56], [74.5, 40.5], [83.2, 24], [84.8, 8], [84.8, -10], [84.4, -25.7], [83.4, -42.5], [82.3, -58.9], [80.6, -74.6]]);
+const ROWS = { free: { seats: 0.4, aisles: 6.5 } }, over = (line: Line) => ({ line, from: line.start, to: line.end, ...ROWS });
+/** Published: how many seats each deck has (13,423, 9,209, 1,570 and, for the two highest together, 7,179); web/stands.test.mjs holds these against that. Photos: how high they are, how deep the two lowest, and how steep. Guessed: how many rows the others have. */
+export const INFIELD: Tier[] = [
+  { ...over(LOW), g: 1.2, y: 1, rows: 40, tread: 0.82, rise: 0.126, every: 11, cut: true, holes: [{ from: PASSAGE.from, to: PASSAGE.to, row0: 0, row1: PASSAGE.rows, lean: PASSAGE.lean }, { from: DUGOUT.from - 1, to: DUGOUT.to, row0: 0, row1: 6 }] },
+  { ...over(MID), g: 0.25, y: 11.3, rows: 18, tread: 0.82, rise: 0.36, every: 13, front: { top: 11.7, bottom: 10.5 }, holes: [{ from: 118, to: 140, row0: 14, row1: 18 }] },
+  { ...over(CLUB), g: 0.25, y: 20.9, rows: 7, tread: 0.95, rise: 0.42, every: 13, front: { top: 21.2, bottom: 20.1 }, holes: [{ from: -45, to: 45, row0: 3, row1: 7 }] },
+  { ...over(HIGH), g: 0.25, y: 27.3, rows: 7, tread: 0.85, rise: 0.45, every: 13, front: { top: 27.6, bottom: 26.3 } },
+  { ...over(TOP), g: 0.25, y: 33.9, rows: 13, tread: 0.82, rise: 0.52, every: 13, front: { top: 34.2, bottom: 33.1 } },
+];
+// The outfield still has the decks it had before the dome was the real one.
+/** Where they end beyond the foul poles, by the angle a of `frame`. */
+export const WING = 0.8;
+const BOWL = { line: EDGE, from: -WING, to: WING, free: { seats: 0.012, aisles: 0.03 }, tread: 0.92, every: 12 }, GAP = (rows: number) => [{ from: -EYE, to: EYE, row0: 0, row1: rows }];
+/** plan.ts goes by the first of them for home runs. */
+export const OUTFIELD: Tier[] = [{ ...BOWL, g: 1.2, y: 2.5, rows: 24, rise: 0.42, portal: { row0: 12, row1: 16, half: 1.35 }, holes: GAP(24) }, { ...BOWL, g: 20.3, y: 17.4, rows: 22, rise: 0.56, holes: GAP(22) }];
+export const TIERS: Tier[] = [...INFIELD, ...OUTFIELD];
+
 /** A place on the line of a deck, told so that it lies between its ends if the deck goes there. */
 const onto = (t: Tier, a: number) => (t.line.closed && a < t.from ? a + t.line.end - t.line.start : a);
-const within = (t: Tier, a: number, free: number) => { const b = onto(t, a); return b >= t.from + free && b <= t.to - free; };
 /** How far along a deck a place on its line is: 0 at one end, 1 at the other. */
 export function share(t: Tier, a: number) { return (onto(t, a) - t.from) / (t.to - t.from); }
+/** Between which places a deck has its row `row`, looked at `g` metres behind its line and, where the wall of the field cuts it off, at least `clear` metres behind that. */
+export function spans(t: Tier, row: number, g: number, clear = 0): [number, number][] {
+  const off = (a: number) => { const p = behind(t.line.at(a), g); return clearance(p.x, p.z).gap > -clear; }, mid = (t.from + t.to) / 2;
+  const reach = (end: number) => { if (!t.cut || !off(end)) return end; let a = mid, b = end; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (off(m)) b = m; else a = m; } return a; }; // the wall cuts a row once on each side
+  let out: [number, number][] = [[reach(t.from), reach(t.to)]];
+  for (const h of t.holes ?? []) { if (row < h.row0 || row >= h.row1) continue; const k = (h.lean ?? 0) * g, there = [h.from + k, h.to + k]; for (const [a, b] of h.from < mid ? [there] : [there, [2 * mid - there[1], 2 * mid - there[0]]]) out = out.flatMap(([p, q]) => ([[p, Math.min(q, a)], [Math.max(p, b), q]] as [number, number][]).filter(([x, y]) => y > x)); }
+  return out;
+}
+
+/** How high the rows of a deck are `g` metres behind its line, from nosing to nosing: at that height or a little below it there is a row. */
+export function slope(t: Tier, g: number) { return t.y + Math.max(0, (g - t.g) / t.tread) * t.rise; }
+/** How far a point is behind the line of a deck. */
+export function depth(t: Tier, x: number, z: number) { const { start, end, at } = t.line; let best = 1e9; for (let i = 0; i <= 800; i++) { const f = at(start + (i / 800) * (end - start)); best = Math.min(best, Math.hypot(f.x - x, f.z - z)); } return best; }
+/** How far behind a point of a deck's line the building ends. */
+export function hallBehind(f: Frame) {
+  const { start, end, at } = HALL, N = 400; let best = Infinity, p = at(start);
+  for (let i = 1; i <= N; i++) { const q = at(start + (i / N) * (end - start)), ex = q.x - p.x, ez = q.z - p.z, det = f.nz * ex - f.nx * ez, g = (ex * (p.z - f.z) - ez * (p.x - f.x)) / det, k = (f.nx * (p.z - f.z) - f.nz * (p.x - f.x)) / det; if (g > 0 && k >= 0 && k <= 1) best = Math.min(best, g); p = q; }
+  return best;
+}
 
 /** How far behind the line of a deck its aisles are spaced, and half the width of an aisle. */
 export const AISLE = { back: 10, half: 0.6 };
 export interface Aisle extends Frame { a: number; portal: boolean }
-/** The aisles of a deck, about every 12 m: where each crosses the line they are spaced along, and the way up it. Every third one has a tunnel, if the deck has any. */
+/** The aisles of a deck, evenly to both sides of its middle: where each crosses the line they are spaced along, and the way up it, one metre long. Every third one has a tunnel, if the deck has any. */
 export function aisles(t: Tier): Aisle[] {
-  const ways: Aisle[] = [], { start, end, at } = t.line, N = 800; let run = 5, before = behind(at(start), AISLE.back);
-  for (let i = 1; i <= N; i++) { const a = start + (i / N) * (end - start), f = at(a), q = behind(f, AISLE.back); run += before.distanceTo(q); before = q; if (run > 12 && within(t, a, t.free.aisles)) { run = 0; ways.push({ a, x: q.x, z: q.z, nx: f.nx, nz: f.nz, portal: !!t.portal && ways.length % 3 === 1 }); } }
-  return ways;
+  const { start, end, at } = t.line, N = 800, step = (end - start) / N, mid = (t.from + t.to) / 2, ways: Aisle[] = [];
+  for (const side of [-1, 1]) {
+    let run = t.every / 2, n = 0, before = behind(at(mid), AISLE.back);
+    for (let a = mid + side * step; a >= t.from + t.free.aisles && a <= t.to - t.free.aisles; a += side * step) { const f = at(a), q = behind(f, AISLE.back), l = Math.hypot(f.nx, f.nz); run += before.distanceTo(q); before = q; if (run > t.every) { run = 0; ways.push({ a, x: q.x, z: q.z, nx: f.nx / l, nz: f.nz / l, portal: !!t.portal && n++ % 3 === 1 }); } }
+  }
+  return ways.sort((p, q) => p.a - q.a);
 }
 /** `a` is the place on the line of its deck, `tier` which deck of the list that is. */
 export interface SeatSpot { p: THREE.Vector3; a: number; tier: number; row: number }
 export function seating(tiers = TIERS): SeatSpot[] {
   const spots: SeatSpot[] = [], N = 240;
   tiers.forEach((t, tier) => {
-    const ways = aisles(t), { start, end, at } = t.line, step = (end - start) / N, pieces = Array.from({ length: N }, (_, i) => { const a0 = start + (i / N) * (end - start); return { a0, f0: at(a0), f1: at(a0 + step) }; });
+    const ways = aisles(t), { at } = t.line, step = (t.to - t.from) / N, pieces = Array.from({ length: N }, (_, i) => { const a0 = t.from + i * step; return { a0, f0: at(a0), f1: at(a0 + step) }; });
     for (let row = 0; row < t.rows; row++) {
-      let carry = 0; const g = t.g + row * t.tread + 0.5, y = t.y + row * t.rise, tunnel = t.portal && row >= t.portal.row0 && row <= t.portal.row1 ? t.portal.half + 0.25 : 0;
+      let carry = 0; const g = t.g + row * t.tread + 0.5, y = t.y + row * t.rise, there = spans(t, row, g, 1.1), tunnel = t.portal && row >= t.portal.row0 && row <= t.portal.row1 ? t.portal.half + 0.25 : 0;
       for (const { a0, f0, f1 } of pieces) {
         const p = behind(f0, g, y), q = behind(f1, g, y), L = p.distanceTo(q); let d = carry;
         for (; d < L; d += SEAT) {
-          const a = a0 + (step * d) / L; if (!within(t, a, t.free.seats)) continue;
+          const a = a0 + (step * d) / L; if (!there.some(([from, to]) => a >= from + t.free.seats && a <= to - t.free.seats)) continue;
           const c = p.clone().lerp(q, d / L);
           if (ways.some((w) => { const x = c.x - w.x, z = c.z - w.z, off = Math.abs(x * w.nz - z * w.nx); return off < Math.max(AISLE.half, w.portal ? tunnel : 0) && x * w.nx + z * w.nz > -AISLE.back; /* not the far side of the field */ })) continue;
           spots.push({ p: c, a, tier, row });

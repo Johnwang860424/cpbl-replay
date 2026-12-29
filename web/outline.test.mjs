@@ -6,9 +6,9 @@ import { aisles, seating, share } from './src/outline.ts';
 
 const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} instead of ${b}`);
 /** Along z = 50 from x = -100 to 100, looking at home: a place on it is its x. Seats only from 20 to 60. */
-const straight = { line: { start: -100, end: 100, closed: false, at: (x) => ({ x, z: 50, nx: 0, nz: 1 }) }, from: 20, to: 60, free: { seats: 0, aisles: 1 }, g: 2, y: 10, rows: 3, tread: 1, rise: 0.5 };
+const straight = { line: { start: -100, end: 100, closed: false, at: (x) => ({ x, z: 50, nx: 0, nz: 1 }) }, from: 20, to: 60, free: { seats: 0, aisles: 1 }, g: 2, y: 10, rows: 3, tread: 1, rise: 0.5, every: 12 };
 /** Round home, 80 m from it: a place on it is the bearing in degrees, 0 toward centre field. From 90 round behind home to 270. */
-const round = { line: { start: -180, end: 180, closed: true, at: (d) => { const a = (d * Math.PI) / 180, x = Math.sin(a), z = -Math.cos(a); return { x: 80 * x, z: 80 * z, nx: x, nz: z }; } }, from: 90, to: 270, free: { seats: 1, aisles: 3 }, g: 0, y: 3, rows: 2, tread: 0.8, rise: 0.4, portal: { row0: 0, row1: 0, half: 2 } };
+const round = { line: { start: -180, end: 180, closed: true, at: (d) => { const a = (d * Math.PI) / 180, x = Math.sin(a), z = -Math.cos(a); return { x: 80 * x, z: 80 * z, nx: x, nz: z }; } }, from: 90, to: 270, free: { seats: 1, aisles: 3 }, g: 0, y: 3, rows: 2, tread: 0.8, rise: 0.4, every: 12, portal: { row0: 0, row1: 0, half: 2 } };
 const seats = seating([straight, round]), of = (tier) => seats.filter((s) => s.tier === tier);
 
 test('a straight deck has its seats in straight rows, between its ends and nowhere else', () => {

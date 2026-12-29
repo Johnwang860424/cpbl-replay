@@ -1,13 +1,16 @@
 import * as THREE from 'three';
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MOUND_Z } from './diamond';
-import { FENCE, frame, inFeet, RIBBON, seating, share, SIGN, TIERS, WALL, type SeatSpot } from './outline';
+import { FENCE, frame, INFIELD, inFeet, OUTFIELD, RIBBON, seating, share, SIGN, TIERS, WALL, type SeatSpot } from './outline';
 import { canvasTex, FONT } from './lettering';
 import { dice } from './maths';
 import { Player, type Team } from './player';
 
 /** Baked light is normalised to 1 on the infield; this matches it to the live lights on the players and turf. */
 const LEVEL = 1.3;
+
+/** The decks at the wall of the field, by their places in TIERS: there the chairs are seen from close by, also under who sits in them. */
+const INFRONT = new Set([INFIELD[0], OUTFIELD[0]].map((t) => TIERS.indexOf(t)));
 
 /** Sets a font of `px` pixels, or as much smaller as it takes for the text to be no wider than `wide`. */
 function fit(g: CanvasRenderingContext2D, text: string, px: number, wide: number) { do g.font = `800 ${px--}px ${FONT}`; while (g.measureText(text).width > wide); }
@@ -92,7 +95,7 @@ function buildCrowd(tex: THREE.Texture, seats: { s: SeatSpot; lum: number; r: nu
 /** What the main board and LED ribbon say. `rows` are runs by inning, away first; null = not batted yet. */
 export interface Board { rows: (number | null)[][]; text: string; big: boolean; ribbon: string }
 export interface Stadium { group: THREE.Group; /** The crowd's portraits: ask for their programs early, draw them once those are ready. */ crowd: { compile(): void; draw(): void }; show(b: Board): void; /** What they say now, null before the first `show`. */ readonly board: Board | null; update(t: number, cheer: number, homeFans: boolean): void }
-export interface StadiumAssets { model: GLTF; light: THREE.Texture; field: THREE.Texture; meta: { bowl: [number, number][][]; pad: number } }
+export interface StadiumAssets { model: GLTF; light: THREE.Texture; field: THREE.Texture; meta: { /** Of each deck, how high up in the picture the strips of its rows are, a riser and a tread each, and from where to where they go across. */ bowl: [number, number][][]; span: [number, number][] } }
 
 export async function loadStadium(gltf: GLTFLoader, file: string, progress?: (e: ProgressEvent) => void): Promise<StadiumAssets> {
   const tl = new THREE.TextureLoader();
@@ -106,7 +109,7 @@ function lightReader({ light, meta }: StadiumAssets) {
   const img = light.image as HTMLImageElement, cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
   const g = cv.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, cv.width, cv.height).data;
   return (s: SeatSpot) => {
-    const u = meta.pad + (1 - 2 * meta.pad) * share(TIERS[s.tier], s.a), [v0, v1] = meta.bowl[s.tier][2 * s.row + 1];
+    const [u0, u1] = meta.span[s.tier], u = u0 + (u1 - u0) * share(TIERS[s.tier], s.a), [v0, v1] = meta.bowl[s.tier][2 * s.row + 1];
     const x = Math.min(cv.width - 1, Math.floor(u * cv.width)), y = Math.floor((1 - (v0 + v1) / 2) * cv.height);
     return Math.pow(d[(y * cv.width + x) * 4] / 255, 2.2) * 2;
   };
@@ -141,12 +144,13 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
     g.fillStyle = '#6e6365'; g.fillRect(0, 0, 512, 512); const r = dice(7); for (let i = 0; i < 7000; i++) { g.fillStyle = `rgba(${r() > 0.5 ? '255,250,245' : '20,16,14'},${r() * 0.04})`; g.fillRect(r() * 512, r() * 512, 1 + r() * 2, 1 + r() * 2); }
     for (const x of [0, 256]) { const sh = g.createLinearGradient(x, 0, x + 256, 0); sh.addColorStop(0, 'rgba(0,0,0,.3)'); sh.addColorStop(0.02, 'rgba(255,255,255,.05)'); sh.addColorStop(0.1, 'rgba(255,255,255,0)'); sh.addColorStop(0.97, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.25)'); g.fillStyle = sh; g.fillRect(x, 0, 256, 512); }
   }), 4.8, 4.8);
+  const seams = tile(canvasTex(512, 64, (g) => { g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 64); g.fillStyle = '#5a5852'; g.fillRect(0, 0, 5, 64); }), 8.3, 8.3); // a joint every 8.3 m of the walls of the building
   const glass = canvasTex(1024, 128, (g) => { // 12 m of club-level windows
     g.fillStyle = '#0b1118'; g.fillRect(0, 0, 1024, 128); const r = dice(9);
     for (let i = 0; i < 4; i++) { const on = r() > 0.25, sh = g.createLinearGradient(0, 0, 0, 128); sh.addColorStop(0, on ? '#ffdca0' : '#2a3a4c'); sh.addColorStop(1, on ? '#7a5a34' : '#131c26'); g.fillStyle = sh; g.fillRect(i * 256 + 6, 8, 244, 114); g.fillStyle = 'rgba(20,16,14,.8)'; if (on) for (let j = 0; j < 7; j++) { const x = i * 256 + 24 + r() * 210, h = 34 + r() * 22; g.beginPath(); g.arc(x, 122 - h, 7, 0, 7); g.fill(); g.beginPath(); g.roundRect(x - 11, 128 - h, 22, h, 8); g.fill(); } g.fillStyle = 'rgba(190,215,240,.10)'; g.beginPath(); g.moveTo(i * 256 + 40, 8); g.lineTo(i * 256 + 110, 8); g.lineTo(i * 256 + 50, 122); g.lineTo(i * 256 + 6, 122); g.fill(); }
     g.fillStyle = '#2b323d'; for (let i = 0; i <= 8; i++) g.fillRect(i * 128 - 2, 0, 4, 128);
   });
-  const ribbon = (s: string, col: string, bg: string) => tile(canvasTex(2048, 96, (g) => { g.fillStyle = bg; g.fillRect(0, 0, 2048, 96); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = col; fit(g, s, 66, 900); for (const x of [512, 1536]) g.fillText(s, x, 50); g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 96; y += 3) g.fillRect(0, y, 2048, 1); }), 42, RIBBON);
+  const ribbon = (s: string, col: string, bg: string) => tile(canvasTex(2048, 96, (g) => { g.fillStyle = bg; g.fillRect(0, 0, 2048, 96); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = col; fit(g, s, 66, 900); for (const x of [512, 1536]) g.fillText(s, x, 50); g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 96; y += 3) g.fillRect(0, y, 2048, 1); }), 36, RIBBON.high);
   const ribbons = new Map<string, THREE.Texture>(), strip = (text: string, hot: boolean) => { const k = text + hot; if (!ribbons.has(k)) ribbons.set(k, hot ? ribbon(text, '#14213f', '#ffbe0a') : ribbon(text, '#ffd35a', '#0a1430')); return ribbons.get(k)!; };
   const netTex = canvasTex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = 'rgba(8,8,10,.9)'; g.lineWidth = 5; g.strokeRect(0, 0, 64, 64); }); netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping; netTex.repeat.set(14, 14);
   const cv = document.createElement('canvas'); cv.width = 1536; cv.height = 512; const bt = new THREE.CanvasTexture(cv); bt.colorSpace = THREE.SRGBColorSpace; bt.anisotropy = 8; bt.flipY = false;
@@ -154,28 +158,30 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
   // --- materials by object name
   const led = new THREE.MeshBasicMaterial({ map: strip(`${teams.away} VS ${teams.home}`, false), side: THREE.DoubleSide }), concrete = tile(speck, 3, 3);
   const mats: Record<string, THREE.Material> = {
-    Bowl: lit('#6d7480', concrete), Ledge: lit('#6d7480', concrete), CapOF: lit('#e2a010'), CapFoul: lit('#a39d92'), LEDCap: lit('#3a424e'), ClubWall: lit('#4a515c', concrete), Soffit: lit('#3a424e'), Rim: lit('#39414d'),
+    Bowl: lit('#8f8d88', concrete), Floor: lit('#8f8d88', concrete), Ledge: lit('#8f8d88', concrete), Kerb: lit('#a5a196', concrete), Front: lit('#a5a196', concrete), CapOF: lit('#e2a010'), CapFoul: lit('#a39d92'), ClubWall: lit('#4a515c', concrete), Soffit: lit('#3b3c3f'), Rim: lit('#39414d'),
+    HallLow: lit('#7d766c'), Hall: lit('#a9a69b'), HallBand: lit('#cfccc0'), HallTop: lit('#8d8a82', seams), WingLow: lit('#4a4542'), Wing: lit('#8d8a82', seams), ClubWallRooms: lit('#6f6a62'),
     Wall: lit('#ffffff', padding),
     Glass: new THREE.MeshBasicMaterial({ map: tile(glass, 12, 2.2), side: THREE.DoubleSide, color: '#c8c8c8' }), LED: led,
     Props: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(LEVEL, LEVEL, LEVEL), side: THREE.DoubleSide }),
     Lamps: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 6, 6.2) }), Screen: new THREE.MeshBasicMaterial({ map: bt, color: new THREE.Color(1.15, 1.15, 1.15) }),
     Net: new THREE.MeshBasicMaterial({ map: netTex, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
   };
-  const kinds = Object.keys(mats).sort((x, y) => y.length - x.length), kindOf = (o: THREE.Object3D | null) => kinds.find((k) => o?.name.startsWith(k)); // the longest that fits: LEDCap is no LED
+  const kinds = Object.keys(mats).sort((x, y) => y.length - x.length), kindOf = (o: THREE.Object3D | null) => kinds.find((k) => o?.name.startsWith(k)); // the longest that fits: HallBand is more than Hall
   assets.model.scene.traverse((o) => { const m = o as THREE.Mesh, kind = m.isMesh && (kindOf(o) ?? kindOf(o.parent)); if (kind) m.material = mats[kind]; });
 
   // --- people and seats
   const rnd = dice(5), empty = hq ? 0.07 : 0.45; // the share of seats nobody sits in
-  const spots = ((lum) => seating().map((s) => ({ s, lum: lum(s), r: rnd() })))(lightReader(assets)) /* a scope of its own: the reader holds the whole picture, and what is returned below would keep that */, taken = spots.filter((x) => x.r > empty);
+  const SHELLS = ['#dcdcd8', '#8d8f92', '#232427'], shades = dice(17), shell = () => { const k = shades(); return SHELLS[k < 0.72 ? 0 : k < 0.82 ? 1 : 2]; }; // the chairs of the dome: most of them white, some black, a few grey, in no order
+  const spots = ((lum) => seating().map((s) => ({ s, lum: lum(s), r: rnd(), shell: shell() })))(lightReader(assets)) /* a scope of its own: the reader holds the whole picture, and what is returned below would keep that */, taken = spots.filter((x) => x.r > empty);
   const atlas = crowdAtlas(renderer, gltf, hq ? 192 : 96, fansOf(teams.kits.home, teams.kits.away)), crowd = buildCrowd(atlas.texture, taken); G.add(crowd);
-  const seen = spots.filter((x) => x.r <= empty || (hq && x.s.tier === 0 && x.s.row < 5));
+  const seen = spots.filter((x) => x.r <= empty || (hq && INFRONT.has(x.s.tier) && x.s.row < 5));
   const root = assets.model.scene.getObjectByName('Seat');
   if (root) {
     root.removeFromParent(); root.updateMatrixWorld(true);
     root.traverse((o) => {
       const m = o as THREE.Mesh; if (!m.isMesh) return; const dark = (m.material as THREE.Material).name === 'dark'; if (!hq && dark) return;
       const im = new THREE.InstancedMesh(hq ? m.geometry : flatSeat(), new THREE.MeshLambertMaterial({ side: hq ? THREE.FrontSide : THREE.DoubleSide }), seen.length), M = new THREE.Matrix4(), c = new THREE.Color();
-      seen.forEach(({ s, lum: l }, i) => { const f = Math.atan2(-s.p.x, MOUND_Z - s.p.z); M.makeRotationY(f).setPosition(s.p.x, s.p.y, s.p.z); if (hq) M.multiply(m.matrixWorld); im.setMatrixAt(i, M); im.setColorAt(i, c.set(dark ? '#1d232c' : '#2c5c9c').multiplyScalar(Math.min(1.1, l * 1.05))); });
+      seen.forEach(({ s, lum: l, shell }, i) => { const f = Math.atan2(-s.p.x, MOUND_Z - s.p.z); M.makeRotationY(f).setPosition(s.p.x, s.p.y, s.p.z); if (hq) M.multiply(m.matrixWorld); im.setMatrixAt(i, M); im.setColorAt(i, c.set(dark ? '#1d232c' : shell).multiplyScalar(Math.min(1.1, l * 1.05))); });
       im.frustumCulled = false; G.add(im);
     });
   }

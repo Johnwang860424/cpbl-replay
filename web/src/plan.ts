@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BASES, CATCHER, CENTRE, FIRST, LEFT, PITCHER, SECOND, SHORT, SPOTS, THIRD, zoneCenter } from './diamond.ts';
 import { flat } from './maths.ts';
-import { clearance, EYE, TIERS, TREAD, wallAt } from './outline.ts';
+import { clearance, EYE, OUTFIELD, wallAt } from './outline.ts';
 
 export interface Move { n: string; t: string; out: boolean; run: boolean }
 export interface Ev { t: string; pitcher: string; code?: string; type?: string | null; kph?: number | null; x?: number | null; y?: number | null; b?: number; s?: number; moves: Move[]; /** Runners before and after, lead runner first; the bases they held and went to (4 = home). For somebody put out it is the base he was going for, or, when he was picked off, the one he held; on the final event it is null: nobody says where. */ on0: (string | null)[]; on1: (string | null)[]; at: number[]; to: (number | null)[]; /** Pitcher's hand, when he is not the one who finished the plate appearance. */ ph?: string; outs: number; field?: (string | null)[] }
@@ -109,7 +109,7 @@ export function planBall(pa: PA): BallPlan {
   const dir = zone.clone().normalize(), wallR = wallAt(zone.x, zone.z), hard = pa.hard ?? 'M';
   if (homer) {
     const depth = THREE.MathUtils.clamp(zone.length() - wallR, 3.5, 13), p = dir.clone().multiplyScalar(wallR + depth), a = Math.atan2(p.x, -p.z);
-    const y = Math.abs(a) < EYE * 1.35 ? 4 + depth * 0.3 : TIERS[0].y + (depth / TREAD) * TIERS[0].rise + 0.6;
+    const y = Math.abs(a) < EYE * 1.35 ? 4 + depth * 0.3 : OUTFIELD[0].y + (depth / OUTFIELD[0].tread) * OUTFIELD[0].rise + 0.6;
     const hang = pa.traj === 'L' ? 3.6 : 4.4, chase = p.clone().setLength(wallR - 2.2), fielder = nearest(chase, true);
     return { grounder: false, homer, land: p.setY(y), hang, pick: chase, rest: hang, wall: null, fielder, reach: hang, caught: false, cut: false, zone: chase };
   }

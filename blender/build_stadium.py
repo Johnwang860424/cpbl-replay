@@ -1,8 +1,8 @@
 """Build and light the dome.  blender -b --python blender/build_stadium.py -- <plan.json> <out_dir> [quick]
 
 Two kinds of output share one GLB:
-* Swept surfaces (seating bowl, walls, fascias): UV0 in metres for tiling textures, UV1 into one baked light atlas.
-* Props (dugouts, trusses, scoreboard, stairs, rails): lit colour baked straight into vertex colours.
+* Swept surfaces (decks of the stands, walls, fascias): UV0 in metres for tiling textures, UV1 into one baked light atlas.
+* Props (dugouts, passages, trusses, scoreboard, stairs, rails): lit colour baked straight into vertex colours.
 Everything is normalised so 1.0 = average light on the infield. World axes: x = first base side, y = toward centre field, z = up.
 """
 import bpy, bmesh, json, math, os, sys, time
@@ -15,7 +15,7 @@ P = json.load(open(PLAN))
 t0 = time.time()
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-TIERS = P["tiers"]      # the decks of the stands, each with the line it runs along ("ring") and its own aisles
+INFIELD, OUTFIELD = P["infield"], P["outfield"]; TIERS = INFIELD + OUTFIELD      # the decks of the stands, each with the line it runs along ("ring"), where each of its rows goes and its own aisles
 WALL, GROUND = P["wall"], P["ground"]
 
 
@@ -40,68 +40,115 @@ def mat(name, color, emit=0.0):
 
 
 def at(f, grow, z=0.0):
-    """Plan frame [a, x, z3, nx, nz3] (three.js axes) offset outward -> Blender world. Along the edge of the field a sixth value says how high the wall is there."""
+    """Plan frame [a, x, z3, nx, nz3, more] (three.js axes) offset outward -> Blender world. What `more` is, blender/export-plan.mjs says ring by ring."""
     return Vector((f[1] + f[3] * grow, -(f[2] + f[4] * grow), z))
 
 
+def on(ring, a):
+    """The frame at place `a` of a ring, on the straight piece between two of its points: what is built from the ring has its edge there."""
+    t = min(max((a - ring[0][0]) / (ring[-1][0] - ring[0][0]) * (len(ring) - 1), 0), len(ring) - 1); i = min(int(t), len(ring) - 2); k = t - i
+    return [p + (q - p) * k for p, q in zip(ring[i], ring[i + 1])]
+
+
+def part(ring, a, b):
+    return [on(ring, a)] + [f for f in ring if a + 1e-6 < f[0] < b - 1e-6] + [on(ring, b)]
+
+
+# the shell of the roof, which some walls go up to
+RC, RR = Vector((0, 40, -154)), 230.0
+roofz = lambda x, y, k=0.0: math.sqrt((RR - k) ** 2 - (x - RC.x) ** 2 - (y - RC.y) ** 2) + RC.z
+under_roof = lambda f: roofz(f[1], -f[2]) + 0.3
+
 # ------------------------------------------------------------------ swept surfaces with authored light-atlas charts
-ATLAS_W, ATLAS_H = (2048, 1024) if QUICK else (4096, 2048)
-cursor = 4
+ATLAS_W, ATLAS_H = (2048 if QUICK else 4096), 2048
+cursor = [4, 4]      # the atlas has two columns, each as wide as a chart: the first row that is still free in each
 CHARTS = {}
 rings = []
 
 
-def loft(name, ring, profile, material, px_per_m=11, u0=0.0):
-    """Sweep a profile [(grow, z), ...] along a ring. Each profile segment gets its own hard-edged strip. Where z is a function, it is given the point of the ring."""
-    global cursor
-    k = ATLAS_H / 2048
-    n = len(ring) - 1
-    run = [0.0]
-    mid = (profile[0][0] + profile[-1][0]) / 2
-    for a, b in zip(ring, ring[1:]):
-        run.append(run[-1] + (at(a, mid) - at(b, mid)).length)
-    verts, faces, uv0, uv1 = [], [], [], []
-    charts = []
-    v_m = 0.0
-    high = lambda z, f: z(f) if callable(z) else z
-    for (g0, z0), (g1, z1) in zip(profile, profile[1:]):
-        longs = [math.hypot(g1 - g0, high(z1, f) - high(z0, f)) for f in ring]; seg = max(longs)
-        h = max(3, round(seg * px_per_m * k))
-        v0, v1 = (cursor + 0.5) / ATLAS_H, (cursor + h - 0.5) / ATLAS_H
-        charts.append((v0, v1)); cursor += h + 3
-        base = len(verts)
-        for i, f in enumerate(ring):
-            u = (4 + (ATLAS_W - 8) * i / n) / ATLAS_W
-            verts += [at(f, g0, high(z0, f)), at(f, g1, high(z1, f))]
-            uv0 += [(run[i] + u0, v_m), (run[i] + u0, v_m + longs[i])]
-            uv1 += [(u, v0), (u, v1)]
-        for i in range(n):
-            q = base + i * 2
-            faces.append((q, q + 1, q + 3, q + 2))
-        v_m += seg
+def chart(col, metres, px_per_m):
+    """Takes a strip of the atlas for something so many metres high, and says from where to where it goes up."""
+    h = max(3, round(metres * px_per_m)); c = cursor[col]; cursor[col] += h + 3
+    return (c + 0.5) / ATLAS_H, (c + h - 0.5) / ATLAS_H
+
+
+def across(col, t):
+    """Where the share `t` of the way along a chart is, from side to side of the atlas."""
+    return (ATLAS_W / 2 * col + 4 + (ATLAS_W / 2 - 8) * t) / ATLAS_W
+
+
+def sheet(name, verts, faces, uv0, uv1, charts, material, down=False, toward=(0, 25, 14)):
     me = bpy.data.meshes.new(name); me.from_pydata(verts, [], faces)
     a, b = me.uv_layers.new(name="UVMap"), me.uv_layers.new(name="Light")
     for l in me.loops:
         a.data[l.index].uv = uv0[l.vertex_index]; b.data[l.index].uv = uv1[l.vertex_index]
     o = bpy.data.objects.new(name, me); scene.collection.objects.link(o); me.materials.append(material)
-    CHARTS[name] = charts; rings.append(o); o["len"] = run[-1]
-    # face the field / upwards
+    CHARTS[name] = charts; rings.append(o)
+    # face the field, or another point that it is seen from, and what lies flat upwards or down
     bm = bmesh.new(); bm.from_mesh(me)
-    flat_down = name == "Soffit"
-    flip = [f for f in bm.faces if (f.normal.z < 0 if abs(f.normal.z) > 0.9 and not flat_down else f.normal.dot(Vector((0, 25, 14)) - f.calc_center_median()) < 0)]
+    flip = [f for f in bm.faces if (f.normal.z < 0) != down and abs(f.normal.z) > 0.9 or abs(f.normal.z) <= 0.9 and f.normal.dot(Vector(toward) - f.calc_center_median()) < 0]
     bmesh.ops.reverse_faces(bm, faces=flip); bm.to_mesh(me); bm.free()
     return o
 
 
-CONC, RISE = mat("concrete", "#5b626e"), mat("riser", "#4a515c")
-LEDGE = TIERS[0]["y"] - 0.9      # how high the front of the lower deck starts, and the ledge behind the wall in foul ground ends
-for t, T in enumerate(TIERS):
-    prof = [(T["g"], LEDGE if t == 0 else T["y"] - T["rise"])]
-    for r in range(T["rows"]):
+def loft(name, ring, profile, material, px_per_m=11, col=1, **facing):
+    """Sweep a profile [(grow, z), ...] along a ring. Each profile segment gets its own hard-edged strip. Either may be a function: it is given the point of the ring."""
+    n = len(ring) - 1
+    run = [0.0]
+    high = lambda z, f: z(f) if callable(z) else z
+    for a, b in zip(ring, ring[1:]):
+        g = [(high(profile[0][0], f) + high(profile[-1][0], f)) / 2 for f in (a, b)]; run.append(run[-1] + (at(a, g[0]) - at(b, g[1])).length)
+    verts, faces, uv0, uv1 = [], [], [], []
+    charts = []
+    v_m = 0.0
+    for (g0, z0), (g1, z1) in zip(profile, profile[1:]):
+        longs = [math.hypot(high(g1, f) - high(g0, f), high(z1, f) - high(z0, f)) for f in ring]; seg = max(longs)
+        v0, v1 = chart(col, seg, px_per_m); charts.append((v0, v1))
+        base = len(verts)
+        for i, f in enumerate(ring):
+            verts += [at(f, high(g0, f), high(z0, f)), at(f, high(g1, f), high(z1, f))]
+            uv0 += [(run[i], v_m), (run[i], v_m + longs[i])]
+            uv1 += [(across(col, i / n), v0), (across(col, i / n), v1)]
+        for i in range(n):
+            q = base + i * 2
+            faces.append((q, q + 1, q + 3, q + 2))
+        v_m += seg
+    return sheet(name, verts, faces, uv0, uv1, charts, material, **facing)
+
+
+def steps(name, T, material, px_per_m, col):
+    """The rows of a deck: for each the riser in front of it and its tread, with whatever is left out of it. A deck at the wall of the field starts with the ground from there to its first row in place of a riser."""
+    ring, n = T["ring"], len(T["ring"]) - 1
+    mid = T["g"] + T["rows_n"] * T["tread"] / 2; run = [0.0]
+    for a, b in zip(ring, ring[1:]):
+        run.append(run[-1] + (at(a, mid) - at(b, mid)).length)
+    long = lambda a: on([[f[0], r] for f, r in zip(ring, run)], a)[1]
+    verts, faces, uv0, uv1, charts = [], [], [], [], []; v_m = 0.0
+
+    def strip(low, high):
+        """Between two edges, each (spans, grow, z), whose spans go together one by one."""
+        nonlocal v_m
+        (sa, ga, za), (sb, gb, zb) = low, high; seg = math.hypot(gb - ga, zb - za); v0, v1 = chart(col, seg, px_per_m); charts.append((v0, v1)); assert len(sa) == len(sb), name
+        for (a0, a1), (b0, b1) in zip(sa, sb):
+            places = [(a0, b0)] + [(f[0], f[0]) for f in ring if max(a0, b0) + 0.01 < f[0] < min(a1, b1) - 0.01] + [(a1, b1)]
+            for i, (a, b) in enumerate(places):
+                verts.extend([at(on(ring, a), ga, za), at(on(ring, b), gb, zb)]); uv0.extend([(long(a), v_m), (long(b), v_m + seg)])
+                uv1.extend([(across(col, (x - T["from"]) / (T["to"] - T["from"])), v) for x, v in ((a, v0), (b, v1))])
+                if i:
+                    q = len(verts) - 4; faces.append((q, q + 1, q + 3, q + 2))
+        v_m += seg
+    for r, (front, back) in enumerate(T["rows"]):
         g, z = T["g"] + r * T["tread"], T["y"] + r * T["rise"]
-        prof += [(g, z), (g + T["tread"], z)]
-    loft(f"Bowl{t}", T["ring"], prof, CONC, 9)
-end = [(T["g"] + T["rows"] * T["tread"], T["y"] + (T["rows"] - 1) * T["rise"]) for T in TIERS]
+        strip((T["start"], BEHIND_WALL, z), (front, g, z)) if r == 0 and T["start"] else strip((front, g, z - T["rise"]), (front, g, z))
+        strip((front, g, z), (back, g + T["tread"], z))
+    return sheet(name, verts, faces, uv0, uv1, charts, material)
+
+
+CONC, RISE, LIP, DIM = mat("concrete", "#8f8d88"), mat("riser", "#4a515c"), mat("lip", "#a5a196"), mat("soffit", "#3b3c3f")
+BEHIND_WALL = 0.45
+for t, T in enumerate(TIERS):
+    T["rows_n"] = len(T["rows"]); T["back"] = T["g"] + T["rows_n"] * T["tread"]; T["high"] = T["y"] + (T["rows_n"] - 1) * T["rise"]      # where its last row ends, and how high that is
+    steps(f"Bowl{t}", T, CONC, 7, 0 if T["inside"] else 1)
 # walls
 PAD, CAP = mat("wall", "#6e6365"), 0.04      # the second is how far what lies on top sticks up
 TOP = lambda f, up=0.0: f[5] + up      # how high the wall is at a point of the edge
@@ -109,19 +156,66 @@ loft("WallOF", P["fence"], [(0, 0.0), (0, WALL["fence"])], PAD, 16)
 loft("WallFoul", P["foul"], [(0, 0.0), (0, TOP)], PAD, 16)
 loft("CapOF", P["fence"], [(-0.03, WALL["fence"] - WALL["band"]), (-0.03, WALL["fence"] + CAP), (0.42, WALL["fence"] + CAP)], mat("cap", "#e2a010"), 14)
 loft("CapFoul", P["foul"], [(-0.03, lambda f: TOP(f, -0.08)), (-0.03, lambda f: TOP(f, CAP)), (0.42, lambda f: TOP(f, CAP))], mat("coping", "#a39d92"), 14)
-loft("LedgeOF", P["fence"], [(0.42, WALL["fence"] + CAP), (TIERS[0]["g"], TIERS[0]["y"])], CONC, 9)
-loft("LedgeFoul", P["foul"], [(0.42, lambda f: TOP(f, CAP)), (TIERS[0]["g"], LEDGE)], CONC, 9)
-# club level between the decks: back wall, glazing, LED band, underside of the upper deck. This dome has two decks, which run along the same line
-LOW, HIGH = (T["ring"] for T in TIERS)
-gA, zA = end[0]; gB = TIERS[1]["g"]; zB = TIERS[1]["y"] - TIERS[1]["rise"]
-loft("ClubWall", LOW, [(gA, zA), (gA, zA + 1.0)], RISE, 9)
-loft("Glass", LOW, [(gA, zA + 1.0), (gA, zB - 1.1)], mat("glass", "#26384c"), 9)
-loft("Soffit", LOW, [(gA, zB - 1.1), (gB, zB - 0.1 - P["ribbon"])], mat("soffit", "#2b313b"), 9)
-loft("LED", HIGH, [(gB, zB - 0.1 - P["ribbon"]), (gB, zB - 0.1)], mat("led", "#0d1b3a", 0.35), 9)
-loft("LEDCap", HIGH, [(gB, zB - 0.1), (gB, TIERS[1]["y"])], RISE, 9)
-gC, zC = end[1]
-loft("Rim", P["full"], [(gC, zC - 1.5), (gC, zC + 3.2), (gC + 3.5, zC + 3.2), (gC + 7, zC + 18)], mat("rim", "#2a303a"), 6)
-print("atlas rows used", cursor, "of", ATLAS_H); assert cursor < ATLAS_H
+LOW, MID, CLUB = INFIELD[:3]
+KERB = lambda f: max(f[5][0] + CAP, f[5][1] + 0.1)      # behind the wall in foul ground a kerb closes off the rows that the wall cuts
+loft("Kerb", P["curb"], [(0.42, lambda f: f[5][0] + CAP), (0.42, KERB), (0.72, KERB), (0.72, lambda f: KERB(f) - 0.45)], LIP, 9, 0)
+# the infield: every deck but the lowest has a front, and an underside back to the wall of the building; behind each is a floor back to there
+BACK = lambda f: f[5]
+for t, T in enumerate(INFIELD):
+    if "front" in T:
+        low, top = T["front"]["bottom"], T["front"]["top"]
+        loft(f"Front{t}", T["ring"], [(0, low), (0, top), (T["g"], top), (T["g"], T["y"])], LIP, 9, 0)
+        loft(f"Soffit{t}", T["ring"], [(0, low), (BACK, low)], DIM, 1, 0, down=True)
+
+
+def shorter(T):
+    """Where a deck has fewer rows at its back than elsewhere: from, to, and how many are left."""
+    return [(a, b, h["row0"]) for h in T.get("holes", []) if h["row1"] == T["rows_n"] for a, b in ([(h["from"], h["to"])] if h["from"] < 0 else [(-h["to"], -h["from"]), (h["from"], h["to"])])]
+
+
+def rows_at(T, a):
+    return min([n for x, y, n in shorter(T) if x < a < y], default=T["rows_n"])
+
+
+for t, T in enumerate(INFIELD):
+    cuts = sorted({T["from"], T["to"], *(x for a, b, _ in shorter(T) for x in (a, b) if T["from"] < x < T["to"])})
+    for k, (a, b) in enumerate(zip(cuts, cuts[1:])):
+        n = rows_at(T, (a + b) / 2); g, z = T["g"] + n * T["tread"], T["y"] + (n - 1) * T["rise"]
+        loft(f"Floor{t}{k}", part(T["ring"], a, b), [(g, h) for h in ([z, P["walk"]] if T is LOW else [z])] + [(lambda f, g=g: max(f[5], g + 0.1), P["walk"] if T is LOW else z)], CONC, 1, 0)
+loft("LED", P["ribbonAt"], [(-0.05, MID["front"]["bottom"]), (-0.05, MID["front"]["bottom"] + P["ribbon"])], mat("led", "#0d1b3a", 0.35), 9)
+# the club deck behind home: rooms with a glass front behind its first rows, up to the next deck
+ROOMS = CLUB["holes"][0]; gR, zR, zT = CLUB["g"] + ROOMS["row0"] * CLUB["tread"], CLUB["y"] + (ROOMS["row0"] - 1) * CLUB["rise"], INFIELD[3]["front"]["bottom"]
+loft("GlassRooms", part(CLUB["ring"], ROOMS["from"], ROOMS["to"]), [(gR, zR), (gR, zR + 2.6)], mat("glass", "#26384c"), 9)
+loft("ClubWallRooms", part(CLUB["ring"], ROOMS["from"], ROOMS["to"]), [(gR, zR + 2.6), (gR, zT)], RISE, 9)
+# the wall of the building behind all that, darker below the middle deck, with a white band along its middle
+WALK, BAND = P["walk"], (21.6, 23.0)
+loft("HallLow", P["hall"], [(0, WALK), (0, MID["front"]["bottom"])], mat("hall low", "#7d766c"), 4)
+loft("Hall", P["hall"], [(0, MID["front"]["bottom"]), (0, BAND[0])], mat("hall", "#a9a69b"), 4)
+loft("HallBand", P["hall"], [(0, BAND[0]), (-0.3, BAND[0]), (-0.3, BAND[1]), (0, BAND[1])], mat("hall band", "#cfccc0"), 5)
+# from the ends of the upper decks to the poles it leans in over the stands, as in the photos
+LEAN = [(BAND[1], 0.0), (28, 1.7), (33, 4.4), (39.2, 8.4)]; lean = lambda k: lambda f: -k * min(max((-14 - f[2]) / 18, 0), 1)
+loft("HallTop", P["hall"], [(lean(k), z) for z, k in LEAN] + [(lean(LEAN[-1][1]), lambda f: under_roof([0, *(lambda p: (p.x, -p.y))(at(f, lean(LEAN[-1][1])(f)))]))], mat("hall top", "#8d8a82"), 3)
+# the outfield, as it was before: a club level between its two decks, which run along the same line, with a gap for the batter's eye
+FIRST, SECOND = OUTFIELD; GAP = FIRST["holes"][0]
+loft("LedgeOF", P["ledge"], [(0.42, WALL["fence"] + CAP), (FIRST["g"], FIRST["y"])], CONC, 9)
+gA, zA = FIRST["back"], FIRST["high"]; gB, zB = SECOND["g"], SECOND["y"] - SECOND["rise"]
+for k, half in enumerate((part(FIRST["ring"], FIRST["from"], GAP["from"]), part(FIRST["ring"], GAP["to"], FIRST["to"]))):
+    loft(f"ClubWall{k}", half, [(gA, zA), (gA, zA + 1.0)], RISE, 9)
+    loft(f"Glass{k}", half, [(gA, zA + 1.0), (gA, zB - 1.1)], mat("glass", "#26384c"), 9)
+    loft(f"SoffitOF{k}", half, [(gA, zB - 1.1), (gB, zB - 1.5)], DIM, 9)
+    loft(f"FrontOF{k}", half, [(gB, zB - 1.5), (gB, SECOND["y"])], LIP, 9)
+gC, zC = SECOND["back"], SECOND["high"]
+loft("Rim", FIRST["ring"], [(gC, zC - 1.5), (gC, zC + 3.2), (gC + 3.5, zC + 3.2), (gC + 7, zC + 18)], mat("rim", "#2a303a"), 6)
+# where infield and outfield meet, a wall goes out from the fence along the end of the outfield's decks: as high as the walk up to where the wall of the building ends, from there up to the roof
+WINGS = []
+for s in (-1, 1):
+    f = on(FIRST["ring"], s * P["wing"]); e = P["hall"][0 if s < 0 else -1]; side = (f[4] * 0.12 * s, -f[3] * 0.12 * s)      # a little off those ends, toward home
+    f = [f[0], f[1] - side[0], f[2] - side[1], f[3], f[4]]; meet = (e[1] - f[1]) * f[3] + (e[2] - f[2]) * f[4]
+    line = lambda a, b, n: [[i, *(lambda p: (p.x, -p.y))(at(f, a + (b - a) * i / n)), f[4] * s, -f[3] * s] for i in range(n + 1)]
+    WINGS.append((s, f, meet)); k = "l" if s < 0 else "r"
+    loft(f"WingLow{k}", line(0.42, meet, 6), [(0, 0.0), (0, WALK)], mat("wing low", "#4a4542"), 6, toward=(0, 110, 14))
+    loft(f"Wing{k}", line(meet, gC + 7.5, 24), [(0, 0.0), (0, under_roof)], mat("hall top", "#8d8a82"), 3, toward=(0, 110, 14))
+print("atlas rows used", cursor, "of", ATLAS_H); assert max(cursor) < ATLAS_H
 
 # ------------------------------------------------------------------ props
 class Batch:
@@ -183,24 +277,40 @@ def tube(a, b, r, m, seg=6, name="tube", cuts=0):
     return obj(name, bm, m, True)
 
 
+def patch(p00, p10, p11, p01, m, toward, nu=1, nv=1, name="patch"):
+    """A flat or warped piece between four corners, in nu x nv parts so that the light on it has something to hold on to, facing a point."""
+    a, b, c, d = (Vector(p) for p in (p00, p10, p11, p01)); bm = bmesh.new()
+    g = [[bm.verts.new((a.lerp(b, i / nu)).lerp(d.lerp(c, i / nu), j / nv)) for j in range(nv + 1)] for i in range(nu + 1)]
+    for i in range(nu):
+        for j in range(nv):
+            bm.faces.new((g[i][j], g[i + 1][j], g[i + 1][j + 1], g[i][j + 1]))
+    bm.normal_update(); turn = [f for f in bm.faces if f.normal.dot(Vector(toward) - f.calc_center_median()) < 0]
+    bmesh.ops.reverse_faces(bm, faces=turn)
+    return obj(name, bm, m)
+
+
 STEEL, DARK = mat("steel", "#aeb6c2"), mat("dark", "#1b2029")
 STEP, YEL = mat("step", "#7d8694"), mat("yellow", "#e8b818")
 
-# aisle stairs (two steps per row), handrails and tunnels
+# aisle stairs (two steps per row, where a row is high enough for that), handrails and tunnels
 for T in TIERS:
     tread, POR = T["tread"], T.get("portal")
     for w in T["aisles"]:
         n = Vector((w["nx"], -w["nz"], 0)); side = Vector((n.y, -n.x, 0)); o0 = Vector((w["x"], -w["z"], 0)) - n * P["aisle"]["back"]
-        M3 = Matrix((side, n, Vector((0, 0, 1)))).transposed().to_4x4()
-        for r in range(T["rows"] - 1):
-            if w["portal"] and POR["row0"] <= r <= POR["row1"]:
+        M3 = Matrix((side, n, Vector((0, 0, 1)))).transposed().to_4x4(); room = 0.7 * (T["to"] - T["from"]) / sum((at(a, T["g"]) - at(b, T["g"])).length for a, b in zip(T["ring"], T["ring"][1:]))
+        there = lambda r: 0 <= r < T["rows_n"] and all(any(a + room < w["a"] < b - room for a, b in edge) for edge in T["rows"][r])      # rows are left out in places
+        for r in range(T["rows_n"] - 1):
+            if w["portal"] and POR["row0"] <= r <= POR["row1"] or not (there(r) and there(r + 1)):
                 continue
             z = T["y"] + r * T["rise"]
             c = o0 + n * (T["g"] + (r + 1) * tread - 0.27) + Vector((0, 0, z + T["rise"] / 4 + 0.015))   # clear of the riser: touching corners bake black
-            box((1.05, 0.46, T["rise"] / 2), Matrix.Translation(c) @ M3, STEP)
-            box((1.05, 0.05, 0.012), Matrix.Translation(c + n * -0.2 + Vector((0, 0, T["rise"] / 4 + 0.004))) @ M3, YEL)
-        for r in range(1, T["rows"] - 2, 4):
-            if w["portal"] and POR["row0"] - 4 <= r <= POR["row1"]:
+            if T["rise"] > 0.2:
+                box((1.05, 0.46, T["rise"] / 2), Matrix.Translation(c) @ M3, STEP)
+                box((1.05, 0.05, 0.012), Matrix.Translation(c + n * -0.2 + Vector((0, 0, T["rise"] / 4 + 0.004))) @ M3, YEL)
+            else:
+                box((1.05, 0.05, 0.012), Matrix.Translation(c + n * -0.48 + Vector((0, 0, 0.004 - T["rise"] / 4))) @ M3, YEL)
+        for r in range(1, T["rows_n"] - 2, 4):
+            if w["portal"] and POR["row0"] - 4 <= r <= POR["row1"] or not (there(r) and there(r + 2)):
                 continue
             a = o0 + n * (T["g"] + r * tread + 0.4) + Vector((0, 0, T["y"] + r * T["rise"])); b = a + n * tread * 2 + Vector((0, 0, T["rise"] * 2))
             up = Vector((0, 0, 0.92))
@@ -216,44 +326,122 @@ for T in TIERS:
             box((hw * 2, depth, 0.08), Matrix.Translation(c + Vector((0, 0, z + 0.02))) @ M3, CONC, cuts=3)
             box((1.2, 0.05, 0.36), Matrix.Translation(c - n * (depth / 2 + 0.03) + Vector((0, 0, z + h - 0.32))) @ M3, mat("exit", "#1f8f4e", 1.2))
 
-# front rails: the lowest deck has its own on the ledge in foul ground, which is higher where the wall is, the others on their first row
-ledge = lambda f, g: TOP(f, CAP) + (LEDGE - TOP(f, CAP)) * (g - 0.42) / (TIERS[0]["g"] - 0.42)
-for ring, g, foot, h in [(P["foul"], 1.0, lambda f: ledge(f, 1.0), 0.93)] + [(T["ring"], T["g"] + 0.12, lambda f, y=T["y"]: y, 0.95) for T in TIERS[1:]]:
-    for i in range(0, len(ring) - 1):
-        z = foot(ring[i]); a, b = at(ring[i], g, z + h), at(ring[i + 1], g, foot(ring[i + 1]) + h)
-        tube(a, b, 0.028, STEEL, 5)
-        tube(a - Vector((0, 0, 0.42)), b - Vector((0, 0, 0.42)), 0.016, STEEL, 4)
-        if i % 2 == 0:
-            tube(at(ring[i], g, z), a, 0.024, STEEL, 5)
 
-# dugouts: sunken look, bench, bat rack, padded rail
-for a, x, z3, nx, nz3 in P["dugouts"]:
-    n = Vector((nx, -nz3, 0)); side = Vector((n.y, -n.x, 0)); c0 = Vector((x, -z3, 0)) - n * 1.7
-    R = Matrix((side, n, Vector((0, 0, 1)))).transposed().to_4x4()
-    team = mat("dugA", "#1d3158") if a > 0 else mat("dugB", "#8d1620")
-    L = 20.0
-    def b_(sz, p, m, cuts=6):
-        return box(sz, Matrix.Translation(c0 + side * p[0] + n * p[1] + Vector((0, 0, p[2]))) @ R, m, cuts=cuts)
-    b_((L + 0.6, 3.5, 0.16), (0, 0.1, 2.45), team); b_((L + 0.6, 0.12, 0.42), (0, -1.68, 2.36), team)
-    b_((L, 0.1, 2.4), (0, 1.55, 1.2), mat("dugback", "#39424f")); b_((L, 3.2, 0.03), (0, 0, 0.02), mat("rubber", "#2e3a34"))
+def rail(pts, h, lower, post):
+    """A rail over a line of points: its top `h` above them, others at `lower`, a post at every so manieth of them."""
+    for i, (a, b) in enumerate(zip(pts, pts[1:])):
+        for z, r in [(h, 0.028)] + [(z, 0.016) for z in lower]:
+            tube(a + Vector((0, 0, z)), b + Vector((0, 0, z)), r, STEEL, 4)
+        if i % post == 0:
+            tube(a, a + Vector((0, 0, h)), 0.024, STEEL, 4)
+
+
+# front rails: on the kerb, on the fronts of the decks above it, and on the front row of the outfield's upper deck
+rail([at(f, 0.57, KERB(f)) for f in P["curb"][::2]], 0.93, (0.51,), 1)
+for T in INFIELD[1:]:
+    rail([at(f, 0.12, T["front"]["top"]) for f in T["ring"]], 0.72, (0.36,), 1)
+for a, b in ((SECOND["from"], GAP["from"]), (GAP["to"], SECOND["to"])):
+    rail([at(f, SECOND["g"] + 0.12, SECOND["y"]) for f in part(SECOND["ring"], a, b)], 0.95, (0.53,), 2)
+
+
+def cheek(T, place, r0, r1, low, m, toward):
+    """What closes the rows r0 to r1 of a deck off to one side: from `low` to a little over them, along their slope. `place`: where on its line, or a function of how far behind that."""
+    pos = place if callable(place) else lambda g: place; n = 4 if T["rise"] < 0.2 else 2      # so many rows to a piece
+    ends = [T["g"] + r * T["tread"] for r in [*range(r0, r1, n), r1]]; foot = [at(on(T["ring"], pos(g)), g) for g in ends]
+    for a, b, g0, g1 in zip(foot, foot[1:], ends, ends[1:]):
+        off = Vector((b.y - a.y, a.x - b.x, 0)).normalized() * 0.04; off = off if off.dot(Vector(toward) - a) > 0 else -off      # clear of the steps: corners that touch bake black
+        z0, z1 = (T["y"] + (g - T["g"]) / T["tread"] * T["rise"] + 0.12 for g in (g0, g1)); up = Vector((0, 0, 1)); a, b = a + off, b + off
+        patch(a + up * (low + 0.02), b + up * (low + 0.02), b + up * z1, a + up * z0, m, toward, 2, max(1, round((z1 - low) / 1.2)), "cheek")
+
+
+ENDS, HOME = mat("endwall", "#77756e"), Vector((0, 0, 8))
+for T in INFIELD[1:]:      # the ends of the hung decks: the rows, and the floor behind them back to the wall of the building
     for s in (-1, 1):
-        b_((0.18, 3.3, 2.4), (s * L / 2, 0, 1.2), mat("dugback", "#39424f"))
-    b_((L - 3, 0.5, 0.07), (0, 1.05, 0.48), mat("bench", "#8b5a33")); b_((L - 3, 0.06, 0.42), (0, 1.36, 0.82), mat("bench", "#8b5a33"))
-    for i in (-7, 0, 7):                                            # strip lights under the roof
-        li = bpy.data.lights.new("dug", "AREA"); li.shape = "RECTANGLE"; li.size, li.size_y = 5, 0.25; li.energy = 420; li.color = (1.0, 0.93, 0.82)
-        lo = bpy.data.objects.new("dug", li); scene.collection.objects.link(lo); lo.matrix_world = Matrix.Translation(c0 + side * i + Vector((0, 0, 2.32))) @ R
-    for i in range(9):
-        b_((0.08, 0.45, 0.46), (-8 + i * 2, 1.05, 0.23), DARK, 0)
-    for i in range(12):                                             # helmet cubbies
-        b_((0.03, 0.34, 0.36), (-2.75 + i * 0.5, 1.36, 1.72), DARK, 0)
-    b_((5.6, 0.36, 0.03), (0, 1.36, 1.54), STEEL); b_((5.6, 0.36, 0.03), (0, 1.36, 1.9), STEEL)
-    for i in range(11):
-        p = c0 + side * (-L / 2 + 0.4 + i * (L - 0.8) / 10) - n * 1.5
-        tube(p, p + Vector((0, 0, 1.12)), 0.03, STEEL, 6)
-        if i % 5 == 0:
-            tube(p, p + Vector((0, 0, 2.4)), 0.055, STEEL, 8, cuts=4)
-    for z, r in ((1.12, 0.055), (0.62, 0.022), (0.3, 0.022)):
-        tube(c0 - side * (L / 2 - 0.4) - n * 1.5 + Vector((0, 0, z)), c0 + side * (L / 2 - 0.4) - n * 1.5 + Vector((0, 0, z)), r, team if z > 1 else STEEL, 6, cuts=16)
+        f = T["ring"][0 if s < 0 else -1]; last = rows_at(T, f[0] - s)
+        out = at(f, 4, 12) + Vector((0, 60, 0)); low = T["front"]["bottom"]; cheek(T, f[0], 0, last, low, ENDS, out)
+        g, z = T["g"] + last * T["tread"], T["y"] + (last - 1) * T["rise"]
+        for a, b, h in ((0, T["g"], T["front"]["top"]), (g, max(f[5], g + 0.1), z)):
+            patch(at(f, a, low), at(f, b, low), at(f, b, h), at(f, a, h), ENDS, out, 3 if a else 1)
+        rail([at(f, T["g"] + r * T["tread"], T["y"] + r * T["rise"] + 0.1) for r in range(0, last + 1, 2)], 0.9, (0.45,), 1)
+    for a, b, n in shorter(T):      # beside rows that are left out up to the back
+        for x, way in ((a, 1), (b, -1)):
+            if not T["from"] < x < T["to"]:
+                continue
+            seen = at(on(T["ring"], x + way * 6), T["g"] + n * T["tread"] + 1, T["high"])
+            if T is CLUB:      # the side of the rooms, up to the deck above
+                f = on(T["ring"], x); patch(at(f, gR, zR), at(f, f[5], zR), at(f, f[5], zT), at(f, gR, zT), ENDS, at(on(T["ring"], x - way * 6), gR, zR), 4, 3)
+            else:
+                cheek(T, x, n, T["rows_n"], T["y"] + (n - 1) * T["rise"], ENDS, seen)
+
+# the end of the lowest deck by each pole, and the walk on beyond it to the wall between infield and outfield
+WOOD, RAMP = mat("brown wall", "#4b423d"), mat("ramp", "#aaa79e")
+for (s, f, meet), c in zip(WINGS, (P["curb"][-1], P["curb"][0])):
+    end = LOW["ring"][0 if s < 0 else -1]; e = P["hall"][0 if s < 0 else -1]; up = Vector((0, 0, 60))
+    a, b = at(c, 0.42, WALK), at(f, 0.42, WALK); far, near_ = Vector((e[1], -e[2], WALK)), at(end, end[5], WALK)
+    patch(a, near_, far, b, CONC, up, 4, 4, "walk")
+    for (z0, k0), (z1, k1) in zip(LEAN, LEAN[1:] + [(under_roof(e), LEAN[-1][1])]):      # the edge of the wall that leans in
+        patch(at(e, -k0, z0), at(e, 0, z0), at(e, 0, z1), at(e, -k1, z1), mat("hall top", "#8d8a82"), Vector((0, 110, 20)), 3, 3)
+    patch(b - up * (WALK - WALL["fence"]) / 60, a - up * (WALK - WALL["fence"]) / 60, a, b, WOOD, HOME, 3, 2)
+    g0 = (at(c, 0.42) - at(end, 0)).dot(Vector((end[3], -end[4], 0))); patch(at(end, g0, 3.4), at(end, LOW["back"], 3.4), at(end, LOW["back"], WALK), at(end, g0, WALK), WOOD, HOME, 4, 2)
+    rail([a, b], 1.0, (0.5,), 1); rail([b, at(f, meet, WALK)], 1.0, (0.5,), 1)
+# blue columns along the walk, between the aisles; posts on the wall behind the middle deck
+for a, b in zip(LOW["aisles"], LOW["aisles"][1:]):
+    f = on(LOW["ring"], (a["a"] + b["a"]) / 2); tube(at(f, LOW["back"] + 0.9, WALK), at(f, LOW["back"] + 0.9, MID["front"]["bottom"]), 0.55, mat("column", "#2f5a9c"), 10, cuts=4)
+for i in range(4, len(P["hall"]) - 1, 5):
+    f = P["hall"][i]
+    if f[2] < -14:
+        n = Vector((f[3], -f[4], 0)); side = Vector((n.y, -n.x, 0)); box((0.9, 0.7, BAND[0] - MID["high"]), Matrix.Translation(at(f, -0.35, (BAND[0] + MID["high"]) / 2)) @ Matrix((side, n, Vector((0, 0, 1)))).transposed().to_4x4(), mat("post", "#8b8a86"), cuts=3)
+
+# small lights under the decks: the banks under the roof do not reach there
+SMALL = []
+for T, k in zip(INFIELD[1:4], (1.0, 0.5, 0.5)):
+    n = round(T["ring"][-1][0] * 2 / 11)
+    for i in range(n):
+        f = on(T["ring"], T["from"] + (i + 0.5) / n * (T["to"] - T["from"])); g = f[5] / 2 if T is MID else min(T["back"], f[5] - 1.5); z = T["front"]["bottom"] - 0.12
+        d = Vector((f[3], -f[4], 0)).normalized(); M = Matrix.Translation(at(f, g, z)) @ Matrix((Vector((d.y, -d.x, 0)), d, Vector((0, 0, 1)))).transposed().to_4x4()
+        li = bpy.data.lights.new("small", "AREA"); li.shape = "RECTANGLE"; li.size, li.size_y = 6, 4; li.energy = 3600 * k; li.color = (1.0, 0.95, 0.86)
+        lo = bpy.data.objects.new("small", li); scene.collection.objects.link(lo); lo.matrix_world = M; SMALL.append(M)
+
+# dugouts under a low white roof, and beside each, toward home, the passage in under the stands. The dugouts of the dome are deeper than the field; the ground here is flat, so these are not
+DUG, PAS = P["dugout"], P["passage"]; ROOF = DUG["roof"]; gP, zP = LOW["g"] + PAS["rows"] * LOW["tread"], LOW["y"] + PAS["rows"] * LOW["rise"]
+INNER, WHITE = mat("dugback", "#6b5a4a"), mat("dugout roof", "#d8d4c8")
+for s in (-1, 1):
+    def spot(a, g, z=0.0):
+        a += PAS["lean"] * g * max(0, DUG["to"] - a) / (DUG["to"] - DUG["from"]); return at(on(LOW["ring"], s * a), g, z)      # its end toward home is the wall of the passage, which leans
+    def along(a0, a1, n):
+        return [a0 + (a1 - a0) * i / n for i in range(n + 1)]
+    def sweep(a0, a1, g0, z0, g1, z1, m, toward, n=16, nv=1):
+        for a, b in zip(along(a0, a1, n), along(a0, a1, n)[1:]):
+            patch(spot(a, g0, z0), spot(b, g0, z0), spot(b, g1, z1), spot(a, g1, z1), m, toward((a + b) / 2), 1, nv, "dugout")
+    field, sky = (lambda a: spot(a, -20, 1)), (lambda a: spot(a, 3, 60))
+    A0, A1, R0, R1, H, TH = DUG["from"], DUG["to"], ROOF["from"], ROOF["to"], ROOF["high"], ROOF["thick"]
+    sweep(A0, A1, 0.42, 0.03, R1, 0.03, mat("rubber", "#8b8f92"), sky, 16, 4)
+    sweep(A0, A1, R1 - 0.05, 0.0, R1 - 0.05, H, INNER, field, 16, 3)
+    sweep(A0, A1, R0, H, R1 + 0.05, H, WHITE, sky); sweep(A0, A1, R0, H - TH, R0, H, WHITE, field); sweep(A0, A1, R0, H - TH, R1, H - TH, WHITE, lambda a: spot(a, 3, -9), 16, 2)
+    row = LOW["holes"][1]["row1"]; sweep(A0, A1, R1 + 0.03, H, R1 + 0.03, LOW["y"] + row * LOW["rise"], CONC, field)      # up to the first row behind it
+    side = lambda g: s * (PAS["to"] + PAS["lean"] * g)      # the wall between dugout and passage, and the one toward home
+    inner = lambda g: s * (PAS["from"] + PAS["lean"] * g); mid = spot((PAS["from"] + PAS["to"]) / 2 + PAS["lean"] * 8, 8, 1.2)
+    for g0, g1, h0, h1 in ((0.42, R0, WALL["foul"], WALL["foul"]), (R0, R1, H, H)):
+        for wall, to in ((side, mid), (side, spot(A0 + 5, 2, 1))):
+            patch(at(on(LOW["ring"], wall(g0)), g0), at(on(LOW["ring"], wall(g1)), g1), at(on(LOW["ring"], wall(g1)), g1, h1), at(on(LOW["ring"], wall(g0)), g0, h0), WOOD, to, 3, 2)
+    patch(at(on(LOW["ring"], inner(0.42)), 0.42), at(on(LOW["ring"], inner(LOW["g"])), LOW["g"]), at(on(LOW["ring"], inner(LOW["g"])), LOW["g"], LOW["y"] + 0.12), at(on(LOW["ring"], inner(0.42)), 0.42, WALL["foul"]), WOOD, mid)
+    cheek(LOW, side, row - 1, PAS["rows"], 0.03, WOOD, mid); cheek(LOW, inner, 0, PAS["rows"], 0.03, WOOD, mid)
+    far = [spot(A1, g, 0) for g in (0.42, R1)]; up = Vector((0, 0, LOW["y"] + row * LOW["rise"])); patch(far[0], far[1], far[1] + up, far[0] + up, WOOD, spot(A1 - 5, 2, 1), 4, 2)
+    corners = [at(on(LOW["ring"], w(g)), g, 0.03) for w, g in ((inner, 0.42), (side, 0.42), (side, gP), (inner, gP))]; patch(*corners, RAMP, mid + Vector((0, 0, 40)), 5, 12, "ramp")
+    p, q = corners[3], corners[2]; up = Vector((0, 0, zP + 0.1)); patch(p, q, q + up, p + up, WOOD, mid, 6, 4)
+    d = (q - p).normalized(); n = Vector((mid.x - p.x, mid.y - p.y, 0)); n = (n - d * n.dot(d)).normalized(); c = (p + q) / 2 + n * 0.04; w = (q - p).length * 0.3; patch(c - d * w, c + d * w, c + d * w + Vector((0, 0, 2.6)), c - d * w + Vector((0, 0, 2.6)), DARK, mid)
+    for w, r in ((side, row), (inner, 0)):
+        rail([at(on(LOW["ring"], w(LOW["g"] + k * LOW["tread"])), LOW["g"] + k * LOW["tread"], LOW["y"] + k * LOW["rise"] + 0.12) for k in range(r, PAS["rows"] + 1)], 0.95, (0.32, 0.63), 2)
+    rail([p + up, q + up], 0.95, (0.32, 0.63), 1)
+    for a, b in ((A0 + 2, A0 + 7), (A0 + 8, A0 + 13), (A0 + 13.5, A1 - 1)):      # benches
+        for x, y in zip(along(a, b, 3), along(a, b, 3)[1:]):
+            m = mat("bench", "#a98d5e"); patch(spot(x, 1.9, 0.48), spot(y, 1.9, 0.48), spot(y, 2.4, 0.48), spot(x, 2.4, 0.48), m, spot(x, 2, 60)); patch(spot(x, 1.9, 0.36), spot(y, 1.9, 0.36), spot(y, 1.9, 0.48), spot(x, 1.9, 0.48), m, field(x))
+        for x in (a + 0.3, (a + b) / 2, b - 0.3):
+            tube(spot(x, 2.15, 0.03), spot(x, 2.15, 0.46), 0.05, DARK, 4)
+    for a in along(A0 + 2, A1 - 2, 4):      # strip lights under the roof
+        f = on(LOW["ring"], s * a); d = Vector((f[3], -f[4], 0)).normalized()
+        li = bpy.data.lights.new("dug", "AREA"); li.shape = "RECTANGLE"; li.size, li.size_y = 4, 0.25; li.energy = 260; li.color = (1.0, 0.93, 0.82)
+        lo = bpy.data.objects.new("dug", li); scene.collection.objects.link(lo); lo.matrix_world = Matrix.Translation(at(f, 4.6, H - TH - 0.05)) @ Matrix((Vector((d.y, -d.x, 0)), d, Vector((0, 0, 1)))).transposed().to_4x4()
 
 # foul poles with mesh wings on the fair side, a line down the wall below them; backstop net posts
 for s, (x, z3) in zip((1, -1), P["poles"]):
@@ -284,19 +472,11 @@ for z in (17.05, 33.35):
 for x in (-24.5, 24.5):                                              # speaker stacks
     for i in range(6):
         box((3.0, 1.5, 1.7), Matrix.Translation((x, SY + 0.8 - 0.12 * i, 20 + i * 1.9)) @ Matrix.Rotation(0.05 * (5 - i), 4, "X"), DARK, cuts=2)
-for t, T in enumerate(TIERS):
-    zb = 0 if t == 0 else T["y"] - T["rise"] - 1.4      # the lowest deck stands on the ground, the others end a little under their front
-    for f in (T["ring"][0], T["ring"][-1]):
-        bm = bmesh.new()
-        for r in range(T["rows"]):
-            g = T["g"] + r * T["tread"]; z = T["y"] + r * T["rise"]
-            vs = [bm.verts.new(at(f, gg, zz)) for gg, zz in ((g, zb), (g + T["tread"], zb), (g + T["tread"], z), (g, z))]
-            bm.faces.new(vs)
-        obj("endwall", bm, mat("endwall", "#39414d"))
+for T, zb in ((FIRST, 0), (SECOND, SECOND["y"] - SECOND["rise"] - 1.4)):      # the first stands on the ground, the other ends a little under its front
+    for a, toward in ((GAP["from"], (0, cf, 9)), (GAP["to"], (0, cf, 9)), (FIRST["from"], HOME), (FIRST["to"], HOME)):
+        cheek(T, a, 0, T["rows_n"], zb, mat("endwall far", "#39414d"), toward)
 
-# roof: panelled shell, space-frame ribs, ring beams
-RC, RR = Vector((0, 40, -154)), 230.0
-roofz = lambda x, y, k=0.0: math.sqrt((RR - k) ** 2 - (x - RC.x) ** 2 - (y - RC.y) ** 2) + RC.z
+# roof: panelled shell (its shape is further up), space-frame ribs, ring beams
 bm = bmesh.new(); NR, NA = 26, 96; rows = []
 for i in range(NR + 1):
     r = 150 * (i / NR) ** 0.9
@@ -353,6 +533,9 @@ for i in range(24):
     lo = bpy.data.objects.new("house", li); scene.collection.objects.link(lo); lo.matrix_world = Matrix.Translation(p + Vector((0, 0, -1.2))) @ out.to_track_quat("-Z", "Y").to_matrix().to_4x4()
     for s in (-4, 4):
         tube(M @ Vector((s, 0, 0.4)), ptr(74, a, 3.0) + (M.to_3x3() @ Vector((s, 0, 0))), 0.06, TR, 4)
+for M in SMALL:
+    tmp = bmesh.new(); bmesh.ops.create_cube(tmp, size=1); bmesh.ops.scale(tmp, vec=(0.6, 0.22, 0.04), verts=tmp.verts); tmp.transform(M)
+    me = bpy.data.meshes.new("l"); tmp.to_mesh(me); tmp.free(); lamp_bm.from_mesh(me); bpy.data.meshes.remove(me)
 lamps = obj("Lamps", lamp_bm, mat("lamp", "#ffffff"), props_=False)
 
 # un-baked helpers positioned here so the web app has nothing to measure
@@ -421,7 +604,12 @@ def bake_image(objs, img, colour):
 
 
 fimg = bpy.data.images.new("f", 512, 512, float_buffer=True); F = bake_image([field], fimg, False)
-rimg = bpy.data.images.new("r", ATLAS_W, ATLAS_H, float_buffer=True); A = bake_image(rings, rimg, False)
+# the swept surfaces are baked as one object, which stands in for them: one by one, each would have the whole dome loaded again
+bpy.ops.object.select_all(action="DESELECT"); twins = []
+for o in rings:
+    c = o.copy(); c.data = o.data.copy(); scene.collection.objects.link(c); c.select_set(True); twins.append(c); o.hide_render = True
+bpy.context.view_layer.objects.active = twins[0]; bpy.ops.object.join(); whole = bpy.context.view_layer.objects.active
+rimg = bpy.data.images.new("r", ATLAS_W, ATLAS_H, float_buffer=True); A = bake_image([whole], rimg, False)
 print("images baked t", round(time.time() - t0, 1))
 ca = P_.data.color_attributes.new("Col", "FLOAT_COLOR", "CORNER"); P_.data.color_attributes.active_color = ca
 bpy.ops.object.select_all(action="DESELECT"); P_.select_set(True); bpy.context.view_layer.objects.active = P_
@@ -434,7 +622,8 @@ px = lambda metres: int(len(F) * metres / SPAN); west = px(-25 - WEST)
 infield = F[px(0 - SOUTH):px(40 - SOUTH), west:west + px(50)].mean()
 F /= infield; A /= infield
 pad = 6 if not QUICK else 3
-A = sum(np.roll(A, s, axis=1) for s in range(-pad, pad + 1)) / (2 * pad + 1)
+lit = (A.sum(-1, keepdims=True) > 0).astype(np.float32); around = lambda x: sum(np.roll(x, s, axis=1) for s in range(-pad, pad + 1))      # nothing is taken from where there is no surface: rows have gaps
+A = around(A * lit) / np.maximum(around(lit), 1)
 for _ in range(3):
     F = (F + np.roll(F, 1, 0) + np.roll(F, -1, 0) + np.roll(F, 1, 1) + np.roll(F, -1, 1)) / 5
 col = np.empty(len(ca.data) * 4, np.float32); ca.data.foreach_get("color", col); col = col.reshape(-1, 4)
@@ -453,16 +642,16 @@ def save(name, arr):
 
 os.makedirs(OUT, exist_ok=True)
 save("light", A); save("fieldlight", F)
-# "len" is only for the site as it was before #78, which npm run compare gives these files too: drop it once main does not read it any more
-json.dump({"bowl": [CHARTS[f"Bowl{t}"] for t in range(len(TIERS))], "len": {o.name: o["len"] for o in rings}, "pad": 4 / ATLAS_W}, open(os.path.join(OUT, "stadium.json"), "w"))
-bpy.data.objects.remove(field)
+# for the crowd, which reads the light on its row: per deck the strips of its rows, a riser and a tread each, and from where to where they go across
+json.dump({"bowl": [CHARTS[f"Bowl{t}"] for t in range(len(TIERS))], "span": [[across(0 if T["inside"] else 1, k) for k in (0, 1)] for T in TIERS]}, open(os.path.join(OUT, "stadium.json"), "w"))
+bpy.data.objects.remove(field); bpy.data.objects.remove(whole)
 for o in list(scene.objects):
     if o.type == "LIGHT":
         bpy.data.objects.remove(o)
 for m in bpy.data.materials:
     for n in [n for n in m.node_tree.nodes if n.type == "TEX_IMAGE"]:
         m.node_tree.nodes.remove(n)
-for o in (seat, net, lamps, screen):
+for o in (seat, net, lamps, screen, *rings):
     o.hide_render = False
 if not QUICK:
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "stadium.blend"))

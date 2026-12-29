@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const HERE = fileURLToPath(new URL('./', import.meta.url)), ROOT = fileURLToPath(new URL('../', import.meta.url)), PACKAGES = join(HERE, 'node_modules'), MODELS = join(HERE, 'public/models');
+const HERE = fileURLToPath(new URL('./', import.meta.url)), ROOT = fileURLToPath(new URL('../', import.meta.url)), PACKAGES = join(HERE, 'node_modules'), MODELS = join(HERE, 'public/models'), KEPT = join(ROOT, 'assets/models');
 const json = (path) => JSON.parse(readFileSync(path, 'utf8'));
 /** For messages: the start of a list that may be long. */
 export const firstFew = (list) => `${list.slice(0, 5).join(', ')}${list.length > 5 ? ', …' : ''}`;
@@ -31,14 +31,21 @@ export function scratch(link = '') {
   process.on('exit', tidy); return { top, tidy };
 }
 
-/** Lays out a commit in a temporary folder and returns its web/ folder. The folder goes as in scratch(). */
+/** The files of a models.json, by name, if every one of them is on this disk: among the models in use here, or in assets/models under the name it has in the bucket. */
+function ownModels(list) {
+  const at = Object.entries(list).map(([name, hash]) => [name, [join(MODELS, name), join(KEPT, name.replace(/(\.\w+)$/, `.${hash.slice(0, 12)}$1`))].find((p) => existsSync(p) && print(p) === hash)]);
+  return at.every(([, p]) => p) ? new Map(at) : null;
+}
+
+/** Lays out a commit in a temporary folder and returns its web/ folder, and whether it got the models it was made for; if not, it got the ones in use here. The folder goes as in scratch(). */
 export function checkout(commit) {
   const { top, tidy } = scratch('repo/web/node_modules'), web = join(top, 'repo/web'), link = join(web, 'node_modules'), git = (...args) => execFileSync('git', args, { cwd: ROOT, env: { ...process.env, GIT_INDEX_FILE: join(top, 'index') } });
   git('read-tree', commit); git('checkout-index', '--all', `--prefix=${join(top, 'repo').replaceAll('\\', '/')}/`);
   if (!existsSync(join(web, 'models.json'))) throw new Error('The commit is from before models.json, so nobody can tell which models it needs.');
   symlinkSync(PACKAGES, link, 'junction'); mkdirSync(join(web, 'public/models'), { recursive: true });
-  for (const name of Object.keys(json(join(web, 'models.json')))) if (existsSync(join(MODELS, name))) copyFileSync(join(MODELS, name), join(web, 'public/models', name));
-  return { web, tidy };
+  const list = json(join(web, 'models.json')), own = ownModels(list);
+  for (const name of Object.keys(list)) { const from = own?.get(name) ?? join(MODELS, name); if (existsSync(from)) copyFileSync(from, join(web, 'public/models', name)); }
+  return { web, tidy, own: !!own };
 }
 
 /** Packages on which a web/ folder's package.json, its package-lock.json and what is installed here disagree. */

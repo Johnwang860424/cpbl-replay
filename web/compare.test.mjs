@@ -1,5 +1,6 @@
 // What `npm run compare` serves and when it refuses. What its page does in the browser, and what the checks find there, is not tested here.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { get } from 'node:http';
@@ -43,6 +44,15 @@ describe('npm run compare', { concurrency: 4 }, () => {
   test('serves another commit when it is named', async () => {
     const c = await clone(); c.edit('web/index.html', title('second')); await c.commit(); c.edit('web/index.html', title('third')); await c.commit();
     await serving(c, ['HEAD~1'], async ({ page }) => { assert.match((await page('/old/')).text, /<title>second/); assert.match((await page('/new/')).text, /<title>third/); });
+  });
+
+  test('gives each version the models it was made for when they are on this disk, and otherwise both the ones here', async () => {
+    const LIGHT = 'web/public/models/light.webp', LIST = 'web/models.json', c = await clone(), was = readFileSync(join(c.web, 'public/models/light.webp')), print = (b) => createHash('sha256').update(b).digest('hex'), list = (hash) => (s) => JSON.stringify({ ...JSON.parse(s), 'light.webp': hash });
+    c.edit(LIST, list(print(was))); await c.commit(); c.write(LIGHT, 'changed'); c.edit(LIST, list(print('changed')));
+    const got = async ({ page }) => Promise.all(['old', 'new'].map(async (side) => (await page(`/${side}/models/light.webp`)).text === 'changed'));
+    await serving(c, ['HEAD'], async (s) => { assert.deepEqual(await got(s), [true, true]); assert.match(s.said(), /other models[^]*light\.webp/); });
+    c.write(`assets/models/light.${print(was).slice(0, 12)}.webp`, was); await serving(c, ['HEAD'], async (s) => { assert.deepEqual(await got(s), [false, true]); assert.doesNotMatch(s.said(), /other models/); });
+    c.write(`assets/models/light.${print(was).slice(0, 12)}.webp`, 'another'); await serving(c, ['HEAD'], async (s) => assert.deepEqual(await got(s), [true, true], 'one with the right name and the wrong content'));
   });
 
   test('hands its page the checks as they are in the working folder', async () => {

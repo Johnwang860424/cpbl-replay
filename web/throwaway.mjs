@@ -41,7 +41,7 @@ export async function clone() {
   const o = { env: { ...env, TEMP: temp, TMP: temp, TMPDIR: temp } }, path = (f) => join(repo, f), on = (port) => (port === undefined ? o : { env: { ...o.env, PORT: String(port) } });
   const c = {
     web, temp, git: (...args) => git(repo, ...args),
-    write: (f, text) => writeFileSync(path(f), text), edit: (f, change) => writeFileSync(path(f), change(readFileSync(path(f), 'utf8'))), remove: (f) => rmSync(path(f)),
+    write: (f, text) => { mkdirSync(dirname(path(f)), { recursive: true }); writeFileSync(path(f), text); }, edit: (f, change) => writeFileSync(path(f), change(readFileSync(path(f), 'utf8'))), remove: (f) => rmSync(path(f)),
     commit: async () => { await git(repo, 'add', '-A'); await git(repo, 'commit', '-q', '-m', 'a change'); },
     main: () => git(remote, 'for-each-ref', '--format=%(objectname)', 'refs/heads/main'),
     /** What no check may change: what is staged, and every file, ignored ones and models included, packages aside (finish looks at those). */

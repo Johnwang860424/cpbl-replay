@@ -10,7 +10,8 @@
 //   await rebuild()             builds the working folder again and serves that at /new/; when it cannot be built it says why, and /new/ stays as it was
 // From a command line, `curl http://127.0.0.1:4810/result` waits until the check that was started last is over and prints what result() says then. It ends
 // also when no check was started, or some ten seconds after the page of a running one has gone (thirty when the end of its connection gets lost), and says so.
-// Both versions get the models that were here at the last build, so what a change of models does never shows.
+// The old version gets the models it was made for if all of them are on this disk: in public/models, or in ../assets/models under the names they have in the bucket (README.md).
+// Otherwise it gets the ones that were here at the last build, like the new one, and what a change of models does does not show.
 // No version is replaced while a check runs, or for some ten seconds after its page has gone, and no check starts during a rebuild. Games that are only on this disk
 // at the last build are there for both versions.
 // Both versions are kept in memory: once they are served, nothing is left on disk.
@@ -35,8 +36,10 @@ const lock = () => readFileSync(join(HERE, 'package-lock.json'), 'utf8');
 if (!/^\d{1,5}$/.test(PORT) || PORT > 65535) stop(`PORT has to be a number from 0 to 65535, not ${PORT}.`);
 let commit; try { commit = execFileSync('git', ['rev-parse', '--verify', '--quiet', '--end-of-options', `${name}^{commit}`], { cwd: HERE, encoding: 'utf8' }).trim(); } catch { stop(`there is no commit called ${name}.`); }
 const served = { old: new Map(), new: new Map() }, checks = new Set(); let rebuilding = true; // until both are there for the first time
-/** A file of a version. The old one gets its models, and the games it does not have, from the new one. */
-const find = (side, path) => (side === 'old' && path.startsWith('models/') ? served.new.get(path) : served[side].get(path) ?? (path.startsWith('games/') ? served.new.get(path) : undefined));
+/** Whether the old version has the models it was made for. */
+let own = false;
+/** A file of a version. The old one gets the games it does not have from the new one, and its models if it has not its own. */
+const find = (side, path) => (side === 'old' && path.startsWith('models/') && !own ? served.new.get(path) : served[side].get(path) ?? (path.startsWith('games/') ? served.new.get(path) : undefined));
 const packagesFit = (who, dir) => { const p = otherPackages(dir); if (p.length) throw new Error(`${who} needs other packages than the ones installed here (${firstFew(p)}), so the two cannot be built alike. Run "npm install" if yours are out of date; otherwise compare with a commit that uses the same ones.`); };
 const modelsAreHere = (names) => { const gone = [...new Set(names)].filter((n) => !existsSync(join(HERE, 'public/models', n))); if (gone.length) throw new Error(`Models are missing here (${firstFew(gone)}). Get them with "npm run models" first.`); };
 
@@ -82,13 +85,13 @@ await new Promise((done) => server.once('error', (e) => stop(e.code === 'EADDRIN
 const AT = `http://127.0.0.1:${server.address().port}`;
 const locked = lock();
 try {
-  const { web, tidy } = checkout(commit), out = join(web, '../../new'); packagesFit(name, web); packagesFit('The working folder', HERE);
-  const models = otherModels(web); modelsAreHere([...models, ...otherModels(HERE)]);
+  const { web, tidy, own: has } = checkout(commit), out = join(web, '../../new'); packagesFit(name, web); packagesFit('The working folder', HERE);
+  own = has; const models = own ? [] : otherModels(web); modelsAreHere([...models, ...otherModels(HERE)]);
   if (models.length) console.log(`compare: ${name} was made for other models than the ones here (${firstFew(models)}). Both versions get the ones here, so what the models changed does not show.`);
   console.log(`compare: building ${name} (${commit.slice(0, 7)}) and the working folder…`);
-  const own = [sources(web), sources(HERE)], built = await Promise.allSettled([build(web), build(HERE, out)]), bad = built.findIndex((b) => b.reason); // both have to be over before the folder can go
+  const texts = [sources(web), sources(HERE)], built = await Promise.allSettled([build(web), build(HERE, out)]), bad = built.findIndex((b) => b.reason); // both have to be over before the folder can go
   if (bad >= 0) throw new Error(`${[name, 'The working folder'][bad]}: ${built[bad].reason.message}`);
-  served.old = new Map([...load(join(web, 'dist')), ...own[0]]); served.new = new Map([...load(out), ...own[1]]); tidy();
+  served.old = new Map([...load(join(web, 'dist')), ...texts[0]]); served.new = new Map([...load(out), ...texts[1]]); tidy();
 } catch (e) { stop(e.message); }
 rebuilding = false;
 console.log(`compare: ready. Open ${AT}/ and run await start('compare') there, then result(), and the same with ${CHECKS.slice(1).join(', ')}, and await rebuild() after a change. To wait for a check from a command line: curl ${AT}/result\n  old  ${AT}/old/\n  new  ${AT}/new/\nCtrl-C to stop.`);
