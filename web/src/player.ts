@@ -63,6 +63,9 @@ const FLAT = (() => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 
 /** Moves a point of a mesh as far as the morphs that are on say: his build, his face, and clothes lying flat under a catcher's guards. */
 const morph = (v: THREE.Vector3, i: number, morphs: (THREE.BufferAttribute | THREE.InterleavedBufferAttribute)[], on: number[]) => { for (let k = 0; k < morphs.length; k++) if (on[k]) { v.x += morphs[k].getX(i) * on[k]; v.y += morphs[k].getY(i) * on[k]; v.z += morphs[k].getZ(i) * on[k]; } };
 
+/** The recorded clips, the same ones for everybody: a copy for each man took more memory than anything else. Without the tracks for the scale of the fingers, which would undo the hidden glove hand, and for JOINTS, which follow other bones. */
+const clipsOf = (gltf: GLTF): THREE.AnimationClip[] => (gltf.userData.clips ??= gltf.animations.map((c) => new THREE.AnimationClip(c.name, c.duration, c.tracks.filter((t) => !t.name.endsWith('.scale') && !JOINTS.some((j) => t.name.includes(j.name))), c.blendMode)));
+
 /** A body from the file of models, dressed: the recorded clips with it, by what factor he is taller than the model, and what his bat is made of. */
 function dress(gltf: GLTF, team: Team, name: string, num: string, kit: Kit, hq: boolean, seed: number, mirror: boolean): Figure & { height: number; wood: THREE.Material } {
   const model = clone(gltf.scene), bones = new Map<string, THREE.Bone>(), meshes = new Map<string, THREE.Object3D>();
@@ -103,9 +106,7 @@ function dress(gltf: GLTF, team: Team, name: string, num: string, kit: Kit, hq: 
   }
   const glove = KITS[kit].find((n) => /Glove|Mitt/.test(n)) ?? '';
   if (glove) for (const f of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) bones.get(`LeftHand${f}1`)?.scale.setScalar(0.01);
-  // finger scale tracks would undo the hidden glove hand, and the joints follow others
-  const clips = gltf.animations.map((c) => { const clip = c.clone(); clip.tracks = clip.tracks.filter((t) => !t.name.endsWith('.scale') && !JOINTS.some((j) => t.name.includes(j.name))); return clip; });
-  return { model, bones, meshes, glove, clips, height: look.height, wood: mats.wood };
+  return { model, bones, meshes, glove, clips: clipsOf(gltf), height: look.height, wood: mats.wood };
 }
 
 /** One of the people on the field or in the stands: his body, his clothes and gear, and his name tag. How he moves is in `Puppet`. */

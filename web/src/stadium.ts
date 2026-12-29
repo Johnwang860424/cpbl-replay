@@ -40,7 +40,7 @@ function crowdAtlas(renderer: THREE.WebGLRenderer, gltf: GLTF, px: number, fans:
   const draw = () => {
   const old = renderer.getRenderTarget(), color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha(), tm = renderer.toneMapping, sh = renderer.shadowMap.enabled;
   renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = false; renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.autoClear = false; rt.scissorTest = true;
-  people.forEach((p, c) => {
+  people.splice(0).forEach((p, c) => { // done once, and nobody keeps them after it
     p.root.visible = true;
     poses.forEach(([clip, f], r) => {
       p.pose(clip, f + c * 3); p.root.updateMatrixWorld(true);
@@ -48,7 +48,7 @@ function crowdAtlas(renderer: THREE.WebGLRenderer, gltf: GLTF, px: number, fans:
     });
     s.remove(p.root); p.dispose();
   });
-  rt.scissorTest = false; rt.viewport.set(0, 0, W, H); renderer.autoClear = true; renderer.setRenderTarget(old); renderer.setClearColor(color, alpha); renderer.toneMapping = tm; renderer.shadowMap.enabled = sh; plain.forEach((m) => m.dispose()); white.dispose();
+  rt.scissorTest = false; rt.viewport.set(0, 0, W, H); renderer.autoClear = true; renderer.setRenderTarget(old); renderer.setClearColor(color, alpha); renderer.toneMapping = tm; renderer.shadowMap.enabled = sh; plain.forEach((m) => m.dispose()); plain.clear(); white.dispose();
   };
   return { texture: rt.texture, compile, draw };
 }
@@ -162,8 +162,8 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
   assets.model.scene.traverse((o) => { const m = o as THREE.Mesh, kind = m.isMesh && (kindOf(o) ?? kindOf(o.parent)); if (kind) m.material = mats[kind]; });
 
   // --- people and seats
-  const lum = lightReader(assets); const rnd = dice(5), empty = hq ? 0.07 : 0.45; // the share of seats nobody sits in
-  const spots = seating().map((s) => ({ s, lum: lum(s), r: rnd() })), taken = spots.filter((x) => x.r > empty);
+  const rnd = dice(5), empty = hq ? 0.07 : 0.45; // the share of seats nobody sits in
+  const spots = ((lum) => seating().map((s) => ({ s, lum: lum(s), r: rnd() })))(lightReader(assets)) /* a scope of its own: the reader holds the whole picture, and what is returned below would keep that */, taken = spots.filter((x) => x.r > empty);
   const atlas = crowdAtlas(renderer, gltf, hq ? 192 : 96, fansOf(teams.kits.home, teams.kits.away)), crowd = buildCrowd(atlas.texture, taken); G.add(crowd);
   const seen = spots.filter((x) => x.r <= empty || (hq && x.s.tier === 0 && x.s.row < 5));
   const root = assets.model.scene.getObjectByName('Seat');

@@ -87,7 +87,7 @@ export class Panels {
   /** The menu keeps the result of the plate appearance on the field to itself until it has happened (`told`), and, while a card is up once the page has loaded, that of the `next` one as well. */
   private menu(told: boolean, next: PA) {
     const { pa } = this.ab, pick = $('hits'); for (const p of new Set([pa, next])) { const o = pick.querySelector(`option[value="${p.i}"]`), s = this.entry(p, told && p === pa); if (o && o.textContent !== s) o.textContent = s; }
-    for (const o of pick.querySelectorAll('option')) { const i = Number(o.value); if (i !== pa.i && i !== next.i && this.hushed.delete(i)) o.textContent = this.entry(this.game.pas[i], true); } this.hushed.add(pa.i); this.hushed.add(next.i);
+    for (const i of this.hushed) if (i !== pa.i && i !== next.i) { this.hushed.delete(i); const o = pick.querySelector(`option[value="${i}"]`); if (o) o.textContent = this.entry(this.game.pas[i], true); } this.hushed.add(pa.i); this.hushed.add(next.i);
   }
 
   private saying = 0;

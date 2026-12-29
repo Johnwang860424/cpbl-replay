@@ -27,6 +27,7 @@ export class Puppet {
   private leaned: [THREE.Bone, THREE.Matrix4][] = [];
   constructor({ model, bones, meshes, glove, clips }: Figure, readonly mirror: boolean) {
     this.model = model; this.bones = bones; this.meshes = meshes; this.glove = glove; this.hollow = model.getObjectByName(`${glove}Pocket`); this.root.add(model); if (mirror) this.root.scale.x = -1;
+    const { root } = this; root.updateMatrixWorld = (force) => { if (root.visible) THREE.Object3D.prototype.updateMatrixWorld.call(root, force); }; // three.js does it for those out of sight as well, which most of a squad is
     this.mixer = new THREE.AnimationMixer(model); for (const c of clips) { const a = this.mixer.clipAction(c); a.play(); a.weight = 0; this.actions.set(c.name, a); }
   }
 
@@ -48,12 +49,12 @@ export class Puppet {
   }
   private static roll?: THREE.Quaternion;
   /** How far his top hand turns on the bat in the frame in which it jumps. */
-  private jump() { const [was, is] = [ROLL.at, ROLL.at + 1].map((f) => { this.recorded('hit_single', f); this.begin(); return this.rot(this.bones.get('Bat')!).invert().multiply(this.rot(this.bones.get('RightHand')!)); }); return is.multiply(was.invert()); }
+  private jump() { const [was, is] = [ROLL.at, ROLL.at + 1].map((f) => { this.recorded('hit_single', f); this.begin('Bat', 'RightHand'); return this.rot(this.bones.get('Bat')!).invert().multiply(this.rot(this.bones.get('RightHand')!)); }); return is.multiply(was.invert()); }
   /** Spread the jump of his top hand over ROLL, at a frame in there: it turns about the middle of its palm, which so stays where the recording has it, on the bat until he begins to let go of it at about frame 75. */
   private rollOver(frame: number) {
     const hand = this.bones.get('RightHand')!, jump = Puppet.roll!;
     // ahead of the recording until it jumps, behind it from then on
-    const k = THREE.MathUtils.smoothstep(frame, ROLL.from, ROLL.to) - THREE.MathUtils.clamp(frame - ROLL.at, 0, 1); this.begin();
+    const k = THREE.MathUtils.smoothstep(frame, ROLL.from, ROLL.to) - THREE.MathUtils.clamp(frame - ROLL.at, 0, 1); this.begin('Bat', 'RightHandMiddle1');
     const held = this.rot(this.bones.get('Bat')!), turn = new THREE.Quaternion().slerp(k < 0 ? jump.clone().invert() : jump, Math.abs(k)).premultiply(held).multiply(held.clone().invert()), goal = turn.clone().multiply(this.rot(hand));
     const wrist = this.at(hand), palm = wrist.clone().lerp(this.at(this.bones.get('RightHandMiddle1')!), 0.85) /* as in fix_grip, build_player.py */; this.hold('Right', wrist.sub(palm).applyQuaternion(turn).add(palm).applyMatrix4(this.root.matrixWorld), goal);
   }
@@ -64,23 +65,24 @@ export class Puppet {
   loop(clip: string, t: number) { const n = this.frames(clip) - 1; return 1 + ((((t * FPS) % n) + n) % n); }
   frames(clip: string) { return Math.round(this.actions.get(clip)!.getClip().duration * FPS) + 1; }
   /** Keep hips over the root: running clips carry forward motion we drive ourselves. */
-  pinHips(amount = 1) { this.model.position.set(0, 0, 0); this.root.updateWorldMatrix(true, true); const h = this.bones.get('Hips')!; const p = this.model.worldToLocal(h.getWorldPosition(new THREE.Vector3())); this.model.position.x = -p.x * this.model.scale.x * amount; this.model.position.z = -p.z * this.model.scale.z * amount; }
+  pinHips(amount = 1) { this.model.position.set(0, 0, 0); const h = this.bones.get('Hips')!; const p = this.model.worldToLocal(h.getWorldPosition(new THREE.Vector3())); this.model.position.x = -p.x * this.model.scale.x * amount; this.model.position.z = -p.z * this.model.scale.z * amount; }
   unpin() { this.model.position.set(0, 0, 0); }
   bone(n: string) { return this.bones.get(n)!; }
   /** Where a ball sits in his glove: a point the model carries for each kind. */
-  pocket(out = new THREE.Vector3()) { this.root.updateWorldMatrix(true, true); return this.hollow!.getWorldPosition(out); }
-  bonePos(n: string, out = new THREE.Vector3()) { this.root.updateWorldMatrix(true, true); return this.bones.get(n)!.getWorldPosition(out); }
+  pocket(out = new THREE.Vector3()) { return this.hollow!.getWorldPosition(out); }
+  bonePos(n: string, out = new THREE.Vector3()) { return this.bones.get(n)!.getWorldPosition(out); }
 
   // Posing helpers work in root space, where a mirrored left-hander is an ordinary right-hander.
   private inv = new THREE.Matrix4();
-  private begin() { this.root.updateWorldMatrix(true, true); this.inv.copy(this.root.matrixWorld).invert(); }
+  /** To be called first: brings up to date where the root is, and these bones with all they hang on. Name every bone whose place is asked for after it, or it may be an old one; doing it for the whole man, at some seventy times a picture, took most of the time it took to pose him. */
+  private begin(...bones: string[]) { this.root.updateWorldMatrix(true, false); this.inv.copy(this.root.matrixWorld).invert(); for (const n of bones) this.bones.get(n)!.updateWorldMatrix(true, false); }
   private rel(o: THREE.Object3D) { return new THREE.Matrix4().multiplyMatrices(this.inv, o.matrixWorld); }
   private rot(o: THREE.Object3D) { const q = new THREE.Quaternion(); this.rel(o).decompose(new THREE.Vector3(), q, new THREE.Vector3()); return q; }
   private at(o: THREE.Object3D) { return new THREE.Vector3().setFromMatrixPosition(this.rel(o)); }
   private keep(b: THREE.Bone) { this.leaned.push([b, new THREE.Matrix4().compose(b.position, b.quaternion, b.scale)]); }
   /** Turn a bone, and all that hangs on it, by `R`. */
   private turnBy(b: THREE.Bone, R: THREE.Quaternion) { this.keep(b); const P = this.rot(b.parent!); b.quaternion.premultiply(P.clone().invert().multiply(R).multiply(P)); b.updateWorldMatrix(false, true); }
-  /** Move a bone by `M`; what hangs on it follows with the next update of the root. */
+  /** Move a bone by `M`; what hangs on it follows when its place is next asked for. */
   private moveBy(b: THREE.Bone, M: THREE.Matrix4) { this.keep(b); this.rel(b.parent!).invert().multiply(M).multiply(this.rel(b)).decompose(b.position, b.quaternion, b.scale); }
   private toLocal(p: THREE.Vector3) { return p.clone().applyMatrix4(this.inv); }
   private dirLocal(d: THREE.Vector3) { return d.clone().transformDirection(this.inv); }
@@ -88,20 +90,20 @@ export class Puppet {
   /** Bow the upper body forward and to his right from the waist, and turn it to his left (radians, in his own frame). */
   bow(forward: number, side: number, turn = 0) {
     if (Math.abs(forward) + Math.abs(side) + Math.abs(turn) < 1e-3) return;
-    this.begin(); this.turnBy(this.bones.get('Spine')!, new THREE.Quaternion().setFromEuler(new THREE.Euler(forward, turn, side)));
+    this.begin('Spine'); this.turnBy(this.bones.get('Spine')!, new THREE.Quaternion().setFromEuler(new THREE.Euler(forward, turn, side)));
   }
   /** Pull a wrist toward a world point. */
   reach(side: 'Left' | 'Right', target: THREE.Vector3, w: number) { if (w >= 0.001) this.bend(side + 'Arm', side + 'ForeArm', side + 'Hand', target, w); }
   /** Bring a wrist to a world point, with the hand turned just so in root space. */
-  private hold(side: 'Left' | 'Right', wrist: THREE.Vector3, turn: THREE.Quaternion) { this.reach(side, wrist, 1); this.begin(); this.orient(this.bones.get(side + 'Hand')!, turn, 1); }
+  private hold(side: 'Left' | 'Right', wrist: THREE.Vector3, turn: THREE.Quaternion) { this.reach(side, wrist, 1); this.begin(side + 'Hand'); this.orient(this.bones.get(side + 'Hand')!, turn, 1); }
   /** Pose his glove arm with `act`, but only `w` (0-1) of the way there from how it is now: joint by joint, so that it goes smoothly however far apart the two are. `palmDown` is for a hand with nearly half a turn to go: it always goes the same way round, or it would snap over when the other way gets shorter. */
   partly(w: number, act: () => void, palmDown = false) {
     const arm = ['LeftArm', 'LeftForeArm', 'LeftHand'].map((n) => this.bones.get(n)!), was = arm.map((b) => b.quaternion.clone()); act();
-    arm.forEach((b, i) => b.quaternion.copy(palmDown && i === 2 ? through(was[i], b.quaternion, w) : was[i].slerp(b.quaternion, w))); this.root.updateWorldMatrix(true, true);
+    arm.forEach((b, i) => b.quaternion.copy(palmDown && i === 2 ? through(was[i], b.quaternion, w) : was[i].slerp(b.quaternion, w)));
   }
   /** Put a foot (its ankle) at a world point, turned by `yaw` from where the pose has it pointing. `soft` (0-1) keeps the knee from snapping straight at full stretch. */
   place(side: 'Left' | 'Right', ankle: THREE.Vector3, yaw: number, soft = 0) {
-    this.begin(); const foot = this.bones.get(side + 'Foot')!, sole = this.rot(foot).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.mirror ? -yaw : yaw));
+    this.begin(side + 'Foot'); const foot = this.bones.get(side + 'Foot')!, sole = this.rot(foot).premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.mirror ? -yaw : yaw));
     this.bend(side + 'UpLeg', side + 'Leg', side + 'Foot', ankle, 1, soft); this.orient(foot, sole, 1);
   }
   /** How far his hips are too high for both legs to get to these ankles with the knees still bent. */
@@ -112,12 +114,12 @@ export class Puppet {
     }));
   }
   /** Let the hips down by so many metres. */
-  sink(by: number) { this.model.position.y -= by; this.root.updateWorldMatrix(true, true); }
+  sink(by: number) { this.model.position.y -= by; }
   /** Bring the hips so many metres to his right. */
-  sway(by: number) { this.model.position.x -= by; this.root.updateWorldMatrix(true, true); }
+  sway(by: number) { this.model.position.x -= by; }
   /** Two-bone IK. */
   private bend(upper: string, lower: string, end: string, target: THREE.Vector3, w: number, soft = 0) {
-    this.begin();
+    this.begin(end);
     const A = this.bones.get(upper)!, B = this.bones.get(lower)!, C = this.bones.get(end)!;
     const a = this.at(A), b = this.at(B), c = this.at(C), l1 = a.distanceTo(b), l2 = b.distanceTo(c);
     const goal = c.clone().lerp(this.toLocal(target), w), dir = goal.clone().sub(a), full = l1 + l2, far = dir.length() / full - 0.92, d = THREE.MathUtils.clamp(far > 0 ? full * (0.92 + far + (0.065 * (1 - Math.exp(-far / 0.065)) - far) * soft) : dir.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.995); goal.copy(a).addScaledVector(dir.normalize(), d);
@@ -129,7 +131,7 @@ export class Puppet {
   /** Turn the head toward a world point, within what a neck can do. `tilt` (0-1) is how far it leans with his back; at 0 he holds it upright. `cant` leans it by so many radians more, away from his glove arm. */
   look(target: THREE.Vector3, w = 1, tilt = 0, cant = 0) {
     if (w < 0.01) return;
-    this.begin();
+    this.begin('Head');
     const back = this.rot(this.bones.get('Spine2')!), chest = new THREE.Vector3(0, 0, 1).applyQuaternion(back), across = new THREE.Vector3(1, 0, 0).applyQuaternion(back), dir = this.toLocal(target).sub(this.at(this.bones.get('Head')!)).normalize();
     const cy = this.glove === 'CatcherMitt' ? Math.atan2(-across.z, across.x) /* a catcher by his shoulders: when he is bent down in his crouch, his chest points nowhere */ : Math.atan2(chest.x, chest.z); let yaw = Math.atan2(dir.x, dir.z) - cy; yaw = wrap(yaw); yaw = cy + THREE.MathUtils.clamp(yaw, -NECK.round, NECK.round);
     const goal = new THREE.Quaternion().setFromEuler(new THREE.Euler(-THREE.MathUtils.clamp(Math.asin(dir.y), -0.5, NECK.up), yaw, 0, 'YXZ'));
@@ -141,7 +143,7 @@ export class Puppet {
   private orient(b: THREE.Bone, goal: THREE.Quaternion, w: number) { this.keep(b); const now = this.rot(b), P = this.rot(b.parent!); b.quaternion.copy(P.invert().multiply(now.slerp(goal, w))); b.updateWorldMatrix(false, true); }
   /** Point a hand: palm normal and finger direction in world space. */
   palm(side: 'Left' | 'Right', normal: THREE.Vector3, fingers: THREE.Vector3, w: number) {
-    if (w < 0.001) return; this.begin(); this.orient(this.bones.get(side + 'Hand')!, this.facing(normal, fingers), w);
+    if (w < 0.001) return; this.begin(side + 'Hand'); this.orient(this.bones.get(side + 'Hand')!, this.facing(normal, fingers), w);
   }
   /** How a hand is turned, in root space, when its palm and fingers point these ways in the world. */
   private facing(normal: THREE.Vector3, fingers: THREE.Vector3) { const z = this.dirLocal(normal), f = this.dirLocal(fingers), y = f.addScaledVector(z, -f.dot(z)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(y.clone().cross(z), y, z)); }
@@ -151,7 +153,7 @@ export class Puppet {
   scoop(at: THREE.Vector3, w: number, depth?: number) {
     if (w < 0.001) return depth; const y = this.root.rotation.y, ahead = new THREE.Vector3(Math.sin(y), 0, Math.cos(y)), normal = ahead.clone().multiplyScalar(0.9).setY(0.45).normalize(), fingers = ahead.clone().multiplyScalar(0.35).setY(-0.95);
     // the hand will be turned just so, whatever the arm does: from that follows where the wrist has to be
-    this.begin(); const turn = this.facing(normal, fingers), size = new THREE.Vector3().setFromMatrixScale(this.rel(this.bones.get('LeftHand')!)).x;
+    this.begin('LeftHand'); const turn = this.facing(normal, fingers), size = new THREE.Vector3().setFromMatrixScale(this.rel(this.bones.get('LeftHand')!)).x;
     this.fingertips ??= this.reachOfGlove(new THREE.Vector3(0, -1, 0).applyQuaternion(turn.clone().invert())); // he always turns it the same way, so once is enough
     const pocket = this.hollow!.position.clone().applyQuaternion(turn).multiplyScalar(size).applyMatrix4(this.root.matrixWorld.clone().setPosition(0, 0, 0)), CLEAR = 0.004, BEHIND = 0.1;
     const wrist = new THREE.Vector3(at.x - pocket.x, this.fingertips * size + CLEAR, at.z - pocket.z).addScaledVector(ahead, -BEHIND); depth ??= this.depthFor(wrist); this.stoop(depth * w); this.partly(w, () => { this.reach('Left', wrist, 1); this.palm('Left', normal, fingers, 1); }, true); return depth;
@@ -164,7 +166,7 @@ export class Puppet {
   }
   /** Bend the knees and the back, feet where they are. */
   private stoop(k: number) {
-    if (k < 1e-3) return; const feet = SIDES.map((side) => [side, this.bonePos(side + 'Foot')] as const); this.model.position.y -= SINK * k; this.root.updateWorldMatrix(true, true);
+    if (k < 1e-3) return; const feet = SIDES.map((side) => [side, this.bonePos(side + 'Foot')] as const); this.model.position.y -= SINK * k;
     for (const [side, ankle] of feet) this.place(side, ankle, 0, 1); this.bow(BEND * k, 0);
   }
   /** How far his glove goes from the wrist in a direction, both in the hand's own space. */
@@ -177,19 +179,17 @@ export class Puppet {
   /** Tip torso + bat about the hips toward or away from the plate, and dip or stretch, keeping the grip. */
   lean(angle: number, dip = 0) {
     if (Math.abs(angle) < 1e-4 && Math.abs(dip) < 1e-4) return;
-    this.begin();
+    this.begin('Spine', 'Bat');
     const spine = this.bones.get('Spine')!, bat = this.bones.get('Bat')!, p = this.at(spine);
     const R = new THREE.Matrix4().makeTranslation(p.x, p.y + dip, p.z).multiply(new THREE.Matrix4().makeRotationZ(angle)).multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
     for (const b of [spine, bat]) this.moveBy(b, R);
-    this.root.updateWorldMatrix(true, true);
   }
   /** Reach with the bat so many metres farther from his body: bend over from the waist, and the arms do the rest, with both hands staying on it. */
   stretch(by: number) {
     if (Math.abs(by) < 1e-4) return;
-    this.begin(); const bat = this.bones.get('Bat')!, away = new THREE.Vector3(-by, 0, 0), hands = SIDES.map((side) => { const h = this.bones.get(side + 'Hand')!; return { side, at: this.at(h).add(away).applyMatrix4(this.root.matrixWorld), turn: this.rot(h) }; });
+    this.begin('LeftHand', 'RightHand', 'Bat'); const bat = this.bones.get('Bat')!, away = new THREE.Vector3(-by, 0, 0), hands = SIDES.map((side) => { const h = this.bones.get(side + 'Hand')!; return { side, at: this.at(h).add(away).applyMatrix4(this.root.matrixWorld), turn: this.rot(h) }; });
     this.moveBy(bat, new THREE.Matrix4().makeTranslation(away));
     this.bow(0, by * 2);
     for (const { side, at, turn } of hands) this.hold(side, at, turn);
-    this.root.updateWorldMatrix(true, true);
   }
 }
