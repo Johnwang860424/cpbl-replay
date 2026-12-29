@@ -19,6 +19,7 @@ test('a straight deck has its seats in straight rows, between its ends and nowhe
 test('a round deck beside it keeps to its own curve, and goes on over the seam of its closed line', () => {
   const s = of(1); assert.ok(s.length > 700, `${s.length} seats`);
   for (const { p, row } of s) { const r = Math.hypot(p.x, p.z), want = 80 + row * 0.8 + 0.5; assert.ok(r <= want + 1e-9 && r > want - 0.02, `${r} m from home in row ${row}`) /* a row is made of short straight pieces */; near(p.y, 3 + row * 0.4, 'height'); assert.ok(p.z > 0, 'only behind home'); }
+  assert.deepEqual([...new Set(s.map((x) => x.row))], [0, 1]); for (const { a } of s) { const d = (a + 360) % 360; assert.ok(d >= 91 && d <= 269, `a seat at ${d} degrees, in the part to be left free at the ends`); }
   assert.ok(s.some(({ p }) => p.x < -70) && s.some(({ p }) => p.x > 70) && s.some(({ p }) => Math.abs(p.x) < 5), 'both sides and the middle');
 });
 test('every deck has aisles of its own, square to its front and free of seats', () => {
@@ -27,6 +28,10 @@ test('every deck has aisles of its own, square to its front and free of seats', 
     for (const w of ways) { const inside = share(t, w.a); assert.ok(inside > 0 && inside < 1, `an aisle at ${w.a}`); for (const { p, row } of of(tier)) { const off = Math.abs((p.x - w.x) * w.nz - (p.z - w.z) * w.nx), beside = (p.x - w.x) * w.nx + (p.z - w.z) * w.nz > -12; if (beside) assert.ok(off >= (t.portal && w.portal && row === 0 ? 2 : 0.6), `a seat ${off} m from the middle of an aisle`); } }
   }
   assert.ok(aisles(straight).every((w) => !w.portal), 'no tunnels where the list has none'); assert.ok(aisles(round).some((w) => w.portal));
+});
+test('an aisle leaves the seats on the far side of the field alone', () => {
+  const all = { ...round, from: 0, to: 360, rows: 1 }, there = seating([all]);
+  assert.ok(aisles(all).some((w) => there.some(({ p }) => Math.abs((p.x - w.x) * w.nz - (p.z - w.z) * w.nx) < 0.3 && (p.x - w.x) * w.nx + (p.z - w.z) * w.nz < -100)), 'nobody sits straight across from any aisle');
 });
 test('a place on a deck is told as a share of the way from one end to the other, which is how its strip of light is laid out', () => {
   near(share(straight, 20), 0, 'start'); near(share(straight, 30), 0.25, 'a quarter'); near(share(straight, 60), 1, 'end');
