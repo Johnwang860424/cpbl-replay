@@ -163,7 +163,7 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
     Wall: lit('#ffffff', padding),
     Glass: new THREE.MeshBasicMaterial({ map: tile(glass, 12, 2.2), side: THREE.DoubleSide, color: '#c8c8c8' }), LED: led,
     Props: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(LEVEL, LEVEL, LEVEL), side: THREE.DoubleSide }),
-    Lamps: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 6, 6.2) }), Screen: new THREE.MeshBasicMaterial({ map: bt, color: new THREE.Color(1.15, 1.15, 1.15) }),
+    Lamps: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 6, 6.2) }), Spots: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.1, 1.05, 0.95), side: THREE.DoubleSide }), Screen: new THREE.MeshBasicMaterial({ map: bt, color: new THREE.Color(1.15, 1.15, 1.15) }),
     Net: new THREE.MeshBasicMaterial({ map: netTex, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
   };
   const kinds = Object.keys(mats).sort((x, y) => y.length - x.length), kindOf = (o: THREE.Object3D | null) => kinds.find((k) => o?.name.startsWith(k)); // the longest that fits: HallBand is more than Hall

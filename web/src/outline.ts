@@ -25,7 +25,7 @@ const CORNER = [73.9, -67.6], FOUL = [[63.3, -56.9], [56.8, -50.2], [52.4, -44.3
 const CLIMB = [[-35.5, WALL.foul], [-44.3, 2.3], [-50, 2.4], [CORNER[1], 6.2]];
 
 /**
- * The edge of the field as one closed curve: the foot of the fence and of the wall in foul ground. Stands are set behind it along its normals.
+ * The edge of the field as one closed curve: the foot of the fence and of the wall in foul ground. The decks of the outfield are set behind it along its normals; the infield's have lines of their own.
  * Angle a: 0 = centre field, +-PI/4 = foul poles, +-PI = behind home; between those it goes evenly along the wall.
  */
 const outline = (() => {
@@ -37,7 +37,7 @@ const outline = (() => {
   let pole = 0; for (let i = 0; i < M / 2; i++) { const p = pts[i].x + pts[i].z, q = pts[i + 1].x + pts[i + 1].z; if (p < 0 && q >= 0) { pole = (i + p / (p - q)) / M; break; } } // where it crosses the foul line
   return { pts, pole, M };
 })();
-/** A point of a line and the way out there, square to it: away from the field. */
+/** A point of a line and the way out there, away from the field: square to it, unless `through` was told otherwise. */
 export interface Frame { x: number; z: number; nx: number; nz: number }
 /** Base point and outward unit normal at angle a. */
 export function frame(a: number): Frame {
@@ -124,7 +124,7 @@ export interface Tier {
 export const SEAT = 0.56;
 
 // The infield has the decks of the Taipei Dome. "Photos" are the two named above: points that both show were intersected, good to about 0.3 m, and 0.5 m up in the corners. "Guessed" is what neither shows.
-/** Photos: the fronts of the four upper decks, seen from above, but for the last points behind home, from where the pictures were taken. */
+/** Photos: the fronts of the four upper decks. Their parts behind home are in neither picture: guessed, but that the pictures were taken from the front of the middle one. */
 const MID = through([[0, 36.3], [13, 34.2], [24, 30], [33.4, 23.6], [39.3, 18], [46, 8.4], [53.6, -4.2], [59.6, -15.5], [62.2, -23], [64.4, -30.4], [66.2, -43.7], [66.7, -50], [68, -56.4], [69.8, -62]], { over: 5.5, x: 1, z: -0.9 });
 const CLUB = through([[0, 43.5], [13.1, 41.9], [23.4, 37.5], [31, 32.7], [44, 24.5], [55.2, 14], [59.9, 4.7], [62.9, -1.4], [66, -8.2], [68.6, -15.4]], { over: 6, x: 1.06, z: 0 });
 const HIGH = through([[0, 52.5], [14, 51.5], [28, 48.2], [41.3, 39.5], [51, 29], [61.1, 13.5], [67.5, 3.4], [71.2, -2.3], [74.4, -8.2], [75.9, -13.6]], { over: 6, x: 1.05, z: 0 }), TOP = through([[0, 63], [20, 60], [38, 53], [51.8, 44.3], [57.1, 36.2], [65.1, 25.8], [70.8, 18], [75, 11.5]]);

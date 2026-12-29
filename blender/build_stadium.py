@@ -189,7 +189,7 @@ loft("GlassRooms", part(CLUB["ring"], ROOMS["from"], ROOMS["to"]), [(gR, zR), (g
 loft("ClubWallRooms", part(CLUB["ring"], ROOMS["from"], ROOMS["to"]), [(gR, zR + 2.6), (gR, zT)], RISE, 9)
 # the walk behind the lowest deck has a wall of its own, 8 m on (guessed); behind the others is the wall of the building, with a white band along its middle
 WALK, BAND = P["walk"], (21.6, 23.0)
-inner = lambda f: min(LOW["back"] + 8, f[5]); loft("HallLow", LOW["ring"], [(inner, WALK), (inner, MID["front"]["bottom"])], mat("hall low", "#9a948a"), 6)
+inner = lambda f: min(LOW["back"] + 8, f[5]); loft("HallLow", LOW["ring"], [(inner, WALK), (inner, MID["front"]["bottom"] + 0.2)], mat("hall low", "#9a948a"), 6)
 loft("Hall", P["hall"], [(0, MID["front"]["bottom"]), (0, BAND[0])], mat("hall", "#a9a69b"), 4)
 loft("HallBand", P["hall"], [(0, BAND[0]), (-0.3, BAND[0]), (-0.3, BAND[1]), (0, BAND[1])], mat("hall band", "#cfccc0"), 5)
 # from the ends of the upper decks to the poles it leans in over the stands, as in the photos
@@ -211,10 +211,11 @@ WINGS = []
 for s in (-1, 1):
     f = on(FIRST["ring"], s * P["wing"]); e = P["hall"][0 if s < 0 else -1]; side = (f[4] * 0.12 * s, -f[3] * 0.12 * s)      # a little off those ends, toward home
     f = [f[0], f[1] - side[0], f[2] - side[1], f[3], f[4]]; meet = (e[1] - f[1]) * f[3] + (e[2] - f[2]) * f[4]
-    line = lambda a, b, n: [[i, *(lambda p: (p.x, -p.y))(at(f, a + (b - a) * i / n)), f[4] * s, -f[3] * s] for i in range(n + 1)]
+    near, corner, far = at(f, 0.42), Vector((e[1], -e[2], 0)), at(f, SECOND["back"] + 7.5)      # by the fence, where the wall of the building ends, and behind the rim
+    line = lambda a, b, n: [[i, *(lambda p: (p.x, -p.y))(a.lerp(b, i / n)), f[4] * s, -f[3] * s] for i in range(n + 1)]
     WINGS.append((s, f, meet)); k = "l" if s < 0 else "r"
-    loft(f"WingLow{k}", line(0.42, meet, 6), [(0, 0.0), (0, WALK)], mat("wing low", "#4a4542"), 6, toward=(0, 110, 14))
-    loft(f"Wing{k}", line(meet, gC + 7.5, 24), [(0, 0.0), (0, under_roof)], mat("hall top", "#8d8a82"), 3, toward=(0, 110, 14))
+    loft(f"WingLow{k}", line(near, corner, 6), [(0, 0.0), (0, WALK)], mat("wing low", "#4a4542"), 6, toward=(0, 110, 14))
+    loft(f"Wing{k}", line(corner, far, 24), [(0, 0.0), (0, under_roof)], mat("hall top", "#8d8a82"), 3, toward=(0, 110, 14))
 print("atlas rows used", cursor, "of", ATLAS_H); assert max(cursor) < ATLAS_H
 
 # ------------------------------------------------------------------ props
@@ -380,8 +381,10 @@ for (s, f, meet), c in zip(WINGS, (P["curb"][-1], P["curb"][0])):
     patch(a, near_, far, b, CONC, up, 4, 4, "walk")
     for (z0, k0), (z1, k1) in zip(LEAN, LEAN[1:] + [(under_roof(e), LEAN[-1][1])]):      # the edge of the wall that leans in
         patch(at(e, -k0, z0), at(e, 0, z0), at(e, 0, z1), at(e, -k1, z1), mat("hall top", "#8d8a82"), Vector((0, 110, 20)), 3, 3)
-    patch(b - up * (WALK - WALL["fence"]) / 60, a - up * (WALK - WALL["fence"]) / 60, a, b, WOOD, HOME, 3, 2)
-    g0 = (at(c, 0.42) - at(end, 0)).dot(Vector((end[3], -end[4], 0))); patch(at(end, g0, 3.4), at(end, LOW["back"], 3.4), at(end, LOW["back"], WALK), at(end, g0, WALK), WOOD, HOME, 4, 2)
+    patch(b - up * (WALK - WALL["fence"]) / 60, a - up * (WALK - WALL["fence"]) / 60, a, b, mat("wall", "#6e6365"), HOME, 4, 3)
+    g0 = (at(c, 0.42) - at(end, 0)).dot(Vector((end[3], -end[4], 0))); patch(at(end, g0, 3.4), at(end, LOW["back"], 3.4), at(end, LOW["back"], WALK), at(end, g0, WALK), mat("wall", "#6e6365"), HOME, 4, 2)
+    h = Vector((0, 0, MID["front"]["bottom"] - WALK + 0.2)); on_ = far + (far - near_).normalized() * 0.3      # past the corner, so that no crack shows there
+    patch(near_, on_, on_ + h, near_ + h, mat("hall band", "#cfccc0"), HOME, 4, 3)
     rail([a, b], 1.0, (0.5,), 1); rail([b, at(f, meet, WALK)], 1.0, (0.5,), 1)
 # blue columns along the walk, between the aisles; posts on the wall behind the middle deck
 for a, b in zip(LOW["aisles"], LOW["aisles"][1:]):
@@ -475,6 +478,10 @@ for T, zb in ((FIRST, 0), (SECOND, SECOND["y"] - SECOND["rise"] - 1.4)):      # 
     for a, toward in ((GAP["from"], (0, cf, 9)), (GAP["to"], (0, cf, 9)), (FIRST["from"], HOME), (FIRST["to"], HOME)):
         cheek(T, a, 0, T["rows_n"], zb, mat("endwall far", "#39414d"), toward)
 
+p, q = (on(FIRST["ring"], GAP[k]) for k in ("from", "to")); patch(at(p, gC), at(q, gC), at(q, gC, zC), at(p, gC, zC), mat("endwall far", "#39414d"), (0, 0, 9), 12, 10)      # behind the gap, up to the rim
+for f in (p, q):      # and on its sides, under the upper deck
+    patch(at(f, gA), at(f, gC), at(f, gC, zB), at(f, gA, zB), mat("endwall far", "#39414d"), (0, cf, 9), 6, 4)
+
 # roof: panelled shell (its shape is further up), space-frame ribs, ring beams
 bm = bmesh.new(); NR, NA = 26, 96; rows = []
 for i in range(NR + 1):
@@ -532,10 +539,11 @@ for i in range(24):
     lo = bpy.data.objects.new("house", li); scene.collection.objects.link(lo); lo.matrix_world = Matrix.Translation(p + Vector((0, 0, -1.2))) @ out.to_track_quat("-Z", "Y").to_matrix().to_4x4()
     for s in (-4, 4):
         tube(M @ Vector((s, 0, 0.4)), ptr(74, a, 3.0) + (M.to_3x3() @ Vector((s, 0, 0))), 0.06, TR, 4)
-for M in SMALL:
-    tmp = bmesh.new(); bmesh.ops.create_cube(tmp, size=1); bmesh.ops.scale(tmp, vec=(0.6, 0.22, 0.04), verts=tmp.verts); tmp.transform(M)
-    me = bpy.data.meshes.new("l"); tmp.to_mesh(me); tmp.free(); lamp_bm.from_mesh(me); bpy.data.meshes.remove(me)
 lamps = obj("Lamps", lamp_bm, mat("lamp", "#ffffff"), props_=False)
+bm = bmesh.new()
+for M in SMALL:
+    bm.faces.new([bm.verts.new(M @ Vector((x, y, 0))) for x, y in ((-0.3, 0.1), (0.3, 0.1), (0.3, -0.1), (-0.3, -0.1))])
+spots = obj("Spots", bm, mat("spot", "#ffffff"), props_=False)
 
 # un-baked helpers positioned here so the web app has nothing to measure
 bm = bmesh.new(); uvl = bm.loops.layers.uv.new()
@@ -569,7 +577,7 @@ print("props", len(P_.data.polygons), "faces  t", round(time.time() - t0, 1))
 SPAN, WEST, SOUTH = GROUND["span"], GROUND["x0"], -(GROUND["z0"] + GROUND["span"])      # its side, and its corner on the third-base side behind home
 bpy.ops.mesh.primitive_plane_add(size=SPAN, location=(WEST + SPAN / 2, SOUTH + SPAN / 2, 0)); field = bpy.context.object; field.name = "FieldLight"
 field.data.materials.append(mat("fieldwhite", "#6f8a5a"))
-seat.hide_render = True; net.hide_render = True; lamps.hide_render = True; screen.hide_render = True
+seat.hide_render = True; net.hide_render = True; lamps.hide_render = spots.hide_render = True; screen.hide_render = True
 
 # ------------------------------------------------------------------ bake
 scene.render.engine = "CYCLES"
@@ -650,7 +658,7 @@ for o in list(scene.objects):
 for m in bpy.data.materials:
     for n in [n for n in m.node_tree.nodes if n.type == "TEX_IMAGE"]:
         m.node_tree.nodes.remove(n)
-for o in (seat, net, lamps, screen, *rings):
+for o in (seat, net, lamps, spots, screen, *rings):
     o.hide_render = False
 if not QUICK:
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "stadium.blend"))

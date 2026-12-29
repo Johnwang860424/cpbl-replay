@@ -1,5 +1,5 @@
 // That the stands of the infield are the ones of the Taipei Dome: as many seats as published, where two photos of November 2023 show them, none in the way of another, all inside the building.
-// Every number here comes from outside the code: published ones as src/outline.ts names their sources, the others are points that both photos show, intersected; none of these is in the lists the decks are made of.
+// Every number here comes from outside the code: published ones as src/outline.ts names their sources, the others are points that both photos show, intersected; but for the ends of three decks, none of these is in the lists the decks are made of.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aisles, clearance, DUGOUT, HALL, INFIELD, PASSAGE, seating, spans, TIERS, WALK } from './src/outline.ts';
@@ -22,13 +22,16 @@ test('the decks are where the photos show them', () => {
   // how high: the fronts, and people or seats at some places farther back, less how high those reach
   near(mid.front.bottom, 10.5, 0.4, 'front of the middle deck'); near(club.front.top, 21.2, 0.3, 'front of the club deck'); near(high.front.top, 27.6, 0.3, 'front of the first of the highest'); near(top.front.top, 34.2, 0.4, 'front of the second');
   assert.ok(of(mid).every(({ p, row }) => p.z > -55 || row < 14), 'the middle deck has fewer rows by the poles');
+  for (const t of [mid, club, high, top]) assert.ok(t.y < t.front.top && t.y > t.front.top - 0.6, `a first row at ${t.y} behind a front of ${t.front.top}`);
   near(mid.y + (mid.rows - 1) * mid.rise, 17.3, 0.6, 'last row of the middle deck'); near(WALK, 6.4, 0.3, 'the walk behind the lowest'); const last = low.y + (low.rows - 1) * low.rise; assert.ok(last < WALK && last > WALK - 0.8, `the last row of the lowest deck is at ${last}, the walk behind it at ${WALK}`);
 });
 test('the passage beside a dugout is as in the photos: where it ends, and how high the rows are there', () => {
   const g = low.g + PASSAGE.rows * low.tread, row = low.y + PASSAGE.rows * low.rise; near(row, 3.3, 0.3, 'top of its wall at the far end');
   for (const [a, p] of [[PASSAGE.from, [16, 29.9]], [PASSAGE.to, [23.3, 27]]]) { const [x, z] = at(low, a + PASSAGE.lean * g, g); assert.ok(Math.hypot(x - p[0], z - p[1]) < 1.6, `a corner at ${x}, ${z} instead of ${p}`); }
   for (const [a, p] of [[DUGOUT.from, [15.6, 15.1]], [DUGOUT.to, [32.2, -0.6]]]) { const [x, z] = at(low, a, DUGOUT.roof.from); assert.ok(Math.hypot(x - p[0], z - p[1]) < 1.6, `a corner of the roof at ${x}, ${z} instead of ${p}`); }
-  for (const { p, a, row } of of(low)) if (Math.abs(a) > PASSAGE.to && Math.abs(a) < DUGOUT.to) assert.ok(row >= 6, `a seat in the dugout at ${p.x}, ${p.z}`); 
+  const [ax, az, bx, bz] = [12.5, 13.6, 19.6, 28.4]; // along the middle of the passage
+  for (const { p } of of(low)) { const x = Math.abs(p.x), k = ((x - ax) * (bx - ax) + (p.z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2); if (k > 0 && k < 1) assert.ok(Math.hypot(ax + k * (bx - ax) - x, az + k * (bz - az) - p.z) > 2.2, `a seat in the passage at ${p.x}, ${p.z}`); }
+  for (const { p, a, row } of of(low)) if (Math.abs(a) > PASSAGE.to && Math.abs(a) < DUGOUT.to) assert.ok(row >= 6, `a seat in the dugout at ${p.x}, ${p.z}`);
 });
 test('nobody sits in the way of another deck, and there is room above every head', () => {
   const cell = (x, z) => `${Math.floor(x / ROOM)} ${Math.floor(z / ROOM)}`, map = new Map(); for (const s of seats) { const k = cell(s.p.x, s.p.z); map.get(k)?.push(s) ?? map.set(k, [s]); }
@@ -44,9 +47,10 @@ test('all of the infield sits inside the building and behind the wall of the fie
   for (const { p, tier } of seats) if (tier < INFIELD.length) { assert.ok(inside(p.x, p.z), `a seat outside at ${p.x}, ${p.z}`); assert.ok(clearance(p.x, p.z).gap < -1, `a seat at ${p.x}, ${p.z}, on the field`); }
 });
 test('every seat stands on its own row, clear of what is left out of it', () => {
+  const known = new Map(), edge = (t, row, k) => { const id = `${TIERS.indexOf(t)} ${row} ${k}`; return known.get(id) ?? known.set(id, spans(t, row, t.g + (row + k) * t.tread, 0.42)).get(id); };
   for (const { p, a, tier, row } of seats) {
     const t = TIERS[tier]; near(p.y, t.y + row * t.rise, 1e-9, 'its height');
-    for (const g of [t.g + row * t.tread, t.g + (row + 1) * t.tread]) assert.ok(spans(t, row, g, 0.42).some(([from, to]) => a > from && a < to), `nothing under the seat at ${p.x}, ${p.z}`);
+    for (const k of [0, 1]) assert.ok(edge(t, row, k).some(([from, to]) => a > from && a < to), `nothing under the seat at ${p.x}, ${p.z}`);
   }
   for (const t of INFIELD) { const ways = aisles(t); assert.ok(ways.length > 10); ways.forEach((w, i) => near(w.a, -ways[ways.length - 1 - i].a, 1e-6, 'aisles left and right')); }
 });
