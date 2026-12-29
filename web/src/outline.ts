@@ -73,7 +73,7 @@ export interface Tier {
   /** The rows that the tunnels of every third aisle take up, and half the width of a tunnel. */
   portal?: { row0: number; row1: number; half: number };
 }
-/** Metres: how deep a row is in the decks of this dome (plan.ts goes by it for home runs, which come down in the lowest one), and how much of a row a seat takes. */
+/** Metres: how deep a row is in the decks of this dome (plan.ts goes by it for home runs that come down in the lowest one), and how much of a row a seat takes. */
 export const TREAD = 0.92, SEAT = 0.56;
 const BOWL = { line: EDGE, from: EYE, to: 2 * Math.PI - EYE, free: { seats: 0.012, aisles: 0.03 }, tread: TREAD };
 export const TIERS: Tier[] = [{ ...BOWL, g: 1.2, y: 2.5, rows: 24, rise: 0.42, portal: { row0: 12, row1: 16, half: 1.35 } }, { ...BOWL, g: 20.3, y: 17.4, rows: 22, rise: 0.56 }];
