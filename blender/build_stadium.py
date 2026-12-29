@@ -196,9 +196,9 @@ loft("GlassRooms", part(CLUB["ring"], ROOMS["from"], ROOMS["to"]), [(gR, zR), (g
 loft("ClubWallRooms", part(CLUB["ring"], ROOMS["from"], ROOMS["to"]), [(gR, zR + ROOMS["glass"]), (gR, zT)], RISE, 9)
 # the walk behind the lowest deck has a wall of its own; behind the others is the wall of the building, with a white band along its middle
 WALK, BAND = P["walk"]["high"], P["face"]["band"]
-WHITE_WALL, GREY = mat("hall band", "#cfccc0"), mat("hall top", "#8d8a82")
+WHITE_WALL, GREY = mat("hall band", "#cfccc0"), mat("hall top", "#706d67")
 inner = lambda f: min(LOW["back"] + P["walk"]["deep"], f[5]); loft("HallLow", LOW["ring"], [(inner, WALK), (inner, MID["front"]["bottom"] + 0.2)], mat("hall low", "#9a948a"), 6)
-loft("Hall", P["hall"], [(0, MID["front"]["bottom"]), (0, BAND[0])], mat("hall", "#a9a69b"), 4)
+loft("Hall", P["hall"], [(0, MID["front"]["bottom"]), (0, BAND[0] + 0.1)], mat("hall", "#a9a69b"), 4)
 loft("HallBand", P["hall"], [(0, BAND[0]), (-0.3, BAND[0]), (-0.3, BAND[1]), (0, BAND[1])], WHITE_WALL, 5)
 # the lowest deck of the outfield: from the cap of the fence down to its first row, and behind its rows the walk goes on, back to the wall of the building. Where vehicles come in there are no rows, only the back of the fence
 GAP = next(h for h in LOW_OUT["holes"] if h.get("once")); CAP_Z = WALL["fence"] + CAP
@@ -232,7 +232,7 @@ def face(name, pts, z0, z1, **facing):
         n = max(1, round((q - p).length / 2)); line += [p.lerp(q, i / n) for i in range(n)]
     for i, p in enumerate(line + [pts[-1]]):
         ring_.append([i, p.x, -p.y, 0, 0, 0])
-    return loft(name, ring_, [(0, z0), (0, z1)], mat("tower", "#d2cdbd"), 3, 0 if cursor[0] < cursor[1] else 1, **facing)
+    return loft(name, ring_, [(0, z0), (0, z1)], mat("tower", "#aea99c"), 3, 0 if cursor[0] < cursor[1] else 1, **facing)
 
 
 for s in (-1, 1):
