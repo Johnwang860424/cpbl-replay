@@ -35,8 +35,10 @@ const outline = (() => {
   let pole = 0, best = 1e9; for (let i = 0; i < M / 2; i++) { const d = Math.hypot(pts[i].x - FENCE.line * S, pts[i].z + FENCE.line * S); if (d < best) { best = d; pole = i / M; } }
   return { pts, pole, M };
 })();
+/** A point of a line and the way out there, square to it: away from the field. */
+export interface Frame { x: number; z: number; nx: number; nz: number }
 /** Base point and outward unit normal at angle a. */
-export function frame(a: number) {
+export function frame(a: number): Frame {
   a = Math.atan2(Math.sin(a), Math.cos(a));
   const { pts, pole, M } = outline, t = Math.abs(a) <= Q ? (Math.abs(a) / Q) * pole : pole + ((Math.abs(a) - Q) / (Math.PI - Q)) * (0.5 - pole);
   const f = t * M, i = Math.floor(f), get = (k: number) => pts[((k % M) + M) % M];
@@ -49,40 +51,64 @@ export function clearance(x: number, z: number) {
   const d = pts[(i + 1) % M].clone().sub(pts[(i + M - 1) % M]).normalize(), out = new THREE.Vector3(d.z, 0, -d.x);
   return { gap: (pts[i].x - x) * out.x + (pts[i].z - z) * out.z, out };
 }
-export function edge(a: number, grow = 0, y = 0) { const f = frame(a); return new THREE.Vector3(f.x + f.nx * grow, y, f.z + f.nz * grow); }
+const out = (f: Frame, grow: number, y = 0) => new THREE.Vector3(f.x + f.nx * grow, y, f.z + f.nz * grow);
+export function edge(a: number, grow = 0, y = 0) { return out(frame(a), grow, y); }
 
-export interface Tier { g: number; y: number; rows: number; rise: number }
-export const TREAD = 0.92, SEAT = 0.56;
-export const TIERS: Tier[] = [{ g: 1.2, y: 2.5, rows: 24, rise: 0.42 }, { g: 20.3, y: 17.4, rows: 22, rise: 0.56 }];
+/** What a deck of the stands runs along: `at` gives its point for every place from `start` to `end`, in whatever measure suits the line. A closed one goes on over its end. */
+export interface Line { start: number; end: number; closed: boolean; at(a: number): Frame }
+/** The edge of the field itself, by the angle a of `frame`. */
+export const EDGE: Line = { start: -Math.PI, end: Math.PI, closed: true, at: frame };
+
 /** Half-width of the seatless batter's-eye gap in centre field, radians. */
 export const EYE = 0.115;
-export const PORTAL = { row0: 12, row1: 16, half: 1.35 };
-
-/** How far behind the wall the line is along which the aisles are spaced, and half the width of an aisle. */
-export const AISLE = { back: 10, half: 0.6 };
-/** Aisle bearings, about every 12 m; every third one in the lower deck has a tunnel. */
-export function aisles() {
-  const out: { a: number; x: number; z: number; nx: number; nz: number; portal: boolean }[] = []; let run = 5;
-  for (let i = 1; i <= 800; i++) { const a = -Math.PI + (i / 400) * Math.PI, b = a - Math.PI / 400; if (a > Math.PI) break; run += edge(b, AISLE.back).distanceTo(edge(a, AISLE.back)); if (run > 12 && Math.abs(a) > EYE + 0.03) { run = 0; const f = frame(a), q = edge(a, AISLE.back); out.push({ a, x: q.x, z: q.z, nx: f.nx, nz: f.nz, portal: out.length % 3 === 1 }); } }
-  return out;
+/** One deck of the stands. Everything on it follows from here: seats, steps, aisles, tunnels, rails and its strip of the baked light. */
+export interface Tier {
+  /** What its front runs along, and between which places: on a closed line `to` may lie past the end of it. */
+  line: Line; from: number; to: number;
+  /** How far inside its ends the seats and the aisles stop, in the measure of the line. */
+  free: { seats: number; aisles: number };
+  /** Metres: how far behind the line its front is, how high its first row is, how deep a row is and how much higher the next one. */
+  g: number; y: number; rows: number; tread: number; rise: number;
+  /** The rows that the tunnels of every third aisle take up, and half the width of a tunnel. */
+  portal?: { row0: number; row1: number; half: number };
 }
+export const TREAD = 0.92, SEAT = 0.56;
+const BOWL = { line: EDGE, from: EYE, to: 2 * Math.PI - EYE, free: { seats: 0.012, aisles: 0.03 }, tread: TREAD };
+export const TIERS: Tier[] = [{ ...BOWL, g: 1.2, y: 2.5, rows: 24, rise: 0.42, portal: { row0: 12, row1: 16, half: 1.35 } }, { ...BOWL, g: 20.3, y: 17.4, rows: 22, rise: 0.56 }];
+/** A place on the line of a deck, told so that it lies between its ends if the deck goes there. */
+const onto = (t: Tier, a: number) => (t.line.closed && a < t.from ? a + t.line.end - t.line.start : a);
+const within = (t: Tier, a: number, free: number) => { const b = onto(t, a); return b >= t.from + free && b <= t.to - free; };
+/** How far along a deck a place on its line is: 0 at one end, 1 at the other. */
+export function share(t: Tier, a: number) { return (onto(t, a) - t.from) / (t.to - t.from); }
+
+/** How far behind the line of a deck its aisles are spaced, and half the width of an aisle. */
+export const AISLE = { back: 10, half: 0.6 };
+export interface Aisle extends Frame { a: number; portal: boolean }
+/** The aisles of a deck, about every 12 m: where each crosses the line they are spaced along, and the way up it. Every third one has a tunnel, if the deck has any. */
+export function aisles(t: Tier): Aisle[] {
+  const ways: Aisle[] = [], { start, end, at } = t.line, N = 800; let run = 5, before = out(at(start), AISLE.back);
+  for (let i = 1; i <= N; i++) { const a = start + (i / N) * (end - start), f = at(a), q = out(f, AISLE.back); run += before.distanceTo(q); before = q; if (run > 12 && within(t, a, t.free.aisles)) { run = 0; ways.push({ a, x: q.x, z: q.z, nx: f.nx, nz: f.nz, portal: !!t.portal && ways.length % 3 === 1 }); } }
+  return ways;
+}
+/** `a` is the place on the line of its deck, `tier` which deck of the list that is. */
 export interface SeatSpot { p: THREE.Vector3; a: number; tier: number; row: number }
-export function seating(): SeatSpot[] {
-  const ways = aisles(), out: SeatSpot[] = [], N = 240;
-  TIERS.forEach((t, tier) => {
+export function seating(tiers = TIERS): SeatSpot[] {
+  const spots: SeatSpot[] = [], N = 240;
+  tiers.forEach((t, tier) => {
+    const ways = aisles(t), { start, end, at } = t.line, step = (end - start) / N, pieces = Array.from({ length: N }, (_, i) => { const a0 = start + (i / N) * (end - start); return { a0, from: at(a0), to: at(a0 + step) }; });
     for (let row = 0; row < t.rows; row++) {
-      let carry = 0; const g = t.g + row * TREAD + 0.5, y = t.y + row * t.rise;
-      for (let i = 0; i < N; i++) {
-        const a0 = -Math.PI + (i / N) * 2 * Math.PI, a1 = a0 + (2 * Math.PI) / N, p = edge(a0, g, y), q = edge(a1, g, y), L = p.distanceTo(q); let d = carry;
+      let carry = 0; const g = t.g + row * t.tread + 0.5, y = t.y + row * t.rise, tunnel = t.portal && row >= t.portal.row0 && row <= t.portal.row1 ? t.portal.half + 0.25 : 0;
+      for (const { a0, from, to } of pieces) {
+        const p = out(from, g, y), q = out(to, g, y), L = p.distanceTo(q); let d = carry;
         for (; d < L; d += SEAT) {
-          const a = a0 + ((a1 - a0) * d) / L; if (Math.abs(a) < EYE + 0.012) continue;
+          const a = a0 + (step * d) / L; if (!within(t, a, t.free.seats)) continue;
           const c = p.clone().lerp(q, d / L);
-          if (ways.some((w) => { if (Math.abs(w.a - a) > 0.25) return false; const off = Math.abs((c.x - w.x) * w.nz - (c.z - w.z) * w.nx); return off < AISLE.half || (w.portal && tier === 0 && row >= PORTAL.row0 && row <= PORTAL.row1 && off < PORTAL.half + 0.25); })) continue;
-          out.push({ p: c, a, tier, row });
+          if (ways.some((w) => { const x = c.x - w.x, z = c.z - w.z, off = Math.abs(x * w.nz - z * w.nx); return off < Math.max(AISLE.half, w.portal ? tunnel : 0) && x * w.nx + z * w.nz > -AISLE.back; /* not the far side of the field */ })) continue;
+          spots.push({ p: c, a, tier, row });
         }
         carry = d - L;
       }
     }
   });
-  return out;
+  return spots;
 }

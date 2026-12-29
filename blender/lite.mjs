@@ -18,7 +18,7 @@ async function lighten(src, out, want, drop, tidy) {
   for (const n of root.listNodes()) if (drop.includes(n.getName())) { n.getMesh()?.dispose(); n.dispose(); }
   await doc.transform(F.weld());
   for (const n of root.listNodes()) {
-    const m = n.getMesh(); if (!m) continue; if (/Glove|Mitt/.test(n.getName())) /* without their laces: thinned out, they turn to splinters */ for (const p of m.listPrimitives()) sift(p, (t) => t > 200, 1e5) /* a lace has 100 at most, the smallest part of a web 300 */; const k = want[n.getName()] ?? want['*'], t = tris(m), ratio = Math.min(1, k <= 1 ? k : k / t); a += t;
+    const m = n.getMesh(); if (!m) continue; if (/Glove|Mitt/.test(n.getName())) /* without their laces: thinned out, they turn to splinters */ for (const p of m.listPrimitives()) sift(p, (t) => t > 200, 1e5) /* a lace has 100 at most, the smallest part of a web 300 */; const k = want[n.getName()] ?? want[n.getName().replace(/\d+$/, '')] ?? want['*'], t = tris(m), ratio = Math.min(1, k <= 1 ? k : k / t); a += t;
     if (ratio < 1) for (const p of m.listPrimitives()) if (want.shaded?.includes(n.getName())) simplifyShaded(p, ratio, 0.05); else F.simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio, error: want.error ?? 0.02, lockBorder: false }); b += tris(m); console.log('  ', n.getName(), t, '->', tris(m));
   }
   await tidy?.(doc); await doc.transform(F.prune({ keepAttributes: true, keepLeaves: true /* the pockets of the gloves */ }), F.dedup({ propertyTypes: ['Accessor', 'Mesh', 'Texture'] }), /* materials that look alike still mean different cloth */ F.reorder({ encoder: MeshoptEncoder }), F.quantize(), F.meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
@@ -47,9 +47,9 @@ await lighten('../assets/build/c.glb', 'public/models/player-lite.glb',
     for (const m of doc.getRoot().listMaterials()) { m.setNormalTexture(null); if (/^(hide |cap$)/.test(m.getName())) m.setBaseColorTexture(null); m.setMetallicRoughnessTexture(null); m.setOcclusionTexture(null); m.getExtension('KHR_materials_specular')?.dispose(); }
     for (const t of doc.getRoot().listTextures()) { const img = t.getImage(), s = sharp(img), { width } = await s.metadata(); if (width > 512) t.setImage(new Uint8Array(await s.resize(512).webp({ quality: 84 }).toBuffer())).setMimeType('image/webp'); }
   });
-await lighten('../assets/build/stadium/a.glb', 'public/models/stadium-lite.glb', { Props: 1, Bowl0: 0.45, Bowl1: 0.45, '*': 1, error: 0.003 }, [], (doc) => {
+await lighten('../assets/build/stadium/a.glb', 'public/models/stadium-lite.glb', { Props: 1, Bowl: 0.45 /* every deck: Bowl0, Bowl1, ... */, '*': 1, error: 0.003 }, [], (doc) => {
   // the roof keeps its main trusses and loses the lacing between them: thousands of thin bars nobody sees on a phone
   for (const n of doc.getRoot().listNodes()) if (n.getName() === 'Props') for (const p of n.getMesh().listPrimitives()) if (p.getMaterial()?.getName() === 'truss') sift(p, (t) => t > 12);
   for (const n of doc.getRoot().listNodes()) if (n.getName() === 'Props') { const m = n.getMesh(), ps = m.listPrimitives(), one = ps[0].getMaterial(); ps.forEach((p) => p.setMaterial(one)); const all = F.joinPrimitives(ps); ps.forEach((p) => p.dispose()); m.addPrimitive(all); } // they share one material on the page
-  for (const n of doc.getRoot().listNodes()) if (/^(Props|Bowl[01])$/.test(n.getName())) wedges(doc, n, 8);
+  for (const n of doc.getRoot().listNodes()) if (/^(Props|Bowl\d+)$/.test(n.getName())) wedges(doc, n, 8);
 });

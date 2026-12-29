@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MOUND_Z } from './diamond';
-import { EYE, fenceR, RIBBON, seating, WALL, type SeatSpot } from './outline';
+import { fenceR, RIBBON, seating, share, TIERS, WALL, type SeatSpot } from './outline';
 import { canvasTex, FONT } from './lettering';
 import { dice } from './maths';
 import { Player, type Team } from './player';
@@ -105,9 +105,8 @@ export async function loadStadium(gltf: GLTFLoader, file: string, progress?: (e:
 function lightReader({ light, meta }: StadiumAssets) {
   const img = light.image as HTMLImageElement, cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
   const g = cv.getContext('2d', { willReadFrequently: true })!; g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, cv.width, cv.height).data;
-  const span = 2 * Math.PI - 2 * EYE;
   return (s: SeatSpot) => {
-    const u = meta.pad + (1 - 2 * meta.pad) * (((s.a < 0 ? s.a + 2 * Math.PI : s.a) - EYE) / span), [v0, v1] = meta.bowl[s.tier][2 * s.row + 1];
+    const u = meta.pad + (1 - 2 * meta.pad) * share(TIERS[s.tier], s.a), [v0, v1] = meta.bowl[s.tier][2 * s.row + 1];
     const x = Math.min(cv.width - 1, Math.floor(u * cv.width)), y = Math.floor((1 - (v0 + v1) / 2) * cv.height);
     return Math.pow(d[(y * cv.width + x) * 4] / 255, 2.2) * 2;
   };

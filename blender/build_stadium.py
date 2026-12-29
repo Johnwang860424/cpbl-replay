@@ -15,7 +15,7 @@ P = json.load(open(PLAN))
 t0 = time.time()
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
-TIERS, TREAD, POR = P["tiers"], P["tread"], P["portal"]
+TIERS = P["tiers"]      # the decks of the stands, each with the line it runs along ("ring") and its own aisles
 WALL, GROUND = P["wall"], P["ground"]
 
 
@@ -97,10 +97,10 @@ LEDGE = TIERS[0]["y"] - 0.9      # how high the front of the lower deck starts, 
 for t, T in enumerate(TIERS):
     prof = [(T["g"], LEDGE if t == 0 else T["y"] - T["rise"])]
     for r in range(T["rows"]):
-        g, z = T["g"] + r * TREAD, T["y"] + r * T["rise"]
-        prof += [(g, z), (g + TREAD, z)]
-    loft(f"Bowl{t}", P["bowl"], prof, CONC, 9)
-end = [(T["g"] + T["rows"] * TREAD, T["y"] + (T["rows"] - 1) * T["rise"]) for T in TIERS]
+        g, z = T["g"] + r * T["tread"], T["y"] + r * T["rise"]
+        prof += [(g, z), (g + T["tread"], z)]
+    loft(f"Bowl{t}", T["ring"], prof, CONC, 9)
+end = [(T["g"] + T["rows"] * T["tread"], T["y"] + (T["rows"] - 1) * T["rise"]) for T in TIERS]
 # walls
 loft("WallOF", P["fence"], [(0, 0.0), (0, WALL["fence"])], mat("wall", "#17386b"), 16)
 loft("WallFoul", P["foul"], [(0, 0.0), (0, WALL["foul"])], mat("wall", "#17386b"), 16)
@@ -109,13 +109,14 @@ loft("CapOF", P["fence"], [(-0.05, WALL["fence"] - 0.08), (-0.05, WALL["fence"] 
 loft("CapFoul", P["foul"], [(-0.05, WALL["foul"] - 0.08), (-0.05, WALL["foul"] + CAP), (0.42, WALL["foul"] + CAP)], mat("cap", "#e2aa10"), 14)
 loft("LedgeOF", P["fence"], [(0.42, WALL["fence"] + CAP), (TIERS[0]["g"], TIERS[0]["y"])], CONC, 9)
 loft("LedgeFoul", P["foul"], [(0.42, WALL["foul"] + CAP), (TIERS[0]["g"], LEDGE)], CONC, 9)
-# club level between the decks: back wall, glazing, LED band, underside of the upper deck
+# club level between the decks: back wall, glazing, LED band, underside of the upper deck. This dome has two decks, which run along the same line
+LOW, HIGH = (T["ring"] for T in TIERS)
 gA, zA = end[0]; gB = TIERS[1]["g"]; zB = TIERS[1]["y"] - TIERS[1]["rise"]
-loft("ClubWall", P["bowl"], [(gA, zA), (gA, zA + 1.0)], RISE, 9)
-loft("Glass", P["bowl"], [(gA, zA + 1.0), (gA, zB - 1.1)], mat("glass", "#26384c"), 9)
-loft("Soffit", P["bowl"], [(gA, zB - 1.1), (gB, zB - 0.1 - P["ribbon"])], mat("soffit", "#2b313b"), 9)
-loft("LED", P["bowl"], [(gB, zB - 0.1 - P["ribbon"]), (gB, zB - 0.1)], mat("led", "#0d1b3a", 0.35), 9)
-loft("LEDCap", P["bowl"], [(gB, zB - 0.1), (gB, TIERS[1]["y"])], RISE, 9)
+loft("ClubWall", LOW, [(gA, zA), (gA, zA + 1.0)], RISE, 9)
+loft("Glass", LOW, [(gA, zA + 1.0), (gA, zB - 1.1)], mat("glass", "#26384c"), 9)
+loft("Soffit", LOW, [(gA, zB - 1.1), (gB, zB - 0.1 - P["ribbon"])], mat("soffit", "#2b313b"), 9)
+loft("LED", HIGH, [(gB, zB - 0.1 - P["ribbon"]), (gB, zB - 0.1)], mat("led", "#0d1b3a", 0.35), 9)
+loft("LEDCap", HIGH, [(gB, zB - 0.1), (gB, TIERS[1]["y"])], RISE, 9)
 gC, zC = end[1]
 loft("Rim", P["full"], [(gC, zC - 1.5), (gC, zC + 3.2), (gC + 3.5, zC + 3.2), (gC + 7, zC + 18)], mat("rim", "#2a303a"), 6)
 print("atlas rows used", cursor, "of", ATLAS_H); assert cursor < ATLAS_H
@@ -184,36 +185,37 @@ STEEL, DARK = mat("steel", "#aeb6c2"), mat("dark", "#1b2029")
 STEP, YEL = mat("step", "#7d8694"), mat("yellow", "#e8b818")
 
 # aisle stairs (two steps per row), handrails and tunnels
-for w in P["aisles"]:
-    n = Vector((w["nx"], -w["nz"], 0)); side = Vector((n.y, -n.x, 0)); o0 = Vector((w["x"], -w["z"], 0)) - n * P["aisle"]["back"]
-    M3 = Matrix((side, n, Vector((0, 0, 1)))).transposed().to_4x4()
-    for t, T in enumerate(TIERS):
+for T in TIERS:
+    tread, POR = T["tread"], T.get("portal")
+    for w in T["aisles"]:
+        n = Vector((w["nx"], -w["nz"], 0)); side = Vector((n.y, -n.x, 0)); o0 = Vector((w["x"], -w["z"], 0)) - n * P["aisle"]["back"]
+        M3 = Matrix((side, n, Vector((0, 0, 1)))).transposed().to_4x4()
         for r in range(T["rows"] - 1):
-            if t == 0 and w["portal"] and POR["row0"] <= r <= POR["row1"]:
+            if w["portal"] and POR["row0"] <= r <= POR["row1"]:
                 continue
             z = T["y"] + r * T["rise"]
-            c = o0 + n * (T["g"] + (r + 1) * TREAD - 0.27) + Vector((0, 0, z + T["rise"] / 4 + 0.015))   # clear of the riser: touching corners bake black
+            c = o0 + n * (T["g"] + (r + 1) * tread - 0.27) + Vector((0, 0, z + T["rise"] / 4 + 0.015))   # clear of the riser: touching corners bake black
             box((1.05, 0.46, T["rise"] / 2), Matrix.Translation(c) @ M3, STEP)
             box((1.05, 0.05, 0.012), Matrix.Translation(c + n * -0.2 + Vector((0, 0, T["rise"] / 4 + 0.004))) @ M3, YEL)
         for r in range(1, T["rows"] - 2, 4):
-            if t == 0 and w["portal"] and POR["row0"] - 4 <= r <= POR["row1"]:
+            if w["portal"] and POR["row0"] - 4 <= r <= POR["row1"]:
                 continue
-            a = o0 + n * (T["g"] + r * TREAD + 0.4) + Vector((0, 0, T["y"] + r * T["rise"])); b = a + n * TREAD * 2 + Vector((0, 0, T["rise"] * 2))
+            a = o0 + n * (T["g"] + r * tread + 0.4) + Vector((0, 0, T["y"] + r * T["rise"])); b = a + n * tread * 2 + Vector((0, 0, T["rise"] * 2))
             up = Vector((0, 0, 0.92))
             tube(a, a + up, 0.022, STEEL, 5); tube(b, b + up, 0.022, STEEL, 5); tube(a + up, b + up, 0.026, STEEL, 5)
-    if w["portal"]:
-        T = TIERS[0]; r0, r1 = POR["row0"], POR["row1"]
-        z = T["y"] + r0 * T["rise"]; depth = (r1 - r0 + 1) * TREAD; h = 2.35; hw = POR["half"]
-        c = o0 + n * (T["g"] + r0 * TREAD + depth / 2)
-        for s in (-1, 1):
-            box((0.18, depth, h), Matrix.Translation(c + side * s * hw + Vector((0, 0, z + h / 2))) @ M3, mat("portal", "#6c7480"), cuts=3)
-        box((hw * 2 + 0.2, depth, 0.2), Matrix.Translation(c + Vector((0, 0, z + h))) @ M3, mat("portal", "#6c7480"), cuts=3)
-        box((hw * 2, 0.1, h), Matrix.Translation(c + n * (depth / 2 - 0.1) + Vector((0, 0, z + h / 2))) @ M3, DARK)
-        box((hw * 2, depth, 0.08), Matrix.Translation(c + Vector((0, 0, z + 0.02))) @ M3, CONC, cuts=3)
-        box((1.2, 0.05, 0.36), Matrix.Translation(c - n * (depth / 2 + 0.03) + Vector((0, 0, z + h - 0.32))) @ M3, mat("exit", "#1f8f4e", 1.2))
+        if w["portal"]:
+            r0, r1 = POR["row0"], POR["row1"]
+            z = T["y"] + r0 * T["rise"]; depth = (r1 - r0 + 1) * tread; h = 2.35; hw = POR["half"]
+            c = o0 + n * (T["g"] + r0 * tread + depth / 2)
+            for s in (-1, 1):
+                box((0.18, depth, h), Matrix.Translation(c + side * s * hw + Vector((0, 0, z + h / 2))) @ M3, mat("portal", "#6c7480"), cuts=3)
+            box((hw * 2 + 0.2, depth, 0.2), Matrix.Translation(c + Vector((0, 0, z + h))) @ M3, mat("portal", "#6c7480"), cuts=3)
+            box((hw * 2, 0.1, h), Matrix.Translation(c + n * (depth / 2 - 0.1) + Vector((0, 0, z + h / 2))) @ M3, DARK)
+            box((hw * 2, depth, 0.08), Matrix.Translation(c + Vector((0, 0, z + 0.02))) @ M3, CONC, cuts=3)
+            box((1.2, 0.05, 0.36), Matrix.Translation(c - n * (depth / 2 + 0.03) + Vector((0, 0, z + h - 0.32))) @ M3, mat("exit", "#1f8f4e", 1.2))
 
-# front rails of both decks
-for ring, g, z, h in ((P["foul"], 1.0, LEDGE, 0.85), (P["bowl"], TIERS[1]["g"] + 0.12, TIERS[1]["y"], 0.95)):
+# front rails: the lowest deck has its own on the ledge in foul ground, the others on their first row
+for ring, g, z, h in [(P["foul"], 1.0, LEDGE, 0.85)] + [(T["ring"], T["g"] + 0.12, T["y"], 0.95) for T in TIERS[1:]]:
     for i in range(0, len(ring) - 1):
         a, b = at(ring[i], g, z + h), at(ring[i + 1], g, z + h)
         tube(a, b, 0.028, STEEL, 5)
@@ -278,12 +280,13 @@ for z in (17.05, 33.35):
 for x in (-24.5, 24.5):                                              # speaker stacks
     for i in range(6):
         box((3.0, 1.5, 1.7), Matrix.Translation((x, SY + 0.8 - 0.12 * i, 20 + i * 1.9)) @ Matrix.Rotation(0.05 * (5 - i), 4, "X"), DARK, cuts=2)
-for f in (P["bowl"][0], P["bowl"][-1]):
-    for t, T in enumerate(TIERS):
-        bm = bmesh.new(); zb = 0 if t == 0 else zB - 1.4
+for t, T in enumerate(TIERS):
+    zb = 0 if t == 0 else T["y"] - T["rise"] - 1.4      # the lowest deck stands on the ground, the others end a little under their front
+    for f in (T["ring"][0], T["ring"][-1]):
+        bm = bmesh.new()
         for r in range(T["rows"]):
-            g = T["g"] + r * TREAD; z = T["y"] + r * T["rise"]
-            vs = [bm.verts.new(at(f, gg, zz)) for gg, zz in ((g, zb), (g + TREAD, zb), (g + TREAD, z), (g, z))]
+            g = T["g"] + r * T["tread"]; z = T["y"] + r * T["rise"]
+            vs = [bm.verts.new(at(f, gg, zz)) for gg, zz in ((g, zb), (g + T["tread"], zb), (g + T["tread"], z), (g, z))]
             bm.faces.new(vs)
         obj("endwall", bm, mat("endwall", "#39414d"))
 
@@ -446,7 +449,7 @@ def save(name, arr):
 
 os.makedirs(OUT, exist_ok=True)
 save("light", A); save("fieldlight", F)
-json.dump({"bowl": [CHARTS["Bowl0"], CHARTS["Bowl1"]], "len": {o.name: o["len"] for o in rings}, "pad": 4 / ATLAS_W}, open(os.path.join(OUT, "stadium.json"), "w"))
+json.dump({"bowl": [CHARTS[f"Bowl{t}"] for t in range(len(TIERS))], "len": {o.name: o["len"] for o in rings}, "pad": 4 / ATLAS_W}, open(os.path.join(OUT, "stadium.json"), "w"))
 bpy.data.objects.remove(field)
 for o in list(scene.objects):
     if o.type == "LIGHT":
