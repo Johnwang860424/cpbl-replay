@@ -37,9 +37,9 @@ if (!/^\d{1,5}$/.test(PORT) || PORT > 65535) stop(`PORT has to be a number from 
 let commit; try { commit = execFileSync('git', ['rev-parse', '--verify', '--quiet', '--end-of-options', `${name}^{commit}`], { cwd: HERE, encoding: 'utf8' }).trim(); } catch { stop(`there is no commit called ${name}.`); }
 const served = { old: new Map(), new: new Map() }, checks = new Set(); let rebuilding = true; // until both are there for the first time
 /** Whether the old version has the models it was made for. */
-let own = false;
+let ownModels = false;
 /** A file of a version. The old one gets the games it does not have from the new one, and its models if it has not its own. */
-const find = (side, path) => (side === 'old' && path.startsWith('models/') && !own ? served.new.get(path) : served[side].get(path) ?? (path.startsWith('games/') ? served.new.get(path) : undefined));
+const find = (side, path) => (side === 'old' && path.startsWith('models/') && !ownModels ? served.new.get(path) : served[side].get(path) ?? (path.startsWith('games/') ? served.new.get(path) : undefined));
 const packagesFit = (who, dir) => { const p = otherPackages(dir); if (p.length) throw new Error(`${who} needs other packages than the ones installed here (${firstFew(p)}), so the two cannot be built alike. Run "npm install" if yours are out of date; otherwise compare with a commit that uses the same ones.`); };
 const modelsAreHere = (names) => { const gone = [...new Set(names)].filter((n) => !existsSync(join(HERE, 'public/models', n))); if (gone.length) throw new Error(`Models are missing here (${firstFew(gone)}). Get them with "npm run models" first.`); };
 
@@ -85,8 +85,8 @@ await new Promise((done) => server.once('error', (e) => stop(e.code === 'EADDRIN
 const AT = `http://127.0.0.1:${server.address().port}`;
 const locked = lock();
 try {
-  const { web, tidy, own: has } = checkout(commit), out = join(web, '../../new'); packagesFit(name, web); packagesFit('The working folder', HERE);
-  own = has; const models = own ? [] : otherModels(web); modelsAreHere([...models, ...otherModels(HERE)]);
+  const { web, tidy, own } = checkout(commit), out = join(web, '../../new'); packagesFit(name, web); packagesFit('The working folder', HERE);
+  ownModels = own; const models = own ? [] : otherModels(web); modelsAreHere([...models, ...otherModels(HERE)]);
   if (models.length) console.log(`compare: ${name} was made for other models than the ones here (${firstFew(models)}). Both versions get the ones here, so what the models changed does not show.`);
   console.log(`compare: building ${name} (${commit.slice(0, 7)}) and the working folder…`);
   const texts = [sources(web), sources(HERE)], built = await Promise.allSettled([build(web), build(HERE, out)]), bad = built.findIndex((b) => b.reason); // both have to be over before the folder can go

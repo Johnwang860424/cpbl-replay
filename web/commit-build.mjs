@@ -31,9 +31,11 @@ export function scratch(link = '') {
   process.on('exit', tidy); return { top, tidy };
 }
 
+/** What a model is called in the bucket: its name with the start of its fingerprint. */
+export const remote = (name, hash) => name.replace(/(\.\w+)$/, `.${hash.slice(0, 12)}$1`);
 /** The files of a models.json, by name, if every one of them is on this disk: among the models in use here, or in assets/models under the name it has in the bucket. */
 function ownModels(list) {
-  const at = Object.entries(list).map(([name, hash]) => [name, [join(MODELS, name), join(KEPT, name.replace(/(\.\w+)$/, `.${hash.slice(0, 12)}$1`))].find((p) => existsSync(p) && print(p) === hash)]);
+  const at = Object.entries(list).map(([name, hash]) => [name, [join(MODELS, name), join(KEPT, remote(name, hash))].find((p) => existsSync(p) && print(p) === hash)]);
   return at.every(([, p]) => p) ? new Map(at) : null;
 }
 

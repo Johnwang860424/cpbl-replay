@@ -5,10 +5,10 @@
 //   node models.mjs pack   after rebuilding models: update models.json and lay out the files to upload in ../assets/upload
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { remote } from './commit-build.mjs';
 
 const HERE = new URL('./', import.meta.url), DIR = new URL('public/models/', HERE), LIST = new URL('models.json', HERE), UP = new URL('../assets/upload/', HERE);
 const print = (b) => createHash('sha256').update(b).digest('hex');
-const remote = (name, hash) => name.replace(/(\.\w+)$/, `.${hash.slice(0, 12)}$1`);
 const local = (name) => readFile(new URL(name, DIR)).catch(() => null);
 
 if (process.argv[2] === 'pack') {

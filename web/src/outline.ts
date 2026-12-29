@@ -18,8 +18,8 @@ export const GROUND = { x0: -78, z0: -128, span: 156 };
 export const FENCE = { line: 102.11, centre: 121.92, back: 18.29, between: [[12, 120.1], [22, 116.7], [32, 111.3], [39, 106.6]] };
 /** Metres as they are painted on the fence. */
 export const inFeet = (metres: number) => Math.round(metres / 0.3048);
-/** How high the wall is. Published: `fence`, between the foul poles and on to the corner just past each (also by ltsports.com.tw and sports.ltn.com.tw; the photos show 3.2). Photos: `foul`, round the rest, but see wallTop; `band`, the yellow along the top of the fence. */
-export const WALL = { fence: 3.5, foul: 1.25, band: 0.28 };
+/** How high the wall is. Published: `fence`, between the foul poles and on to the corner just past each (also by ltsports.com.tw and sports.ltn.com.tw; the photos show 3.2). Photos: `foul`, round the rest, but see wallTop; `band`, the yellow along the top of the fence. Guessed: `thick`; `kerb`, how far behind its front the kerb ends that closes off the rows it cuts. */
+export const WALL = { fence: 3.5, foul: 1.25, band: 0.28, thick: 0.42, kerb: 0.72 };
 /** Photos, x and z on the first-base side: the corner a little past the pole, up to which the wall is as high as the fence, that wall from there toward home, and how high it is at some z: it climbs along the stands to that corner. */
 const CORNER = [73.9, -67.6], FOUL = [[63.3, -56.9], [56.8, -50.2], [52.4, -44.3], [48.5, -38.5], [45.6, -34], [43, -30], [38.8, -23.2], [36.1, -16.9], [33.2, -10.9], [30, -4.8], [26.2, 1.3], [21.1, 6.5], [15.1, 11.4], [8.1, 16.3]];
 const CLIMB = [[-35.5, WALL.foul], [-44.3, 2.3], [-50, 2.4], [CORNER[1], 6.2]];
@@ -35,8 +35,10 @@ const outline = (() => {
   const M = 1600, f = fence.getLength() / 2, all = f + foul.getLength() / 2;
   const half = Array.from({ length: M / 2 + 1 }, (_, i) => { const s = (i / (M / 2)) * all; return s <= f ? fence.getPointAt(0.5 + s / f / 2) : foul.getPointAt((s - f) / (all - f) / 2); }), pts = [...half, ...half.slice(1, -1).reverse().map((p) => new THREE.Vector3(-p.x, 0, p.z))];
   let pole = 0; for (let i = 0; i < M / 2; i++) { const p = pts[i].x + pts[i].z, q = pts[i + 1].x + pts[i + 1].z; if (p < 0 && q >= 0) { pole = (i + p / (p - q)) / M; break; } } // where it crosses the foul line
-  return { pts, pole, M };
+  return { pts, pole, M, corner: f / all / 2 };
 })();
+/** Where on the edge the corner past the pole is, by the angle a of `frame`. */
+export const CORNER_AT = Q + ((outline.corner - outline.pole) / (0.5 - outline.pole)) * (Math.PI - Q);
 /** A point of a line and the way out there, away from the field: square to it, unless `through` was told otherwise. */
 export interface Frame { x: number; z: number; nx: number; nz: number }
 /** Base point and outward unit normal at angle a. */
@@ -88,7 +90,7 @@ export interface Line { start: number; end: number; closed: boolean; at(a: numbe
 export const EDGE: Line = { start: -Math.PI, end: Math.PI, closed: true, at: frame };
 /**
  * A line round behind home and along both sides, through points x and z on the first-base side, the first of them behind home. A place on it is how many metres it is from there, less than none on the third-base side.
- * `slant`: a deck on it does not end square to it: over the last `over` metres the way out turns to [x, z], which is as long as it takes to get a metre further from the line.
+ * `slant`: a deck on it does not end square to it: over the last `over` metres the way out turns to [x, z]. Where that gets less than a metre further from the line, the rows are narrower: at the ends of the middle deck, by a third.
  */
 function through(points: number[][], slant?: { over: number; x: number; z: number }): Line {
   const v = ([x, z]: number[]) => new THREE.Vector3(x, 0, z), curve = new THREE.CatmullRomCurve3([...points.slice(1).reverse().map(([x, z]) => v([-x, z])), ...points.map(v)], false, 'centripetal'); curve.arcLengthDivisions = 2000;
@@ -101,7 +103,7 @@ function through(points: number[][], slant?: { over: number; x: number; z: numbe
 
 /** Half-width of the seatless batter's-eye gap in centre field, radians. */
 export const EYE = 0.115;
-/** One deck of the stands. Its seats, steps, aisles, tunnels and strip of the baked light follow from here, and so does its front rail, but for the decks at the wall of the field, whose rail stands on that. */
+/** One deck of the stands. Its seats, steps, aisles, tunnels and strip of the baked light follow from here, and so does its front rail, but for the lowest of the infield, whose rail stands on the kerb behind the wall, and the first of the outfield, which has none. */
 export interface Tier {
   /** What its front runs along, and between which places: on a closed line `to` may lie past the end of it. */
   line: Line; from: number; to: number;
@@ -130,23 +132,27 @@ const CLUB = through([[0, 43.5], [13.1, 41.9], [23.4, 37.5], [31, 32.7], [44, 24
 const HIGH = through([[0, 52.5], [14, 51.5], [28, 48.2], [41.3, 39.5], [51, 29], [61.1, 13.5], [67.5, 3.4], [71.2, -2.3], [74.4, -8.2], [75.9, -13.6]], { over: 6, x: 1.05, z: 0 }), TOP = through([[0, 63], [20, 60], [38, 53], [51.8, 44.3], [57.1, 36.2], [65.1, 25.8], [70.8, 18], [75, 11.5]]);
 /** Photos: the front of the lowest one. Behind home and past the dugouts it is the wall; then the wall turns away from the rows, which go on straight ahead and end where it cuts them off. */
 const LOW = through([[0, FENCE.back], ...FOUL.slice(7).reverse(), [38.6, -24], [41.4, -34.5], [43.2, -46], [43.7, -56], [43.7, -68]]);
-/** Photos: beside each dugout, on the side of home, a passage at the level of the field goes in under the stands; both by where they lie on LOW. `roof`: from how far behind the wall to how far, and how high it is; `rows`: how many of the deck it goes in, `lean` as in `holes`. */
-export const DUGOUT = { from: 16.4, to: 36, roof: { from: 3.1, to: 6.1, high: 1.55, thick: 0.3 } }, PASSAGE = { from: 10.2, to: 16.4, rows: 19, lean: -0.1 };
-/** Photos: the LED ribbon on the front of the middle deck, how far it goes to each side of the middle behind home and how high it is. */
-export const RIBBON = { to: 24, high: 1.2 };
-/** Photos: the walk behind the lowest deck, how high it is. */
-export const WALK = 6.3;
+/** Photos: beside each dugout, on the side of home, a passage at the level of the field goes in under the stands; both by where they lie on LOW. `rows`: how many of the deck each takes up; `roof`: from how far behind the wall to how far, and how high it is; `lean` as in `holes`. Guessed: how thick the roof is. */
+export const DUGOUT = { from: 16.4, to: 36, rows: 6, roof: { from: 3.1, to: 6.1, high: 1.55, thick: 0.3 } }, PASSAGE = { from: 10.2, to: 16.4, rows: 19, lean: -0.1 };
+/** The walk behind the lowest deck. Photos: how high it is, and the columns along it, how far behind the deck and how thick (their radius). Guessed: how deep it is, up to a wall of its own. */
+export const WALK = { high: 6.3, deep: 8, column: { behind: 0.9, radius: 0.55 } };
+/** The rooms behind a glass front in the club deck behind home, by where they lie on CLUB. Photos: that they are there, behind its first rows. Guessed: from where to where, behind which row, and how high the glass is. */
+export const ROOMS = { from: -45, to: 45, row: 3, glass: 2.6 };
 /** What closes the building off behind the infield. Photos: the sides, from the last deck to the pole. Guessed: behind home; but it is 170 m wide inside, as published. */
 export const HALL = through([[0, 76.4], [20, 74.4], [40, 68], [60, 56], [74.5, 40.5], [83.2, 24], [84.8, 8], [84.8, -10], [84.4, -25.7], [83.4, -42.5], [82.3, -58.9], [80.6, -74.6]]);
 const ROWS = { free: { seats: 0.4, aisles: 6.5 } }, over = (line: Line) => ({ line, from: line.start, to: line.end, ...ROWS });
-/** Published: how many seats each deck has (13,423, 9,209, 1,570 and, for the two highest together, 7,179); web/stands.test.mjs holds these against that. Photos: how high they are, how deep the two lowest, and how steep. Guessed: how many rows the others have. */
+/** What that wall looks like from the field. Photos: the white band along it, from how high to how high; and `lean`: past the z `from` it leans in over the stands, all the way `over` metres on, so many metres in at such a height; the last of those was measured, the ones between are guessed. */
+export const HALL_FACE = { band: [21.6, 23], lean: { from: -14, over: 18, in: [[23, 0], [28, 1.7], [33, 4.4], [39.2, 8.4]] } };
+/** Published: how many seats each deck has (13,423, 9,209, 1,570 and, for the two highest together, 7,179); web/stands.test.mjs holds these against that. Photos: how high they are; along the sides, how deep and how steep the two lowest are and that the middle one has fewer rows by the poles; how far apart its aisles are. Guessed: how many rows the others have, the other aisles, and all of them behind home. */
 export const INFIELD: Tier[] = [
-  { ...over(LOW), g: 1.2, y: 1, rows: 40, tread: 0.82, rise: 0.126, every: 11, cut: true, holes: [{ from: PASSAGE.from, to: PASSAGE.to, row0: 0, row1: PASSAGE.rows, lean: PASSAGE.lean }, { from: DUGOUT.from - 1, to: DUGOUT.to, row0: 0, row1: 6 }] },
+  { ...over(LOW), g: 1.2, y: 1, rows: 40, tread: 0.82, rise: 0.126, every: 11, cut: true, holes: [{ from: PASSAGE.from, to: PASSAGE.to, row0: 0, row1: PASSAGE.rows, lean: PASSAGE.lean }, { from: DUGOUT.from - 1, to: DUGOUT.to, row0: 0, row1: DUGOUT.rows }] },
   { ...over(MID), g: 0.25, y: 11.3, rows: 18, tread: 0.82, rise: 0.36, every: 13, front: { top: 11.7, bottom: 10.5 }, holes: [{ from: 118, to: 140, row0: 14, row1: 18 }] },
-  { ...over(CLUB), g: 0.25, y: 20.9, rows: 7, tread: 0.95, rise: 0.42, every: 13, front: { top: 21.2, bottom: 20.1 }, holes: [{ from: -45, to: 45, row0: 3, row1: 7 }] },
+  { ...over(CLUB), g: 0.25, y: 20.9, rows: 7, tread: 0.95, rise: 0.42, every: 13, front: { top: 21.2, bottom: 20.1 }, holes: [{ from: ROOMS.from, to: ROOMS.to, row0: ROOMS.row, row1: 7 }] },
   { ...over(HIGH), g: 0.25, y: 27.3, rows: 7, tread: 0.85, rise: 0.45, every: 13, front: { top: 27.6, bottom: 26.3 } },
   { ...over(TOP), g: 0.25, y: 33.9, rows: 13, tread: 0.82, rise: 0.52, every: 13, front: { top: 34.2, bottom: 33.1 } },
 ];
+/** The LED ribbon, which takes up the front of the middle deck. Photos: how far it goes to each side of the middle behind home. */
+export const RIBBON = { to: 24, high: INFIELD[1].front!.top - INFIELD[1].front!.bottom };
 // The outfield still has the decks it had before the dome was the real one.
 /** Where they end beyond the foul poles, by the angle a of `frame`. */
 export const WING = 0.8;

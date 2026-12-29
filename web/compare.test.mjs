@@ -7,7 +7,7 @@ import { get } from 'node:http';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
-import { CHECKS } from './commit-build.mjs';
+import { CHECKS, remote } from './commit-build.mjs';
 import { LIMIT, LOCK, RUN, clone, finish, otherThree, typeError } from './throwaway.mjs';
 
 const title = (t) => (s) => s.replace(/<title>[^<]*/, `<title>${t}`);
@@ -51,8 +51,8 @@ describe('npm run compare', { concurrency: 4 }, () => {
     list(); c.edit('web/index.html', title('own')); await c.commit(); c.write(LIGHT, 'changed'); list();
     const got = async ({ page }) => Promise.all(['old', 'new'].map(async (side) => (await page(`/${side}/models/light.webp`)).text === 'changed'));
     await serving(c, ['HEAD'], async (s) => { assert.deepEqual(await got(s), [true, true]); assert.match(s.said(), /other models[^]*light\.webp/); });
-    c.write(`assets/models/light.${print(was).slice(0, 12)}.webp`, was); await serving(c, ['HEAD'], async (s) => { assert.deepEqual(await got(s), [false, true]); assert.doesNotMatch(s.said(), /other models/); });
-    c.write(`assets/models/light.${print(was).slice(0, 12)}.webp`, 'another'); await serving(c, ['HEAD'], async (s) => assert.deepEqual(await got(s), [true, true], 'one with the right name and the wrong content'));
+    c.write(`assets/models/${remote('light.webp', print(was))}`, was); await serving(c, ['HEAD'], async (s) => { assert.deepEqual(await got(s), [false, true]); assert.doesNotMatch(s.said(), /other models/); });
+    c.write(`assets/models/${remote('light.webp', print(was))}`, 'another'); await serving(c, ['HEAD'], async (s) => assert.deepEqual(await got(s), [true, true], 'one with the right name and the wrong content'));
   });
 
   test('hands its page the checks as they are in the working folder', async () => {
