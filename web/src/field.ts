@@ -4,7 +4,7 @@ import { dice } from './maths';
 import { BOX, CHALK, FENCE, FOUL_START, GROUND, LINES, turfEdge } from './outline';
 
 /** As in the photos that src/outline.ts names, but for how bright the dome is there. */
-const COLOUR = { turf: '#6a762b', track: '#a8431c', dirt: '#a8705a', line: '#d8d5ca' };
+const COLOUR = { turf: '#6a762b', track: '#a8431c', dirt: '#966b54', line: '#d8d5ca' };
 /** A square of ground: its corner toward left field, and its side. */
 type Square = typeof GROUND;
 /** The one drawn sharper: home, the mound and the corners of the diamond. */
