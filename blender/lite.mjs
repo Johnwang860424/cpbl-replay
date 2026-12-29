@@ -32,9 +32,9 @@ function wedges(doc, node, parts) {
   bin.forEach((b, k) => { if (!b.length) return; const q = p.clone().setIndices(doc.createAccessor().setType('SCALAR').setBuffer(doc.getRoot().listBuffers()[0]).setArray(new Uint32Array(b))); for (const s of q.listSemantics()) q.setAttribute(s, q.getAttribute(s).clone()); F.compactPrimitive(q); home.addChild(doc.createNode(`${name}_${k}`).setMatrix(node.getMatrix()).setMesh(doc.createMesh(`${name}_${k}`).addPrimitive(q))); });
   node.dispose();
 }
-/** Join all meshes of a kind, the ones named after it with a number or some letters behind that say which, into one with its name; but not those of the kinds `except`, whose names begin alike. */
-function gather(doc, kind, except = []) {
-  const all = doc.getRoot().listNodes().filter((n) => n.getMesh() && n.getName().startsWith(kind) && !except.some((e) => n.getName().startsWith(e))), ps = all.flatMap((n) => n.getMesh().listPrimitives()), one = ps[0].getMaterial(); if (all.some((n) => n.getMatrix().some((v, i) => Math.abs(v - (i % 5 ? 0 : 1)) > 1e-6))) throw new Error(`${kind}: not all in the same place`);
+/** Join all meshes of a kind, the ones named after it with a number or some letters behind that say which, into one with its name. */
+function gather(doc, kind) {
+  const all = doc.getRoot().listNodes().filter((n) => n.getMesh() && n.getName().startsWith(kind)), ps = all.flatMap((n) => n.getMesh().listPrimitives()), one = ps[0].getMaterial(); if (all.some((n) => n.getMatrix().some((v, i) => Math.abs(v - (i % 5 ? 0 : 1)) > 1e-6))) throw new Error(`${kind}: not all in the same place`);
   ps.forEach((p) => p.setMaterial(one)); const whole = F.joinPrimitives(ps), [first, ...rest] = all; first.setName(kind).setMesh(doc.createMesh(kind).addPrimitive(whole)); rest.forEach((n) => n.dispose());
 }
 /** Keep only the connected pieces whose triangle count passes. Points closer than 1 / `fine` count as one. */
@@ -56,6 +56,6 @@ await lighten('../assets/build/stadium/a.glb', 'public/models/stadium-lite.glb',
   // the roof keeps its main trusses and loses the lacing between them: thousands of thin bars nobody sees on a phone
   for (const n of doc.getRoot().listNodes()) if (n.getName() === 'Props') for (const p of n.getMesh().listPrimitives()) if (p.getMaterial()?.getName() === 'truss') sift(p, (t) => t > 12);
   for (const n of doc.getRoot().listNodes()) if (n.getName() === 'Props') { const m = n.getMesh(), ps = m.listPrimitives(), one = ps[0].getMaterial(); ps.forEach((p) => p.setMaterial(one)); const all = F.joinPrimitives(ps); ps.forEach((p) => p.dispose()); m.addPrimitive(all); } // they share one material on the page
-  for (const [kind, ...except] of [['Bowl'], ['Front'], ['Soffit'], ['Floor'], ['Glass'], ['Ledge'], ['HallLow'], ['HallBand'], ['HallTop'], ['Rim'], ['Tower']]) gather(doc, kind, except); // to be drawn in one go: the page gives all of a kind the same material
+  for (const kind of ['Bowl', 'Front', 'Soffit', 'Floor', 'Glass', 'Ledge', 'HallLow', 'HallBand', 'HallTop', 'Rim', 'Tower']) gather(doc, kind); // to be drawn in one go: the page gives all of a kind the same material
   for (const n of doc.getRoot().listNodes()) if (/^(Props|Bowl)$/.test(n.getName())) wedges(doc, n, 8);
 });

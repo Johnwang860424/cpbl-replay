@@ -25,7 +25,7 @@ const CORNER = [73.9, -67.6], FOUL = [[63.3, -56.9], [56.8, -50.2], [52.4, -44.3
 const CLIMB = [[-35.5, WALL.foul], [-44.3, 2.3], [-50, 2.4], [CORNER[1], 6.2]];
 
 /**
- * The edge of the field as one closed curve: the foot of the fence and of the wall in foul ground. The decks of the outfield are set behind it along its normals; the infield's have lines of their own.
+ * The edge of the field as one closed curve: the foot of the fence and of the wall in foul ground. The lowest deck of the outfield is set behind it along its normals; all others have lines of their own.
  * Angle a: 0 = centre field, +-PI/4 = foul poles, +-PI = behind home; between those it goes evenly along the wall.
  */
 const outline = (() => {
@@ -138,7 +138,7 @@ const HIGH = through([[0, 52.5], [14, 51.5], [28, 48.2], [41.3, 39.5], [51, 29],
 const LOW = through([[0, FENCE.back], ...FOUL.slice(7).reverse(), [38.6, -24], [41.4, -34.5], [43.2, -46], [43.7, -56], [43.7, -68]]);
 /** Photos: beside each dugout, on the side of home, a passage at the level of the field goes in under the stands; both by where they lie on LOW. `rows`: how many of the deck each takes up; `roof`: from how far behind the wall to how far, and how high it is; `lean` as in `holes`. Guessed: how thick the roof is. */
 export const DUGOUT = { from: 16.4, to: 36, rows: 6, roof: { from: 3.1, to: 6.1, high: 1.55, thick: 0.3 } }, PASSAGE = { from: 10.2, to: 16.4, rows: 19, lean: -0.1 };
-/** The walk behind the lowest deck. Photos: how high it is, and the columns along it, how far behind the deck and how thick (their radius). Guessed: how deep it is, up to a wall of its own. */
+/** The walk behind the lowest deck, in infield and outfield. Photos: how high it is, and the columns along it, how far behind the deck and how thick (their radius). Guessed: `deep`, how deep it is in the infield, up to a wall of its own; in the outfield it goes back to the wall of the building. */
 export const WALK = { high: 6.3, deep: 8, column: { behind: 0.9, radius: 0.55 } };
 /** The rooms behind a glass front in the club deck behind home, by where they lie on CLUB. Photos: that they are there, behind its first rows. Guessed: from where to where, behind which row, and how high the glass is. */
 export const ROOMS = { from: -45, to: 45, row: 3, glass: 2.6 };
@@ -171,20 +171,23 @@ export const OUTFIELD: Tier[] = [
 ];
 /** Over the outfield's club deck. Photos: the white band along the front of the roof over it, from how high to how high. Guessed: how far behind the front of the deck that and the glass of its rooms are. */
 export const TERRACE = { band: [26.3, 29], front: 0.3, glass: 3.2 };
-/** What stands between infield and outfield behind each pole, x and z on the first-base side. Photos: the front of the low part, from the pole to the tall one, and that of the tall one; how high their undersides are, the edge of the floor on them and their tops; the blue columns below them (WALK.column says how thick). */
-export const TOWERS = { low: [[74.2, -74.8], [73.4, -82.8]], tall: [[73.8, -83.5], [71.1, -96.8]], under: 8.5, floor: 9.9, tops: [17.7, 26.7], columns: [[76.4, -76.5], [76.4, -91]] };
+/** What stands between infield and outfield behind each pole, x and z on the first-base side. Photos: the front of the low part, from the pole to the tall one, and that of the tall one; how high their undersides are, the edge of the floor on them and their tops; the blue columns below them (WALK.column says how thick). `wall`: the white wall from the tall one to the middle deck and back along the end of its rows, from which row on, and how far it goes up over the last (photos). */
+export const TOWERS = { low: [[74.2, -74.8], [73.4, -82.8]], tall: [[73.8, -83.5], [71.1, -96.8]], under: 8.5, floor: 9.9, tops: [17.7, 26.7], wall: { row: 6, over: 0.4 }, columns: [[76.4, -76.5], [76.4, -91]] };
 /** Photos: the steel frame of a lift between tower and middle deck on the third-base side, two of its corners, x and z, and how high it is. */
 export const LIFT = { from: [-71.4, -97.3], to: [-68.1, -100.6], top: 29 };
+/** Photos: the opening in the grey wall over each tower, black behind: between which z on REAR, and from where to where on the part that leans in, 0 at its bend and 1 at its top. */
+export const OPENING = { from: -84, to: -97, low: 0.05, high: 0.5 };
 /** Photos: the green posts behind the middle deck of the outfield: how far apart along REAR, how thick (their radius); guessed: how far before it. */
 export const POSTS = { every: 7.8, before: 0.6, radius: 0.35 };
 export const TIERS: Tier[] = [...INFIELD, ...OUTFIELD];
 
-/** The underside of the roof: how high it is at x and z, and its edge, |x / a|^n + |(z + 16) / b|^n = 1, squarer toward the outfield than behind home. From the prototype (#76), where it fitted both photos; `off`: how far below the middle of its tubes the grey wall ends, which at its lowest, at the sides, is then 39.5 m up, and 61 in centre field. */
+/** The underside of the roof: how high it is at x and z, and its edge, |x / a|^n + |(z + 16) / b|^n = 1, squarer toward the outfield than behind home. Published: 74.5 m at its highest. Photos: everything else, by the prototype (#76), whose formula fitted both; `off`: how far below the middle of its tubes the grey wall ends, which at its lowest, at the sides, is then 39.5 m up, and 61 in centre field. */
 export const ROOF = { a: 81.5, b: 115, z: -16, n: { out: 2.3, home: 1.5 }, off: 0.4 };
 export const roofAt = (x: number, z: number) => 74.5 - 13.2 * ((z - ROOF.z) / ROOF.b) ** 2 - 35 * (x / 82) ** 2;
 const RIM = Array.from({ length: 1440 }, (_, i) => { const a = (i / 1440) * 2 * Math.PI, s = Math.sin(a), c = Math.cos(a), k = 2 / (c > 0 ? ROOF.n.out : ROOF.n.home); return { x: Math.sign(s) * ROOF.a * Math.abs(s) ** k, z: ROOF.z - Math.sign(c) * ROOF.b * Math.abs(c) ** k }; });
-/** The grey wall goes straight up from REAR, and from the last decks of the infield on from HALL, to a bend, and leans in from there to the edge of the roof. Photos: how high the bend is, by x on REAR; along the sides it is the top of the white band. `bow`: how much of the lean comes late. Guessed: that it begins to lean over `over` metres, from the z `from` on. */
+/** The grey wall goes straight up from REAR, and from the last decks of the infield on from HALL, to a bend, and leans in from there to the edge of the roof. Photos: how high the bend is, by x on REAR; along the sides it is the top of the white band. */
 const BEND = [[0, 52.5], [37.5, 51], [46, 49.5], [52, 47], [58.5, 43.9], [64.6, 39.4], [70.2, 35], [79.4, 26], [80.6, HALL_FACE.band[1]]];
+/** Photos: `bow`, how much of the lean comes late (1: none, all of it at one slope), by eye. Guessed: that the wall begins to lean over `over` metres, from the z `from` on. */
 export const LEAN = { from: -14, over: 18, bow: 1.5 };
 /** That wall over a point of REAR or HALL: how high its bend and its top are, how far in it leans, and the way out there from its top. */
 export function greyWall(f: Frame) {
@@ -199,7 +202,7 @@ const onto = (t: Tier, a: number) => (t.line.closed && a < t.from ? a + t.line.e
 /** How far along a deck a place on its line is: 0 at one end, 1 at the other. */
 export function share(t: Tier, a: number) { return (onto(t, a) - t.from) / (t.to - t.from); }
 const wells = new WeakMap<Tier, number[]>();
-/** Between which places a deck has its row `row`, looked at `g` metres behind its line and, where the wall of the field cuts it off, at least `clear` metres behind that. From a wall at its side it keeps as much less as that wall is thick. */
+/** Between which places a deck has its row `row`, looked at `g` metres behind its line and, where the wall of the field cuts it off, at least `clear` metres behind that. From a wall at its side it keeps `clear` less the thickness of the wall of the field. */
 export function spans(t: Tier, row: number, g: number, clear = 0): [number, number][] {
   const off = (a: number) => { const p = behind(t.line.at(a), g); return (!!t.cut && clearance(p.x, p.z).gap > -clear) || (!!t.side && Math.abs(p.x) > t.side.x + (p.z - t.side.z) * t.side.lean - Math.max(0, clear - WALL.thick)); }, mid = (t.from + t.to) / 2;
   const reach = (end: number) => { if (!off(end)) return end; let a = mid, b = end; for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (off(m)) b = m; else a = m; } return a; }; // a wall cuts a row once on each side

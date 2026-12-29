@@ -3,7 +3,7 @@
 // heights of rows and walk are in no list there, so they test the shape; the fronts, the ends of the decks and the wall of the building were made from the same points, so those tests only notice when somebody changes them.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aisles, clearance, DUGOUT, greyWall, HALL, INFIELD, LIFT, OUTFIELD, PASSAGE, POSTS, REAR, RIBBON, roofAt, rowAt, seating, spans, TERRACE, TIERS, TOWERS, WALK, WALL } from './src/outline.ts';
+import { aisles, clearance, DUGOUT, greyWall, HALL, INFIELD, LIFT, OUTFIELD, PASSAGE, POSTS, REAR, RIBBON, roofAt, seating, spans, TERRACE, TIERS, TOWERS, WALK, WALL } from './src/outline.ts';
 
 const seats = seating(), of = (t) => seats.filter((s) => TIERS[s.tier] === t), [low, mid, club, high, top] = INFIELD, [out, over, rooms] = OUTFIELD, near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what}: ${a} instead of ${b}`);
 const at = (t, a, g) => { const f = t.line.at(a); return [f.x + f.nx * g, f.z + f.nz * g]; };
@@ -13,7 +13,7 @@ const offLine = (t, g, [x, z]) => { let best = 1e9; for (let a = t.from; a <= t.
 const TALL = 1.4, ROOM = 1;
 
 test('every deck has as many seats as published, give or take a tenth', () => {
-  for (const [what, decks, want] of [['lowest', [low], 13423], ['middle', [mid], 9209], ['club', [club], 1570], ['two highest', [high, top], 7179], ['lowest of the outfield', [out], 3826], ['middle of the outfield', [over], 5034]]) { const n = decks.reduce((sum, t) => sum + of(t).length, 0); assert.ok(Math.abs(n / want - 1) < 0.1, `${what}: ${n} seats instead of ${want}`); }
+  for (const [what, decks, want] of [['lowest', [low], 13423], ['middle', [mid], 9209], ['club', [club], 1570], ['two highest', [high, top], 7179], ['lowest of the outfield', [out], 3826], ['middle of the outfield', [over], 5034], ['club of the outfield', [rooms], 334]]) { const n = decks.reduce((sum, t) => sum + of(t).length, 0); assert.ok(Math.abs(n / want - 1) < 0.1, `${what}: ${n} seats instead of ${want}`); }
 });
 test('the decks are where the photos show them', () => {
   const back = (t) => t.g + t.rows * t.tread;

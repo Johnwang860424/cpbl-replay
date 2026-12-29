@@ -108,7 +108,8 @@ function jitter(seed: number) { const s = Math.sin(seed * 127.1) * 43758.5453; r
 export function inStands(dir: THREE.Vector3, wallR: number, far: number) {
   const [low, mid] = OUTFIELD, at = (d: number) => dir.clone().multiplyScalar(wallR + d), row = (t: typeof low, d: number) => { const p = at(d); return rowAt(t, p.x, p.z); };
   let edge = 0; while (edge < 16 && !row(mid, edge)) edge += 0.1; // where the upper of the two begins, if there is any
-  for (let off = 0; ; off += 0.1) for (const d of [far - off, far + off]) { const r = d > edge + 1 ? row(mid, d) : d > 0 && d < edge - 1 ? row(low, d) : null; if (r) return { p: at(d), y: r.y }; }
+  for (let off = 0; off < 30; off += 0.1) for (const d of [far - off, far + off]) { const r = d > edge + 1 ? row(mid, d) : d > 0 && d < edge - 1 ? row(low, d) : null; if (r) return { p: at(d), y: r.y }; }
+  throw new Error(`No row for a home run toward ${dir.toArray()}`);
 }
 export function planBall(pa: PA): BallPlan {
   const homer = pa.result === 'HR', zone = zoneCenter(pa.loc!); zone.x += jitter(pa.i + 1) * 2.4; zone.z += jitter(pa.i + 77) * 2.4;
