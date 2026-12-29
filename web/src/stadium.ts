@@ -13,6 +13,9 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => 
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
+/** Sets a font of `px` pixels, or as much smaller as it takes for the text to be no wider than `wide`. */
+function fit(g: CanvasRenderingContext2D, text: string, px: number, wide: number) { do g.font = `800 ${px--}px ${FONT}`; while (g.measureText(text).width > wide); }
+
 // ------------------------------------------------------------------ crowd impostors
 const COLS = 8, ROWS = 4, CW = 1.5, CH = 2.25;
 type Fan = [jersey: string, trim: string, home: 0 | 1];
@@ -143,7 +146,7 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
     for (let i = 0; i < 4; i++) { const on = r() > 0.25, sh = g.createLinearGradient(0, 0, 0, 128); sh.addColorStop(0, on ? '#ffdca0' : '#2a3a4c'); sh.addColorStop(1, on ? '#7a5a34' : '#131c26'); g.fillStyle = sh; g.fillRect(i * 256 + 6, 8, 244, 114); g.fillStyle = 'rgba(20,16,14,.8)'; if (on) for (let j = 0; j < 7; j++) { const x = i * 256 + 24 + r() * 210, h = 34 + r() * 22; g.beginPath(); g.arc(x, 122 - h, 7, 0, 7); g.fill(); g.beginPath(); g.roundRect(x - 11, 128 - h, 22, h, 8); g.fill(); } g.fillStyle = 'rgba(190,215,240,.10)'; g.beginPath(); g.moveTo(i * 256 + 40, 8); g.lineTo(i * 256 + 110, 8); g.lineTo(i * 256 + 50, 122); g.lineTo(i * 256 + 6, 122); g.fill(); }
     g.fillStyle = '#2b323d'; for (let i = 0; i <= 8; i++) g.fillRect(i * 128 - 2, 0, 4, 128);
   });
-  const ribbon = (s: string, col: string, bg: string) => tile(canvasTex(2048, 96, (g) => { g.fillStyle = bg; g.fillRect(0, 0, 2048, 96); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = col; let px = 66; do g.font = `800 ${px--}px ${FONT}`; while (g.measureText(s).width > 900); for (const x of [512, 1536]) g.fillText(s, x, 50); g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 96; y += 3) g.fillRect(0, y, 2048, 1); }), 42, RIBBON);
+  const ribbon = (s: string, col: string, bg: string) => tile(canvasTex(2048, 96, (g) => { g.fillStyle = bg; g.fillRect(0, 0, 2048, 96); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = col; fit(g, s, 66, 900); for (const x of [512, 1536]) g.fillText(s, x, 50); g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 96; y += 3) g.fillRect(0, y, 2048, 1); }), 42, RIBBON);
   const ribbons = new Map<string, THREE.Texture>(), strip = (text: string, hot: boolean) => { const k = text + hot; if (!ribbons.has(k)) ribbons.set(k, hot ? ribbon(text, '#14213f', '#ffbe0a') : ribbon(text, '#ffd35a', '#0a1430')); return ribbons.get(k)!; };
   const netTex = canvasTex(64, 64, (g) => { g.clearRect(0, 0, 64, 64); g.strokeStyle = 'rgba(8,8,10,.9)'; g.lineWidth = 5; g.strokeRect(0, 0, 64, 64); }); netTex.wrapS = netTex.wrapT = THREE.RepeatWrapping; netTex.repeat.set(14, 14);
   const cv = document.createElement('canvas'); cv.width = 1536; cv.height = 512; const bt = new THREE.CanvasTexture(cv); bt.colorSpace = THREE.SRGBColorSpace; bt.anisotropy = 8; bt.flipY = false;
@@ -188,11 +191,11 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
     for (let i = 0; i < n; i++) g.fillText(String(i + 1), x0 + cw * (i + 0.5), 56); g.fillText('R', 1450, 56);
     [teams.away, teams.home].forEach((name, r) => {
       const y = 150 + r * 104, kit = r ? teams.kits.home : teams.kits.away, c = new THREE.Color(kit.jersey), hex = (k: number, l: number) => '#' + c.clone().multiplyScalar(k).lerp(new THREE.Color('#ffffff'), l).getHexString(); g.fillStyle = hex(0.05, 0); g.fillRect(0, y - 46, 1536, 92);
-      g.textAlign = 'left'; g.font = `800 56px ${FONT}`; g.fillStyle = hex(1, 0.22); g.fillText(name, 26, y);
-      g.textAlign = 'center'; g.fillStyle = '#f4f1ea'; let sum = 0; b.rows[r].forEach((v, i) => { sum += v ?? 0; g.fillText(v === null ? '' : String(v), x0 + cw * (i + 0.5), y); });
+      g.textAlign = 'left'; fit(g, name, 56, x0 - 26); /* clear of the first inning */ g.fillStyle = hex(1, 0.22); g.fillText(name, 26, y);
+      g.textAlign = 'center'; g.font = `800 56px ${FONT}`; g.fillStyle = '#f4f1ea'; let sum = 0; b.rows[r].forEach((v, i) => { sum += v ?? 0; g.fillText(v === null ? '' : String(v), x0 + cw * (i + 0.5), y); });
       g.font = `900 64px ${FONT}`; g.fillStyle = '#ffc52e'; g.fillText(String(sum), 1450, y);
     });
-    g.textAlign = 'left'; let px = b.big ? 104 : 72; do g.font = `800 ${px--}px ${FONT}`; while (g.measureText(b.text).width > 1440); g.fillStyle = b.big ? '#ffc52e' : '#f4f1ea'; g.fillText(b.text, 40, 410); bt.needsUpdate = true;
+    g.textAlign = 'left'; fit(g, b.text, b.big ? 104 : 72, 1440); g.fillStyle = b.big ? '#ffc52e' : '#f4f1ea'; g.fillText(b.text, 40, 410); bt.needsUpdate = true;
   };
   let state = '';
   return {
