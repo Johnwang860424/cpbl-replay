@@ -1,4 +1,4 @@
-// Where home runs come down: on a row of the outfield's stands that can be seen from the field, without going through anything on the way. Made-up ones: over every place of the fence, near and far, hit high and hit low.
+// Where home runs come down: on a row of the outfield's stands that can be seen from the field, without going through anything on the way. Made-up ones: over every place of the fence, near and far, hit high and hit low; and, last, the ones that the location codes of the game files give.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { OUTFIELD, REAR, rowAt, reaches, TOWERS, wallAt, WALL } from './src/outline.ts';
@@ -30,9 +30,9 @@ test('none goes through the front of a deck, the roof over the club deck, a towe
     }
   }
 });
-test('the ones of the game files stop just above such a row, at most 13 m behind the wall if there is one that near', () => {
-  for (const loc of ['7HR', '78HR', '8HR', '89HR', '9HR']) for (const traj of ['F', 'L']) for (let i = 0; i < 90; i += 3) {
+test('the ones of the game files stop just above such a row, at most 13 m behind the wall', () => {
+  for (const loc of ['7LHR', '7HR', '78HR', '8HR', '89HR', '9HR', '9LHR']) for (const traj of ['F', 'L']) for (let i = 0; i < 90; i += 3) {
     const { land, hang } = planBall({ i, result: 'HR', loc, traj, hard: 'H', events: [] }), row = [low, mid].map((t) => rowAt(t, land.x, land.z)).find((r) => r && Math.abs(land.y - r.y - 0.6) < 1e-9), beyond = Math.hypot(land.x, land.z) - wallAt(land.x, land.z);
-    assert.ok(row, `${loc} #${i}: ${land.toArray()} is not just above a row`); assert.ok(beyond > 0.8 && beyond < 14.5, `${loc} #${i}: ${beyond} m behind the wall`); assert.ok(hang > 3 && hang < 5);
+    assert.ok(row, `${loc} #${i}: ${land.toArray()} is not just above a row`); assert.ok(beyond > 0.8 && beyond < 13 + 1e-6, `${loc} #${i}: ${beyond} m behind the wall`); assert.ok(hang > 3 && hang < 5);
   }
 });

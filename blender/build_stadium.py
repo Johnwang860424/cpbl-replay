@@ -425,7 +425,7 @@ for s, c, o in zip((-1, 1), (P["curb"][-1], P["curb"][0]), (P["walkOut"][0], P["
     patch(a + Vector((0, -0.05, 0)), near_ + Vector((0, -0.05, 0)), beyond, at(o, o[5][0], WALK), CONC, Vector((0, 0, 60)), 4, 1, "walk")
     g0 = (at(c, THICK) - at(end, 0)).dot(Vector((end[3], -end[4], 0))); patch(at(end, g0, 3.4), at(end, LOW["back"], 3.4), at(end, LOW["back"], WALK), at(end, g0, WALK), PAD, HOME, 4, 2)
     p, q = at(o, THICK, LOW_OUT["y"]), at(o, o[5][0], LOW_OUT["y"]); off = Vector((0, 0.04, 0)); patch(p + off, q + off, q + off + UP * (WALK - LOW_OUT["y"]), p + off + UP * (WALK - LOW_OUT["y"]), PAD, out_(), 3, 4)      # the same end, from the rows of the outfield
-    h = UP * (MID["front"]["bottom"] - WALK + 0.2); on_ = far + (far - near_).normalized() * 0.3      # past the corner, so that no crack shows there
+    h = UP * (MID["front"]["bottom"] - WALK + 0.2); on_ = far + (far - near_).normalized() * 0.3      # past the corner, and from a little below the walk, so that no crack shows there
     patch(near_ - UP * 0.1, on_ - UP * 0.1, on_ + h, near_ + h, WHITE_WALL, HOME, 4, 3)
     side_ = [f for f in P["walkOut"] if f[5][0] < LOW_OUT["back"] - 0.05 and f[1] * s > 0]; rail([at(f, f[5][0] + 0.1, WALK) for f in side_], 1.0, (0.5,), 3)
 
