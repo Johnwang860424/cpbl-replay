@@ -74,7 +74,7 @@ node pipeline/check-plans.mjs <暫存資料夾>
 
 只在本機、不在 git 裡的比賽（`web/public/games/`），兩版都讀得到。`layout` 預設會看其中兩場字幕和隊名最長的，`CPBL-2026-Challenge-G4` 和 `CPBL-2026-G101`；本機沒有時照樣檢查其餘的，並列在 `MISSING GAMES`。要補上，用上面的 `convert.py` 加 `--write Challenge-G4`、`--write 2026-G101` 轉出，再 `await rebuild()`。`.gitignore` 會擋住它們，不會被提交。
 
-推送檢查和這個指令本身的測試是 `npm test`，也會確認 `tools/` 的每個檔案都能解析，以及平面圖（`web/src/outline.ts`）的全壘打牆、矮牆、草皮邊緣、標竿和白線符合公開的距離和照片量到的位置，每一層看台的座位、走道和光影位置都由它自己的設定決定，比較頁開著時也能執行。
+推送檢查和這個指令本身的測試是 `npm test`，也會確認 `tools/` 的每個檔案都能解析，以及平面圖（`web/src/outline.ts`）的全壘打牆、矮牆、草皮邊緣、標竿和內野弧線符合公開的距離和照片量到的位置，每一層看台的座位、走道和光影位置都由它自己的設定決定，比較頁開著時也能執行。
 
 ## 授權與來源
 
