@@ -1,3 +1,4 @@
+import { loading } from './loading';
 import type { Panels } from './panels';
 import { labelOf, playable, type Game, type PA } from './plan.ts';
 import type { Mode, Playback } from './playback';
@@ -19,6 +20,7 @@ export class Controls {
     $('share').onclick = () => this.share();
     $('play').onclick = () => playback.toggle(); const seek = $<HTMLInputElement>('seek'); seek.oninput = () => playback.seek(Number(seek.value));
     addEventListener('keydown', (e) => {
+      if (loading()) return; // the rest of the controls is hidden until then (style.css)
       const on = e.target as HTMLElement; if (e.code === 'Space' && on.tagName !== 'BUTTON') { e.preventDefault(); playback.toggle(); }
       if (on.id === 'curve') return;
       if ((e.code === 'ArrowLeft' || e.code === 'ArrowRight') && !/INPUT|SELECT/.test(on.tagName)) playback.step(e.code === 'ArrowRight' ? 1 : -1);
