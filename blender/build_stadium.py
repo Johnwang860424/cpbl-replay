@@ -378,6 +378,7 @@ def cheek(T, place, r0, r1, low, m, toward):
         off = clear_of(a, b, toward)
         z0, z1 = (T["y"] + (g - T["g"]) / T["tread"] * T["rise"] + 0.12 for g in (g0, g1)); up = Vector((0, 0, 1)); a, b = a + off, b + off
         patch(a + up * (low + 0.02), b + up * (low + 0.02), b + up * z1, a + up * z0, m, toward, 2, max(1, round((z1 - low) / 1.2)), "cheek")
+        patch(a + up * z0, b + up * z1, b - off * 3 + up * z1, a - off * 3 + up * z0, m, a + up * 99, name="cheek")      # its top, over the ends of the steps, so that nothing shows between
 
 
 ENDS, HOME = mat("endwall", "#77756e"), Vector((0, 0, 8))
@@ -404,10 +405,10 @@ WOOD, RAMP = mat("brown wall", "#4b423d"), mat("ramp", "#aaa79e")
 for (s, f, meet), c in zip(WINGS, (P["curb"][-1], P["curb"][0])):
     end = LOW["ring"][0 if s < 0 else -1]; e = P["hall"][0 if s < 0 else -1]; up = Vector((0, 0, 60))
     a, b = at(c, THICK, WALK), at(f, THICK, WALK); far, near_ = Vector((e[1], -e[2], WALK)), at(end, end[5], WALK)
-    patch(a, near_, far, b, CONC, up, 4, 4, "walk")
+    off = clear_of(a, b, HOME); beside = (b - a).normalized() * 0.05; patch(a + off * 1.5, near_, far, b + off * 1.5, CONC, up, 4, 4, "walk")      # over the top of the wall below
     for (z0, k0), (z1, k1) in zip(LEAN, LEAN[1:] + [(under_roof(e), LEAN[-1][1])]):      # the edge of the wall that leans in
         patch(at(e, -k0, z0), at(e, 0, z0), at(e, 0, z1), at(e, -k1, z1), GREY, Vector((0, 110, 20)), 3, 3)
-    low = Vector((0, 0, WALK - WALL["fence"] - CAP - 0.005)); off = clear_of(a, b, HOME); patch(b + off - low, a + off - low, a + off, b + off, PAD, HOME, 4, 4)      # on the cap of the fence, but clear of it
+    low = Vector((0, 0, WALK - WALL["fence"] - CAP - 0.005)); wa, wb = a + off - beside, b + off + beside; patch(wb - low, wa - low, wa, wb, PAD, HOME, 4, 4)      # on the cap of the fence, but clear of it, and a little past both its ends
     g0 = (at(c, THICK) - at(end, 0)).dot(Vector((end[3], -end[4], 0))); patch(at(end, g0, 3.4), at(end, LOW["back"], 3.4), at(end, LOW["back"], WALK), at(end, g0, WALK), PAD, HOME, 4, 2)
     h = Vector((0, 0, MID["front"]["bottom"] - WALK + 0.2)); on_ = far + (far - near_).normalized() * 0.3      # past the corner, so that no crack shows there
     patch(near_, on_, on_ + h, near_ + h, WHITE_WALL, HOME, 4, 3)
@@ -454,17 +455,18 @@ for s in (-1, 1):
         a, b = (at(on(LOW["ring"], wall(g)), g, 0.05) for g in (g0, g1)); off = clear_of(a, b, to)
         patch(a + off, b + off, (*(b + off).xy, h1), (*(a + off).xy, h0), WOOD, to, 4, 3)
     for to, end in ((mid, LOW["g"] + (row - 1) * LOW["tread"]), (spot(A0 + 5, 2, 1), R1)):      # in the passage its rows follow
-        upright(side, 0.45, R0, WALL["foul"], WALL["foul"], to); upright(side, R0, end, H - 0.03, H - 0.03, to)
-    upright(inner, 0.45, LOW["g"], WALL["foul"], LOW["y"] + 0.12, mid)
+        upright(side, LOW["start"]["g"], R0, WALL["foul"], WALL["foul"], to); upright(side, R0, end, H - 0.03, H - 0.03, to)
+    upright(inner, LOW["start"]["g"], LOW["g"], WALL["foul"], LOW["y"] + 0.12, mid)
     cheek(LOW, side, row - 1, PAS["rows"], 0.03, WOOD, mid); cheek(LOW, inner, 0, PAS["rows"], 0.03, WOOD, mid)
     far = [spot(A1, g, 0) for g in (THICK, R1)]; up = Vector((0, 0, LOW["y"] + row * LOW["rise"])); patch(far[0], far[1], far[1] + up, far[0] + up, WOOD, spot(A1 - 5, 2, 1), 4, 2)
     floor_ = along(0.3, gP + 0.3, 9)
     for g0, g1 in zip(floor_, floor_[1:]):      # its floor, which goes a little way under its walls
         patch(*(at(on(LOW["ring"], w(g) + s * more), g, 0.02) for w, more, g in ((inner, -0.15, g0), (side, 0.15, g0), (side, 0.15, g1), (inner, -0.15, g1))), RAMP, mid + Vector((0, 0, 40)), 5, 2, "ramp")
-    end_ = [at(on(LOW["ring"], a), gP - 0.04) for a in along(inner(gP), side(gP), 6)]; up = Vector((0, 0, zP + 0.1)); p, q = end_[0], end_[-1]
+    end_ = [at(on(LOW["ring"], a), gP - 0.04) for a in along(inner(gP), side(gP), 6)]; up = Vector((0, 0, zP + 0.1))
     for a, b in zip(end_, end_[1:]):      # the far wall, curved like the row behind it
         patch(a + Vector((0, 0, 0.03)), b + Vector((0, 0, 0.03)), b + up, a + up, WOOD, mid, 1, 4)
-    d = (q - p).normalized(); n = Vector((mid.x - p.x, mid.y - p.y, 0)); n = (n - d * n.dot(d)).normalized(); c = (end_[2] + end_[4]) / 2 + n * 0.04; w = (q - p).length * 0.3; patch(c - d * w, c + d * w, c + d * w + Vector((0, 0, 2.6)), c - d * w + Vector((0, 0, 2.6)), DARK, mid)
+    for a, b in zip(end_[1:4], end_[2:5]):      # a door in its middle
+        off = clear_of(a, b, mid); patch(a + off, b + off, b + off + Vector((0, 0, 2.6)), a + off + Vector((0, 0, 2.6)), DARK, mid)
     for w, r in ((side, row), (inner, 0)):
         rail([at(on(LOW["ring"], w(LOW["g"] + k * LOW["tread"])), LOW["g"] + k * LOW["tread"], LOW["y"] + k * LOW["rise"] + 0.12) for k in range(r, PAS["rows"] + 1)], 0.95, (0.32, 0.63), 2)
     rail([p + up for p in end_], 0.95, (0.32, 0.63), 3)

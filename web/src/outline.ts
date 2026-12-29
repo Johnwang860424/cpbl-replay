@@ -90,7 +90,7 @@ export interface Line { start: number; end: number; closed: boolean; at(a: numbe
 export const EDGE: Line = { start: -Math.PI, end: Math.PI, closed: true, at: frame };
 /**
  * A line round behind home and along both sides, through points x and z on the first-base side, the first of them behind home. A place on it is how many metres it is from there, less than none on the third-base side.
- * `slant`: a deck on it does not end square to it: over the last `over` metres the way out turns to [x, z]. Where that gets less than a metre further from the line, the rows are narrower: at the ends of the middle deck, by a third.
+ * `slant`: a deck on it does not end square to it: over the last `over` metres the way out turns to [x, z]. Where that gets less than a metre further from the line, the rows are narrower: at the ends of the middle deck, by a third. Photos: that these decks end aslant; the numbers follow from where their backs end.
  */
 function through(points: number[][], slant?: { over: number; x: number; z: number }): Line {
   const v = ([x, z]: number[]) => new THREE.Vector3(x, 0, z), curve = new THREE.CatmullRomCurve3([...points.slice(1).reverse().map(([x, z]) => v([-x, z])), ...points.map(v)], false, 'centripetal'); curve.arcLengthDivisions = 2000;
@@ -143,7 +143,7 @@ export const HALL = through([[0, 76.4], [20, 74.4], [40, 68], [60, 56], [74.5, 4
 const ROWS = { free: { seats: 0.4, aisles: 6.5 } }, over = (line: Line) => ({ line, from: line.start, to: line.end, ...ROWS });
 /** What that wall looks like from the field. Photos: the white band along it, from how high to how high; and `lean`: past the z `from` it leans in over the stands, all the way `over` metres on, so many metres in at such a height; the last of those was measured, the ones between are guessed. */
 export const HALL_FACE = { band: [21.6, 23], lean: { from: -14, over: 18, in: [[23, 0], [28, 1.7], [33, 4.4], [39.2, 8.4]] } };
-/** Published: how many seats each deck has (13,423, 9,209, 1,570 and, for the two highest together, 7,179); web/stands.test.mjs holds these against that. Photos: how high they are; along the sides, how deep and how steep the two lowest are and that the middle one has fewer rows by the poles; how far apart its aisles are. Guessed: how many rows the others have, the other aisles, and all of them behind home. */
+/** Published: how many seats each deck has (13,423, 9,209, 1,570 and, for the two highest together, 7,179); web/stands.test.mjs holds these against that. Photos: how high they are; along the sides, how deep and how steep the two lowest are and that the middle one has fewer rows by the poles; how far apart its aisles are. Guessed: how many rows the others have and how steep they are, the other aisles, and all of them behind home. */
 export const INFIELD: Tier[] = [
   { ...over(LOW), g: 1.2, y: 1, rows: 40, tread: 0.82, rise: 0.126, every: 11, cut: true, holes: [{ from: PASSAGE.from, to: PASSAGE.to, row0: 0, row1: PASSAGE.rows, lean: PASSAGE.lean }, { from: DUGOUT.from - 1, to: DUGOUT.to, row0: 0, row1: DUGOUT.rows }] },
   { ...over(MID), g: 0.25, y: 11.3, rows: 18, tread: 0.82, rise: 0.36, every: 13, front: { top: 11.7, bottom: 10.5 }, holes: [{ from: 118, to: 140, row0: 14, row1: 18 }] },

@@ -1,8 +1,8 @@
 // Paste into the page (dev server, old/ or new/ of `npm run compare`, or live; opened with &t=0) to find holes in the ballpark: it is drawn from 260 places on
-// and above the field and 60 over the stands behind home, looking every way, with the emptiness behind it in magenta, and the magenta that shows is counted. The ground outside the field is magenta too, as
+// and above the field, looking every way, and 60 over and just in front of the stands behind home, looking down, with the emptiness behind it in magenta, and the magenta that shows is counted. The ground outside the field is magenta too, as
 // nobody should see any: `ground` says if that could not be done, for which it needs src/outline.ts (not there on the live site).
 // `bad` says from how many places any is seen, `worst` the ten with most of it: `px` of the 129,600 in the picture, where that camera stood and where it looked
-// (x, y, z each), how much it saw from top to bottom (degrees), and `way`, the direction of the middle of what shows. Single pixels along an edge are no holes: pieces of the model that
+// (x, y, z each), how much it saw from top to bottom (degrees), and `way`, the direction of the middle of what shows. Run it in high quality: the light version smooths its edges, and what is thinner than a pixel no longer counts there. Single pixels along an edge are no holes: pieces of the model that
 // meet there are rounded to a centimetre or two. It cannot tell a hole through which something else is seen, or the back of a wall.
 // Set window.__cams = [[x, y, z, x, y, z, degrees], ...] first to look from there too. window.__cams = [...], window.__show = true shows only those, up to nine, over the page, magenta included; window.__holesOff() is rid of them.
 async () => {
