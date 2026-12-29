@@ -59,8 +59,8 @@ async function main() {
     cue: () => controls.cue(), plays: (is) => controls.plays(is), mode: (m) => controls.mode(m), address: () => controls.address(),
   });
   const controls = new Controls(game, reel, shown, playback, panels, q), quality = new Quality(() => playback.state, () => playback.rolling, (k) => { renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * k); resize(); });
-  const wanted = resume?.playing ?? !q.has('t'); controls.plays(wanted);
-  playback.begin({ pa: String(resume?.pa ?? q.get('pa')), mode: (resume?.mode ?? q.get('mode')) === 'full' ? 'full' : 'reel', T: resume?.T ?? Number(q.get('t') ?? 0) }); mark('cast'); controls.cue();
+  const at = Number(q.get('t')), moment = q.has('t') && Number.isFinite(at) ? at : null, wanted = resume?.playing ?? moment === null; controls.plays(wanted); // the moment the address asks to stop at: none if it is no finite number, the top if it is empty
+  playback.begin({ pa: String(resume?.pa ?? q.get('pa')), mode: (resume?.mode ?? q.get('mode')) === 'full' ? 'full' : 'reel', T: resume?.T ?? moment ?? 0 }); mark('cast'); controls.cue();
 
   /** Draws the moment that playback has come to. `dt`: the seconds played since the last picture, for the camera; 0 when nothing plays. `warm`: behind a card, only to have it on the graphics card. */
   function draw(dt: number, warm = false) {
