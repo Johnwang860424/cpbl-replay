@@ -160,6 +160,10 @@ LOW, MID, CLUB = INFIELD[:3]
 KERB = lambda f: max(f[5][0] + CAP, f[5][1] + 0.1)      # behind the wall in foul ground a kerb closes off the rows that the wall cuts
 loft("Kerb", P["curb"], [(THICK, lambda f: f[5][0] + CAP), (THICK, KERB), (BACK_OF_KERB, KERB)], LIP, 9, 0)
 loft("KerbBack", P["curb"], [(BACK_OF_KERB, KERB), (BACK_OF_KERB, 0.03)], LIP, 6, 0, away=True)      # seen from the stands, over the dugouts and the passages
+# past the dugouts the front of the lowest deck leaves the wall: a floor just under its rows fills what lies between
+DUGOUT_END = -at(on(LOW["ring"], P["dugout"]["to"]), 0).y; away_ = [f for f in P["curb"] if f[2] < DUGOUT_END]
+for k, half in enumerate(([f for f in away_ if f[1] > 0], [f for f in away_ if f[1] < 0])):
+    loft(f"FloorKerb{k}", half, [(BACK_OF_KERB - 0.05, lambda f: f[5][1] - 0.15), (BACK_OF_KERB + 0.9, lambda f: f[5][1] - 0.15)], CONC, 3, 0)
 # the infield: every deck but the lowest has a front, and an underside back to the wall of the building; behind each is a floor back to there
 BACK = lambda f: f[5]
 for t, T in enumerate(INFIELD):
@@ -403,7 +407,7 @@ for (s, f, meet), c in zip(WINGS, (P["curb"][-1], P["curb"][0])):
     patch(a, near_, far, b, CONC, up, 4, 4, "walk")
     for (z0, k0), (z1, k1) in zip(LEAN, LEAN[1:] + [(under_roof(e), LEAN[-1][1])]):      # the edge of the wall that leans in
         patch(at(e, -k0, z0), at(e, 0, z0), at(e, 0, z1), at(e, -k1, z1), GREY, Vector((0, 110, 20)), 3, 3)
-    patch(b - up * (WALK - WALL["fence"]) / 60, a - up * (WALK - WALL["fence"]) / 60, a, b, PAD, HOME, 4, 3)
+    low = Vector((0, 0, WALK - WALL["fence"] - CAP - 0.005)); off = clear_of(a, b, HOME); patch(b + off - low, a + off - low, a + off, b + off, PAD, HOME, 4, 4)      # on the cap of the fence, but clear of it
     g0 = (at(c, THICK) - at(end, 0)).dot(Vector((end[3], -end[4], 0))); patch(at(end, g0, 3.4), at(end, LOW["back"], 3.4), at(end, LOW["back"], WALK), at(end, g0, WALK), PAD, HOME, 4, 2)
     h = Vector((0, 0, MID["front"]["bottom"] - WALK + 0.2)); on_ = far + (far - near_).normalized() * 0.3      # past the corner, so that no crack shows there
     patch(near_, on_, on_ + h, near_ + h, WHITE_WALL, HOME, 4, 3)
@@ -423,10 +427,11 @@ for T, g, under, k in ((LOW, LOW["back"] + 3.5, MID, 1.0), (CLUB, CLUB["back"], 
     n = round(T["ring"][-1][0] * 2 / 11)
     for i in range(n):
         f = on(T["ring"], T["from"] + (i + 0.5) / n * (T["to"] - T["from"])); M = Matrix.Translation(at(f, min(g, f[5] - 1.5), under["front"]["bottom"] - 0.12)) @ turned(way_out(f))
-        area_light("small", M, 6, 4, 3600 * k, (1.0, 0.95, 0.86)); SMALL.append(M)
+        area_light("small", M, 6, 4, 2200 * k, (1.0, 0.95, 0.86)); SMALL.append(M)
 
 # dugouts under a low white roof, and beside each, toward home, the passage in under the stands. The dugouts of the dome are deeper than the field; the ground here is flat, so these are not
 DUG, PAS = P["dugout"], P["passage"]; ROOF = DUG["roof"]; gP, zP = LOW["g"] + PAS["rows"] * LOW["tread"], LOW["y"] + PAS["rows"] * LOW["rise"]
+# Benches, doors, rails, posts and lights here and above are fittings: their sizes are guessed, by what such things measure and how they look in the photos.
 INNER, WHITE = mat("dugback", "#6b5a4a"), mat("dugout roof", "#d8d4c8")
 for s in (-1, 1):
     def spot(a, g, z=0.0):
@@ -453,12 +458,16 @@ for s in (-1, 1):
     upright(inner, 0.45, LOW["g"], WALL["foul"], LOW["y"] + 0.12, mid)
     cheek(LOW, side, row - 1, PAS["rows"], 0.03, WOOD, mid); cheek(LOW, inner, 0, PAS["rows"], 0.03, WOOD, mid)
     far = [spot(A1, g, 0) for g in (THICK, R1)]; up = Vector((0, 0, LOW["y"] + row * LOW["rise"])); patch(far[0], far[1], far[1] + up, far[0] + up, WOOD, spot(A1 - 5, 2, 1), 4, 2)
-    corners = [at(on(LOW["ring"], w(g)), g, 0.03) for w, g in ((inner, 0.3), (side, 0.3), (side, gP), (inner, gP))]; patch(*corners, RAMP, mid + Vector((0, 0, 40)), 5, 12, "ramp")
-    p, q = corners[3], corners[2]; up = Vector((0, 0, zP + 0.1)); patch(p, q, q + up, p + up, WOOD, mid, 6, 4)
-    d = (q - p).normalized(); n = Vector((mid.x - p.x, mid.y - p.y, 0)); n = (n - d * n.dot(d)).normalized(); c = (p + q) / 2 + n * 0.04; w = (q - p).length * 0.3; patch(c - d * w, c + d * w, c + d * w + Vector((0, 0, 2.6)), c - d * w + Vector((0, 0, 2.6)), DARK, mid)
+    floor_ = along(0.3, gP + 0.3, 9)
+    for g0, g1 in zip(floor_, floor_[1:]):      # its floor, which goes a little way under its walls
+        patch(*(at(on(LOW["ring"], w(g) + s * more), g, 0.02) for w, more, g in ((inner, -0.15, g0), (side, 0.15, g0), (side, 0.15, g1), (inner, -0.15, g1))), RAMP, mid + Vector((0, 0, 40)), 5, 2, "ramp")
+    end_ = [at(on(LOW["ring"], a), gP - 0.04) for a in along(inner(gP), side(gP), 6)]; up = Vector((0, 0, zP + 0.1)); p, q = end_[0], end_[-1]
+    for a, b in zip(end_, end_[1:]):      # the far wall, curved like the row behind it
+        patch(a + Vector((0, 0, 0.03)), b + Vector((0, 0, 0.03)), b + up, a + up, WOOD, mid, 1, 4)
+    d = (q - p).normalized(); n = Vector((mid.x - p.x, mid.y - p.y, 0)); n = (n - d * n.dot(d)).normalized(); c = (end_[2] + end_[4]) / 2 + n * 0.04; w = (q - p).length * 0.3; patch(c - d * w, c + d * w, c + d * w + Vector((0, 0, 2.6)), c - d * w + Vector((0, 0, 2.6)), DARK, mid)
     for w, r in ((side, row), (inner, 0)):
         rail([at(on(LOW["ring"], w(LOW["g"] + k * LOW["tread"])), LOW["g"] + k * LOW["tread"], LOW["y"] + k * LOW["rise"] + 0.12) for k in range(r, PAS["rows"] + 1)], 0.95, (0.32, 0.63), 2)
-    rail([p + up, q + up], 0.95, (0.32, 0.63), 1)
+    rail([p + up for p in end_], 0.95, (0.32, 0.63), 3)
     for a, b in ((A0 + 2, A0 + 7), (A0 + 8, A0 + 13), (A0 + 13.5, A1 - 1)):      # benches
         for x, y in zip(along(a, b, 3), along(a, b, 3)[1:]):
             m = mat("bench", "#a98d5e"); patch(spot(x, 1.9, 0.48), spot(y, 1.9, 0.48), spot(y, 2.4, 0.48), spot(x, 2.4, 0.48), m, spot(x, 2, 60)); patch(spot(x, 1.9, 0.36), spot(y, 1.9, 0.36), spot(y, 1.9, 0.48), spot(x, 1.9, 0.48), m, field(x))
