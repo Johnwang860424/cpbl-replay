@@ -187,9 +187,9 @@ loft("LED", P["ribbonAt"], [(-0.05, MID["front"]["bottom"]), (-0.05, MID["front"
 ROOMS = CLUB["holes"][0]; gR, zR, zT = CLUB["g"] + ROOMS["row0"] * CLUB["tread"], CLUB["y"] + (ROOMS["row0"] - 1) * CLUB["rise"], INFIELD[3]["front"]["bottom"]
 loft("GlassRooms", part(CLUB["ring"], ROOMS["from"], ROOMS["to"]), [(gR, zR), (gR, zR + 2.6)], mat("glass", "#26384c"), 9)
 loft("ClubWallRooms", part(CLUB["ring"], ROOMS["from"], ROOMS["to"]), [(gR, zR + 2.6), (gR, zT)], RISE, 9)
-# the wall of the building behind all that, darker below the middle deck, with a white band along its middle
+# the walk behind the lowest deck has a wall of its own, 8 m on (guessed); behind the others is the wall of the building, with a white band along its middle
 WALK, BAND = P["walk"], (21.6, 23.0)
-loft("HallLow", P["hall"], [(0, WALK), (0, MID["front"]["bottom"])], mat("hall low", "#7d766c"), 4)
+inner = lambda f: min(LOW["back"] + 8, f[5]); loft("HallLow", LOW["ring"], [(inner, WALK), (inner, MID["front"]["bottom"])], mat("hall low", "#9a948a"), 6)
 loft("Hall", P["hall"], [(0, MID["front"]["bottom"]), (0, BAND[0])], mat("hall", "#a9a69b"), 4)
 loft("HallBand", P["hall"], [(0, BAND[0]), (-0.3, BAND[0]), (-0.3, BAND[1]), (0, BAND[1])], mat("hall band", "#cfccc0"), 5)
 # from the ends of the upper decks to the poles it leans in over the stands, as in the photos
@@ -393,10 +393,10 @@ for i in range(4, len(P["hall"]) - 1, 5):
 
 # small lights under the decks: the banks under the roof do not reach there
 SMALL = []
-for T, k in zip(INFIELD[1:4], (1.0, 0.5, 0.5)):
+for T, k, over in zip((LOW, *INFIELD[2:4]), (1.0, 0.5, 0.5), INFIELD[1:4]):      # over the walk of the lowest deck, and behind the rows of the next two
     n = round(T["ring"][-1][0] * 2 / 11)
     for i in range(n):
-        f = on(T["ring"], T["from"] + (i + 0.5) / n * (T["to"] - T["from"])); g = f[5] / 2 if T is MID else min(T["back"], f[5] - 1.5); z = T["front"]["bottom"] - 0.12
+        f = on(T["ring"], T["from"] + (i + 0.5) / n * (T["to"] - T["from"])); g = min(T["back"] + (3.5 if T is LOW else 0), f[5] - 1.5); z = over["front"]["bottom"] - 0.12
         d = Vector((f[3], -f[4], 0)).normalized(); M = Matrix.Translation(at(f, g, z)) @ Matrix((Vector((d.y, -d.x, 0)), d, Vector((0, 0, 1)))).transposed().to_4x4()
         li = bpy.data.lights.new("small", "AREA"); li.shape = "RECTANGLE"; li.size, li.size_y = 6, 4; li.energy = 3600 * k; li.color = (1.0, 0.95, 0.86)
         lo = bpy.data.objects.new("small", li); scene.collection.objects.link(lo); lo.matrix_world = M; SMALL.append(M)

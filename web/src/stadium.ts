@@ -159,7 +159,7 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
   const led = new THREE.MeshBasicMaterial({ map: strip(`${teams.away} VS ${teams.home}`, false), side: THREE.DoubleSide }), concrete = tile(speck, 3, 3);
   const mats: Record<string, THREE.Material> = {
     Bowl: lit('#8f8d88', concrete), Floor: lit('#8f8d88', concrete), Ledge: lit('#8f8d88', concrete), Kerb: lit('#a5a196', concrete), Front: lit('#a5a196', concrete), CapOF: lit('#e2a010'), CapFoul: lit('#a39d92'), ClubWall: lit('#4a515c', concrete), Soffit: lit('#3b3c3f'), Rim: lit('#39414d'),
-    HallLow: lit('#7d766c'), Hall: lit('#a9a69b'), HallBand: lit('#cfccc0'), HallTop: lit('#8d8a82', seams), WingLow: lit('#4a4542'), Wing: lit('#8d8a82', seams), ClubWallRooms: lit('#6f6a62'),
+    HallLow: lit('#9a948a'), Hall: lit('#a9a69b'), HallBand: lit('#cfccc0'), HallTop: lit('#8d8a82', seams), WingLow: lit('#4a4542'), Wing: lit('#8d8a82', seams), ClubWallRooms: lit('#6f6a62'),
     Wall: lit('#ffffff', padding),
     Glass: new THREE.MeshBasicMaterial({ map: tile(glass, 12, 2.2), side: THREE.DoubleSide, color: '#c8c8c8' }), LED: led,
     Props: new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color(LEVEL, LEVEL, LEVEL), side: THREE.DoubleSide }),
