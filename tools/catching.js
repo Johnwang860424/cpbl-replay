@@ -21,7 +21,7 @@ async () => {
   for (const [name, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
     const game = await fetch(`games/${name}.json`).then((r) => r.json());
     for (const i of only ?? game.pas.map((p) => p.i)) { window.__progress = `${name.replace('CPBL-2026-', '')} #${i}`;
-      let ab; try { ab = new AtBat(squad, game, game.pas[i], teams, hq); } catch (e) { if (only || game.pas[i].result) { wrong.push(`${name.slice(-2)}#${i}: did not load: ${e.message}`); problems.push({ what: 'did not load', who: `${name.slice(-2)}#${i}`, where: e.message }); } continue; }
+      let ab; try { ab = new AtBat(squad, game, game.pas[i], teams, hq); } catch (e) { if (only || game.pas[i].result) { wrong.push(['did not load', `${name.slice(-2)}#${i}: did not load: ${e.message}`]); problems.push({ what: 'did not load', who: `${name.slice(-2)}#${i}`, where: e.message }); } continue; }
       for (const s of ab.scenes) {
         if (!s.pitch) continue; pitches++;
         const C = s.catcher, play = s.ball !== undefined, code = s.pitchEv.code, shot = s.shots.find((q) => !q.replay), caught = !play && !['foul', 'hurt'].includes(s.deed), tc = s.tContact, where = `${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1} ${code} mitt to ${r2(s.mittAt.x)} ${r2(s.mittAt.y)}`;
@@ -41,11 +41,11 @@ async () => {
         }
         if (caught && TAKEN) { const got = s.pitch.arrive + s.pitch.beyond(TAKEN); s.update(got, D.camera); const off = C.pocket(new V()).distanceTo(s.pitch.pos(got, new V())); note('off the ball', off, got); window.__off.push([where, +off.toFixed(3)]); }
         if (went) steps.push(`${where}: ${r2(went)}`); else { const k = s.mittAt.x > 0 ? 1 : 0; if (!reached[k] || Math.abs(s.mittAt.x) > Math.abs(reached[k].x)) reached[k] = { x: s.mittAt.x, where }; }
-        for (const [what, { v, t }] of Object.entries(found)) { if (v > (most[what]?.v ?? 0)) most[what] = { v, where: `${where} at ${r2(t - tc)}` }; if (v > LIMIT[what]) { wrong.push(`${what} ${v.toFixed(3)}: ${where} at ${r2(t - tc)}`); problems.push({ what, who: C.name, where: `${where} at ${r2(t - tc)}`, bad: v, as: v.toFixed(3) }); } }
+        for (const [what, { v, t }] of Object.entries(found)) { if (v > (most[what]?.v ?? 0)) most[what] = { v, where: `${where} at ${r2(t - tc)}` }; if (v > LIMIT[what]) { wrong.push([what, `${what} ${v.toFixed(3)}: ${where} at ${r2(t - tc)}`]); problems.push({ what, who: C.name, where: `${where} at ${r2(t - tc)}`, bad: v, as: v.toFixed(3) }); } }
       }
       ab.dispose?.(); await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
     }
   }
-  D.load(D.game.pas[0]); const seen = {}, count = {}; for (const w of wrong) { const k = w.replace(/ [\d.]+:.*/, ''); count[k] = (count[k] ?? 0) + 1; }
-  return { 'NOT CHECKED': TAKEN ? 'none' : '`off the ball`: this version does not tell where the catcher takes the ball', pitches, seconds: Math.round((performance.now() - began) / 1000), count, wrong: window.__all ? wrong : wrong.filter((w) => { const k = w.replace(/ [\d.]+:.*/, ''); return (seen[k] = (seen[k] ?? 0) + 1) <= 8; }), most: Object.fromEntries(Object.entries(most).map(([k, { v, where }]) => [k, `${v.toFixed(3)} in ${where}`])), steps, reached: reached.map((r) => r?.where) };
+  D.load(D.game.pas[0]); const seen = {}, count = {}; for (const [what] of wrong) count[what] = (count[what] ?? 0) + 1;
+  return { 'NOT CHECKED': TAKEN ? 'none' : '`off the ball`: this version does not tell where the catcher takes the ball', pitches, seconds: Math.round((performance.now() - began) / 1000), count, wrong: wrong.filter(([what]) => (seen[what] = (seen[what] ?? 0) + 1) <= 8 || window.__all).map(([, line]) => line), most: Object.fromEntries(Object.entries(most).map(([k, { v, where }]) => [k, `${v.toFixed(3)} in ${where}`])), steps, reached: reached.map((r) => r?.where) };
 }

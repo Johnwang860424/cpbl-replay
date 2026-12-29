@@ -78,14 +78,17 @@ export class Puppet {
   private rot(o: THREE.Object3D) { const q = new THREE.Quaternion(); this.rel(o).decompose(new THREE.Vector3(), q, new THREE.Vector3()); return q; }
   private at(o: THREE.Object3D) { return new THREE.Vector3().setFromMatrixPosition(this.rel(o)); }
   private keep(b: THREE.Bone) { this.leaned.push([b, new THREE.Matrix4().compose(b.position, b.quaternion, b.scale)]); }
+  /** Turn a bone, and all that hangs on it, by `R`. */
+  private turnBy(b: THREE.Bone, R: THREE.Quaternion) { this.keep(b); const P = this.rot(b.parent!); b.quaternion.premultiply(P.clone().invert().multiply(R).multiply(P)); b.updateWorldMatrix(false, true); }
+  /** Move a bone by `M`; what hangs on it follows with the next update of the root. */
+  private moveBy(b: THREE.Bone, M: THREE.Matrix4) { this.keep(b); this.rel(b.parent!).invert().multiply(M).multiply(this.rel(b)).decompose(b.position, b.quaternion, b.scale); }
   private toLocal(p: THREE.Vector3) { return p.clone().applyMatrix4(this.inv); }
   private dirLocal(d: THREE.Vector3) { return d.clone().transformDirection(this.inv); }
 
   /** Bow the upper body forward and to his right from the waist, and turn it to his left (radians, in his own frame). */
   bow(forward: number, side: number, turn = 0) {
     if (Math.abs(forward) + Math.abs(side) + Math.abs(turn) < 1e-3) return;
-    this.begin(); const b = this.bones.get('Spine')!; this.keep(b); const P = this.rot(b.parent!), R = new THREE.Quaternion().setFromEuler(new THREE.Euler(forward, turn, side));
-    b.quaternion.premultiply(P.clone().invert().multiply(R).multiply(P)); b.updateWorldMatrix(false, true);
+    this.begin(); this.turnBy(this.bones.get('Spine')!, new THREE.Quaternion().setFromEuler(new THREE.Euler(forward, turn, side)));
   }
   /** Pull a wrist toward a world point. */
   reach(side: 'Left' | 'Right', target: THREE.Vector3, w: number) { if (w >= 0.001) this.bend(side + 'Arm', side + 'ForeArm', side + 'Hand', target, w); }
@@ -116,13 +119,12 @@ export class Puppet {
   private bend(upper: string, lower: string, end: string, target: THREE.Vector3, w: number, soft = 0) {
     this.begin();
     const A = this.bones.get(upper)!, B = this.bones.get(lower)!, C = this.bones.get(end)!;
-    const turn = (o: THREE.Bone, R: THREE.Quaternion) => { this.keep(o); const P = this.rot(o.parent!); o.quaternion.premultiply(P.clone().invert().multiply(R).multiply(P)); o.updateWorldMatrix(false, true); };
     const a = this.at(A), b = this.at(B), c = this.at(C), l1 = a.distanceTo(b), l2 = b.distanceTo(c);
     const goal = c.clone().lerp(this.toLocal(target), w), dir = goal.clone().sub(a), full = l1 + l2, far = dir.length() / full - 0.92, d = THREE.MathUtils.clamp(far > 0 ? full * (0.92 + far + (0.065 * (1 - Math.exp(-far / 0.065)) - far) * soft) : dir.length(), Math.abs(l1 - l2) + 0.02, (l1 + l2) * 0.995); goal.copy(a).addScaledVector(dir.normalize(), d);
     const ang = (x: number) => Math.acos(THREE.MathUtils.clamp((l1 * l1 + l2 * l2 - x * x) / (2 * l1 * l2), -1, 1));
     const n = a.clone().sub(b).cross(c.clone().sub(b)); if (n.lengthSq() < 1e-8) n.set(0, 1, 0); n.normalize();
-    turn(B, new THREE.Quaternion().setFromAxisAngle(n, ang(d) - ang(a.distanceTo(c))));
-    turn(A, new THREE.Quaternion().setFromUnitVectors(this.at(C).sub(a).normalize(), goal.clone().sub(a).normalize()));
+    this.turnBy(B, new THREE.Quaternion().setFromAxisAngle(n, ang(d) - ang(a.distanceTo(c))));
+    this.turnBy(A, new THREE.Quaternion().setFromUnitVectors(this.at(C).sub(a).normalize(), goal.clone().sub(a).normalize()));
   }
   /** Turn the head toward a world point, within what a neck can do. `tilt` (0-1) is how far it leans with his back; at 0 he holds it upright. `cant` leans it by so many radians more, away from his glove arm. */
   look(target: THREE.Vector3, w = 1, tilt = 0, cant = 0) {
@@ -178,14 +180,14 @@ export class Puppet {
     this.begin();
     const spine = this.bones.get('Spine')!, bat = this.bones.get('Bat')!, p = this.at(spine);
     const R = new THREE.Matrix4().makeTranslation(p.x, p.y + dip, p.z).multiply(new THREE.Matrix4().makeRotationZ(angle)).multiply(new THREE.Matrix4().makeTranslation(-p.x, -p.y, -p.z));
-    for (const b of [spine, bat]) { this.keep(b); this.rel(b.parent!).invert().multiply(R).multiply(this.rel(b)).decompose(b.position, b.quaternion, b.scale); }
+    for (const b of [spine, bat]) this.moveBy(b, R);
     this.root.updateWorldMatrix(true, true);
   }
   /** Reach with the bat so many metres farther from his body: bend over from the waist, and the arms do the rest, with both hands staying on it. */
   stretch(by: number) {
     if (Math.abs(by) < 1e-4) return;
     this.begin(); const bat = this.bones.get('Bat')!, away = new THREE.Vector3(-by, 0, 0), hands = SIDES.map((side) => { const h = this.bones.get(side + 'Hand')!; return { side, at: this.at(h).add(away).applyMatrix4(this.root.matrixWorld), turn: this.rot(h) }; });
-    this.keep(bat); this.rel(bat.parent!).invert().multiply(new THREE.Matrix4().makeTranslation(away)).multiply(this.rel(bat)).decompose(bat.position, bat.quaternion, bat.scale);
+    this.moveBy(bat, new THREE.Matrix4().makeTranslation(away));
     this.bow(0, by * 2);
     for (const { side, at, turn } of hands) this.hold(side, at, turn);
     this.root.updateWorldMatrix(true, true);

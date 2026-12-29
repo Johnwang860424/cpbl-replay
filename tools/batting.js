@@ -22,7 +22,7 @@ async () => {
   for (const [name, only] of window.__games ?? [['CPBL-2026-TaiwanSeries-G4'], ['CPBL-2026-TaiwanSeries-G2']]) {
     const game = await fetch(`games/${name}.json`).then((r) => r.json());
     for (const i of only ?? game.pas.map((p) => p.i)) { window.__progress = `${name.replace('CPBL-2026-', '')} #${i}`;
-      let ab; try { ab = new AtBat(squad, game, game.pas[i], teams, hq); } catch (e) { if (only || game.pas[i].result) { wrong.push(`${name.slice(-2)}#${i}: did not load: ${e.message}`); problems.push({ what: 'did not load', who: `${name.slice(-2)}#${i}`, where: e.message }); } continue; } let first = null;
+      let ab; try { ab = new AtBat(squad, game, game.pas[i], teams, hq); } catch (e) { if (only || game.pas[i].result) { wrong.push(['did not load', `${name.slice(-2)}#${i}: did not load: ${e.message}`]); problems.push({ what: 'did not load', who: `${name.slice(-2)}#${i}`, where: e.message }); } continue; } let first = null;
       for (const s of ab.scenes) {
         const b = s.batter, side = b.mirror ? 1 : -1, play = s.ball !== undefined, clip = (s.swung ?? s.swing)?.clip ?? s.swing, shot = s.shots.find((q) => !q.replay), code = s.pitchEv.code, tc = s.tContact; scenes++; if (clip) swings++;
         const end = play ? (clip === 'hit_single' ? tc + 0.2 : s.tCut - DT) : Math.min(s.tEnd, s.tDrop), hits = play || ['tip', 'foul'].includes(s.deed), found = {}, note = (what, v, t) => { if (v > (found[what]?.v ?? 0)) found[what] = { v, t }; };
@@ -46,11 +46,11 @@ async () => {
         if (clip) { // his hands on the bat, against the same moment of the swing with nothing done to fit it to the pitch (that the roll of the top hand in hit_single, rollOver in puppet.ts, keeps it there does not show)
           for (const t of [tc - 0.1, tc - 0.03, tc, tc + 0.08]) { const held = at(t).hands, frame = b.actions.get(clip).time * 60 + 1; b.unpin(); b.pose(clip, frame); const bat = b.bone('Bat'); SIDES.forEach((k, j) => note('lets go', held[j].distanceTo(bat.worldToLocal(b.bonePos(k + 'Hand', new V())).multiplyScalar(new V().setFromMatrixScale(bat.matrixWorld).x)), t)); }
         }
-        for (const [what, { v, t }] of Object.entries(found)) { if (clip && v > (most[what]?.[0] ?? 0)) most[what] = [+v.toFixed(3), `${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1}`]; if (v > LIMIT[what]) { const where = `${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1}`, how = `(${game.pas[i].bh}) ${code} ${clip ?? 'no swing'}`; wrong.push(`${where} ${b.name} ${how}: ${what} ${v.toFixed(2)} at ${(t - tc).toFixed(2)}`); problems.push({ what, who: b.name, where: `${where} ${how} at ${(t - tc).toFixed(2)}`, bad: v, as: v.toFixed(2) }); } }
+        for (const [what, { v, t }] of Object.entries(found)) { if (clip && v > (most[what]?.[0] ?? 0)) most[what] = [+v.toFixed(3), `${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1}`]; if (v > LIMIT[what]) { const where = `${name.slice(-2)}#${i}.${ab.scenes.indexOf(s) + 1}`, how = `(${game.pas[i].bh}) ${code} ${clip ?? 'no swing'}`; wrong.push([what, `${where} ${b.name} ${how}: ${what} ${v.toFixed(2)} at ${(t - tc).toFixed(2)}`]); problems.push({ what, who: b.name, where: `${where} ${how} at ${(t - tc).toFixed(2)}`, bad: v, as: v.toFixed(2) }); } }
       }
       ab.dispose(); await new Promise((r) => setTimeout(r));
     }
   }
-  D.load(D.ab.pa); const kinds = {}; for (const w of wrong) { const k = w.match(/(?<=: )\D+$|(?<=: )\D+/)[0].trim(); (kinds[k] ??= []).push(w); }
-  window.__wrong = wrong; return { scenes, swings, seconds: Math.round((performance.now() - began) / 1000), counts: Object.fromEntries(Object.entries(kinds).map(([k, l]) => [k, l.length])), most, wrong: Object.fromEntries(Object.entries(kinds).map(([k, l]) => [k, l.slice(0, window.__all ? Infinity : 8)])) };
+  D.load(D.ab.pa); const kinds = {}; for (const [what, line] of wrong) (kinds[what] ??= []).push(line);
+  window.__wrong = wrong.map(([, line]) => line); return { scenes, swings, seconds: Math.round((performance.now() - began) / 1000), counts: Object.fromEntries(Object.entries(kinds).map(([k, l]) => [k, l.length])), most, wrong: Object.fromEntries(Object.entries(kinds).map(([k, l]) => [k, l.slice(0, window.__all ? Infinity : 8)])) };
 }

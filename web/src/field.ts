@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BAG, BASE, BASES, DIRT, MOUND_H, MOUND_Z, moundHeight, PATH, PLATE, PLATE_Z, RUBBER } from './diamond';
+import { dice } from './maths';
 import { BOX, CHALK, edge, FENCE, FOUL_START, GROUND, TRACK } from './outline';
 
 /** A square of ground: its corner toward left field, and its side. */
@@ -85,7 +86,7 @@ function detailTexture() {
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 16;
   easel.push(() => {
   const g = cv.getContext('2d', { willReadFrequently: true })!;
-  let s = 5; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+  const r = dice(5);
   g.fillStyle = 'rgb(105,128,0)'; g.fillRect(0, 0, n, n); g.globalCompositeOperation = 'lighter';
   const wrap = (f: (x: number, y: number) => void, x: number, y: number) => { for (const dx of [0, -n, n]) for (const dy of [0, -n, n]) if (x + dx > -30 && x + dx < n + 30 && y + dy > -30 && y + dy < n + 30) f(x + dx, y + dy); };
   g.lineWidth = 1.6;

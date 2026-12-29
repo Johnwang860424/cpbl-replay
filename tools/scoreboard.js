@@ -9,7 +9,7 @@
 // the board names when a runner's out ends the inning with the batter still up. After 95 s it stops: then it also names the plate appearances left.
 // `out` has the first 40 faults and `bad` says how many there are. Set window.__only = [indices] first to look at just those, for instance those left.
 async () => { const T0=Date.now(); while(!document.getElementById('load').classList.contains('off')) if(Date.now()-T0>30000) return 'LOADFAIL'; else await new Promise(r=>setTimeout(r,100));
- const S=document.getElementById('hits'), seek=document.getElementById('seek'), out=[]; let n=0; const run=[0,0]; const d0=window.__dbg.game; const T1=Date.now(), skipped=new Set();
+ const S=document.getElementById('hits'), seek=document.getElementById('seek'), out=[]; let n=0; const T1=Date.now(), skipped=new Set();
  const read=()=>{ const b=document.getElementById('bug'); return [[...b.querySelectorAll('.team b')].map(x=>+x.textContent).join('-'),[...b.querySelectorAll('.bases rect')].map(r=>r.getAttribute('fill')!=='none'?1:0).join(''),b.querySelector('.count').textContent,b.querySelector('.outs').getAttribute('aria-label')].join(' '); };
  const ids=window.__only??[...S.options].map(o=>+o.value);
  for(const id of ids){ try{ window.__dbg.load(window.__dbg.game.pas[id]); }catch(e){ out.push([id,'ERR',e.message]); continue; } const d=window.__dbg, pa=d.game.pas[id]; if(document.getElementById('play').textContent!=='▶') document.getElementById('play').click();

@@ -2,26 +2,23 @@ import * as THREE from 'three';
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MOUND_Z } from './diamond';
 import { EYE, fenceR, RIBBON, seating, WALL, type SeatSpot } from './outline';
-import { FONT } from './lettering';
+import { canvasTex, FONT } from './lettering';
+import { dice } from './maths';
 import { Player, type Team } from './player';
 
 /** Baked light is normalised to 1 on the infield; this matches it to the live lights on the players and turf. */
 const LEVEL = 1.3;
-
-function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; draw(cv.getContext('2d')!);
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
 
 /** Sets a font of `px` pixels, or as much smaller as it takes for the text to be no wider than `wide`. */
 function fit(g: CanvasRenderingContext2D, text: string, px: number, wide: number) { do g.font = `800 ${px--}px ${FONT}`; while (g.measureText(text).width > wide); }
 
 // ------------------------------------------------------------------ crowd impostors
 const COLS = 8, ROWS = 4, CW = 1.5, CH = 2.25;
-type Fan = [jersey: string, trim: string, home: 0 | 1];
+type Fan = [jersey: string, trim: string];
+/** The first four are for the home team, the others for the visitors: `buildCrowd` goes by that. */
 const fansOf = (home: Team, away: Team): Fan[] => [
-  [home.jersey, home.trim, 1], [home.jersey, home.trim, 1], ['#e9e6db', home.jersey, 1], [home.trim, home.jersey, 1],
-  [away.jersey, away.trim, 0], ['#a9adb2', away.jersey, 0], ['#2b2f38', '#2b2f38', 0], [away.jersey, '#ffffff', 0],
+  [home.jersey, home.trim], [home.jersey, home.trim], ['#e9e6db', home.jersey], [home.trim, home.jersey],
+  [away.jersey, away.trim], ['#a9adb2', away.jersey], ['#2b2f38', '#2b2f38'], [away.jersey, '#ffffff'],
 ];
 
 function crowdAtlas(renderer: THREE.WebGLRenderer, gltf: GLTF, px: number, fans: Fan[]) {
@@ -57,7 +54,7 @@ function crowdAtlas(renderer: THREE.WebGLRenderer, gltf: GLTF, px: number, fans:
 }
 
 function buildCrowd(tex: THREE.Texture, seats: { s: SeatSpot; lum: number; r: number }[]) {
-  let n = 11; const rnd = () => ((n = (n * 16807) % 2147483647) / 2147483647);
+  const rnd = dice(11);
   const pos: number[] = [], info: number[] = [], lum: number[] = [];
   for (const { s, lum: l } of seats) {
     const home = rnd() < (s.p.x > 0 ? 0.88 : 0.45), v = Math.floor(rnd() * 4) + (home ? 0 : 4);
@@ -127,7 +124,7 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
   const lit = (color: string, map: THREE.Texture | null = null) => new THREE.MeshBasicMaterial({ color, map, lightMap: assets.light, lightMapIntensity: 2 * LEVEL * Math.PI, side: THREE.DoubleSide });
 
   // --- drawn textures
-  const speck = canvasTex(512, 512, (g) => { g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, 512, 512); let s = 3; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647); for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '60,60,60'},${r() * 0.12})`; g.fillRect(r() * 512, r() * 512, 1 + r() * 3, 1 + r() * 3); } for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(40,40,46,${0.03 + r() * 0.05})`; g.beginPath(); g.ellipse(r() * 512, r() * 512, 20 + r() * 70, 8 + r() * 30, r() * 3, 0, 7); g.fill(); } });
+  const speck = canvasTex(512, 512, (g) => { g.fillStyle = '#d8d8d8'; g.fillRect(0, 0, 512, 512); const r = dice(3); for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${r() > 0.5 ? '255,255,255' : '60,60,60'},${r() * 0.12})`; g.fillRect(r() * 512, r() * 512, 1 + r() * 3, 1 + r() * 3); } for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(40,40,46,${0.03 + r() * 0.05})`; g.beginPath(); g.ellipse(r() * 512, r() * 512, 20 + r() * 70, 8 + r() * 30, r() * 3, 0, 7); g.fill(); } });
   const pad = (w: number, h: number, metres: number, label: boolean) => canvasTex(w, h, (g) => {
     const k = w / metres; g.fillStyle = '#17386b'; g.fillRect(0, 0, w, h);
     for (let x = 0; x < metres; x += 2.4) {
@@ -142,7 +139,7 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
     text(pole, 0.02, 0.36, '#f4f1ea'); text(pole, 0.98, 0.36, '#f4f1ea');
   });
   const glass = canvasTex(1024, 128, (g) => { // 12 m of club-level windows
-    g.fillStyle = '#0b1118'; g.fillRect(0, 0, 1024, 128); let s = 9; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    g.fillStyle = '#0b1118'; g.fillRect(0, 0, 1024, 128); const r = dice(9);
     for (let i = 0; i < 4; i++) { const on = r() > 0.25, sh = g.createLinearGradient(0, 0, 0, 128); sh.addColorStop(0, on ? '#ffdca0' : '#2a3a4c'); sh.addColorStop(1, on ? '#7a5a34' : '#131c26'); g.fillStyle = sh; g.fillRect(i * 256 + 6, 8, 244, 114); g.fillStyle = 'rgba(20,16,14,.8)'; if (on) for (let j = 0; j < 7; j++) { const x = i * 256 + 24 + r() * 210, h = 34 + r() * 22; g.beginPath(); g.arc(x, 122 - h, 7, 0, 7); g.fill(); g.beginPath(); g.roundRect(x - 11, 128 - h, 22, h, 8); g.fill(); } g.fillStyle = 'rgba(190,215,240,.10)'; g.beginPath(); g.moveTo(i * 256 + 40, 8); g.lineTo(i * 256 + 110, 8); g.lineTo(i * 256 + 50, 122); g.lineTo(i * 256 + 6, 122); g.fill(); }
     g.fillStyle = '#2b323d'; for (let i = 0; i <= 8; i++) g.fillRect(i * 128 - 2, 0, 4, 128);
   });
@@ -161,25 +158,21 @@ export function buildStadium(renderer: THREE.WebGLRenderer, gltf: GLTF, assets: 
     Lamps: new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 6, 6.2) }), Screen: new THREE.MeshBasicMaterial({ map: bt, color: new THREE.Color(1.15, 1.15, 1.15) }),
     Net: new THREE.MeshBasicMaterial({ map: netTex, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }),
   };
-  let seatMesh: THREE.Object3D | null = null;
-  assets.model.scene.traverse((o) => {
-    const n = [o, o.parent].map((x) => x?.name ?? '').find((x) => Object.keys(mats).some((k) => x.startsWith(k)) || x.startsWith('Seat')); const m = o as THREE.Mesh;
-    if (o.name === 'Seat') seatMesh = o;
-    if (!m.isMesh || !n) return;
-    const key = Object.keys(mats).filter((k) => n.startsWith(k)).sort((x, y) => y.length - x.length)[0]; if (key) m.material = mats[key];
-  });
+  const kinds = Object.keys(mats).sort((x, y) => y.length - x.length), kindOf = (o: THREE.Object3D | null) => kinds.find((k) => o?.name.startsWith(k)); // the longest that fits: LEDCap is no LED
+  assets.model.scene.traverse((o) => { const m = o as THREE.Mesh, kind = m.isMesh && (kindOf(o) ?? kindOf(o.parent)); if (kind) m.material = mats[kind]; });
 
   // --- people and seats
-  const lum = lightReader(assets); let q = 5; const rnd = () => ((q = (q * 16807) % 2147483647) / 2147483647);
-  const spots = seating().map((s) => ({ s, lum: lum(s), r: rnd() })), taken = spots.filter((x) => x.r > 0.07 && (hq || x.r > 0.45));
+  const lum = lightReader(assets); const rnd = dice(5), empty = hq ? 0.07 : 0.45; // the share of seats nobody sits in
+  const spots = seating().map((s) => ({ s, lum: lum(s), r: rnd() })), taken = spots.filter((x) => x.r > empty);
   const atlas = crowdAtlas(renderer, gltf, hq ? 192 : 96, fansOf(teams.kits.home, teams.kits.away)), crowd = buildCrowd(atlas.texture, taken); G.add(crowd);
-  const seen = spots.filter((x) => x.r <= (hq ? 0.07 : 0.45) || (hq && x.s.tier === 0 && x.s.row < 5));
-  if (seatMesh) {
-    const root = seatMesh as THREE.Object3D; root.removeFromParent(); root.updateMatrixWorld(true);
+  const seen = spots.filter((x) => x.r <= empty || (hq && x.s.tier === 0 && x.s.row < 5));
+  const root = assets.model.scene.getObjectByName('Seat');
+  if (root) {
+    root.removeFromParent(); root.updateMatrixWorld(true);
     root.traverse((o) => {
       const m = o as THREE.Mesh; if (!m.isMesh) return; const dark = (m.material as THREE.Material).name === 'dark'; if (!hq && dark) return;
       const im = new THREE.InstancedMesh(hq ? m.geometry : flatSeat(), new THREE.MeshLambertMaterial({ side: hq ? THREE.FrontSide : THREE.DoubleSide }), seen.length), M = new THREE.Matrix4(), c = new THREE.Color();
-      seen.forEach(({ s, lum: l }, i) => { const f = Math.atan2(-s.p.x, MOUND_Z - s.p.z); M.makeRotationY(f).setPosition(s.p.x, s.p.y, s.p.z - 0); if (hq) M.multiply(m.matrixWorld); im.setMatrixAt(i, M); im.setColorAt(i, c.set(dark ? '#1d232c' : '#2c5c9c').multiplyScalar(Math.min(1.1, l * 1.05))); });
+      seen.forEach(({ s, lum: l }, i) => { const f = Math.atan2(-s.p.x, MOUND_Z - s.p.z); M.makeRotationY(f).setPosition(s.p.x, s.p.y, s.p.z); if (hq) M.multiply(m.matrixWorld); im.setMatrixAt(i, M); im.setColorAt(i, c.set(dark ? '#1d232c' : '#2c5c9c').multiplyScalar(Math.min(1.1, l * 1.05))); });
       im.frustumCulled = false; G.add(im);
     });
   }

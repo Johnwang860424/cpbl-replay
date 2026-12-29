@@ -5,13 +5,14 @@ import { Catcher } from './catcher';
 import { BASES, CATCHER, facingOf, FIRST, MOUND_H, moundHeight, PITCHER, SPOTS } from './diamond.ts';
 import { DroppedBat } from './droppedbat';
 import type { Pitch } from './flight';
-import { ahead, easing, Footwork, readyPose, stopPose } from './footwork';
+import { ahead, easing, Footwork, readyPose, runPose, stopPose } from './footwork';
 import { batsLeft, throwsLeft } from './hands';
 import { pickDistinct } from './looks';
 import { ss, V, wrap } from './maths';
 import { NameTags } from './nametags';
 import { Party } from './party';
 import { RELEASE, releaseSpot } from './pitcher';
+import { colorOf } from './pitchtypes';
 import type { BallPlan, Ev, Game, Leg, PA } from './plan.ts';
 import { NECK, Player, type Kit, type Team } from './player';
 import { Run } from './run.ts';
@@ -60,6 +61,8 @@ export abstract class Stage {
   /** How long the camera stays with a runner after he scores. */
   protected linger = 0.9;
   pitcher: Player; catcher: Player; batter: Player; ump: Player;
+  /** Fielders who go to a base somebody may be going for: the scripts in tools/ read it as well. */
+  protected cover: { p: Player; run: Run; base: number }[] = [];
   /** Fielders whose names are worth showing. */
   protected active: Player[] = [];
   protected ballMesh: THREE.Mesh; protected zone: StrikeZone; protected dot: THREE.Mesh | null = null; protected pitchTrail: THREE.Mesh | null = null;
@@ -83,13 +86,15 @@ export abstract class Stage {
     });
     this.pitcher = this.players[PITCHER]; this.catcher = this.players[CATCHER];
     this.batter = this.add(squad.get(teams.bat, pa.batter, '打者', 'bat', this.bn[pa.batter] ?? '', pa.bh === 'L')); this.batting = new Batting(this.batter, pa); this.receiving = new Catcher(this.catcher, this.feet);
-    this.ump = this.add(squad.get(teams.crew, '', '', 'ump', '')); this.ump.tagged = false; this.umpiring = new Umpire(this.ump, this.feet, this.batter.mirror);
+    this.ump = this.add(squad.get(teams.crew, '', '', 'ump', '')); this.umpiring = new Umpire(this.ump, this.feet, this.batter.mirror);
     releaseSpot(this.pitcher, this.p0);
 
     this.ballMesh = ballMesh(); this.group.add(this.ballMesh);
     this.zone = new StrikeZone(marks); this.group.add(this.zone.group);
   }
   protected trail(...of: Parameters<typeof trail>) { const m = trail(...of); this.group.add(m); return m; }
+  /** The way the pitch takes, and mark number `n` where it crosses the zone. */
+  protected drawPitch(pitch: Pitch, n: number) { const color = colorOf(this.pitchEv.type); this.pitchTrail = this.trail(24, 0.017, (u) => pitch.pos(this.tRelease + u * pitch.time, V()), color, 0.75); this.dot = this.zone.mark({ n, at: pitch.end, color }, 1); }
 
   /** Bring this scene's cast on, sending off whoever else was there. */
   protected enter() { if (this.squad.on === this) return; this.squad.hideAll(); this.squad.on = this; for (const p of this.players) p.root.visible = true; }
@@ -113,8 +118,9 @@ export abstract class Stage {
   abstract get known(): number;
   /** How far the camera has got through following the ball that is hit into play, 0-1: 0 where there is none. */
   follow(_t: number) { return 0; }
-  abstract update(t: number, camera: THREE.Camera): void;
-  /** Once the camera has moved: name tags and the ball keep their size on screen. */
+  /** Puts everybody and everything where they are at a moment. What depends on the camera waits for `late`. */
+  abstract update(t: number): void;
+  /** Once the camera has moved: name tags and the ball get the size they need to be seen from there. */
   late(camera: THREE.PerspectiveCamera) { sizeBall(this.ballMesh, camera); this.tags(camera); }
   abstract ballPos(t: number, o?: THREE.Vector3): THREE.Vector3;
   abstract view(t: number, replay: boolean): View;
@@ -131,17 +137,22 @@ export abstract class Stage {
 
   /** The fielders other than pitcher and catcher, from first base on. */
   protected get others() { return this.players.slice(FIRST, SPOTS.length); }
+  /** The `i`th of `others`, from the moment he sets off to cover a base: he runs there, and turns to `faces` on his feet, or stays as he came. */
+  protected covering(p: Player, i: number, run: Run, t: number, faces?: number) {
+    const idle = (q: number) => p.loop('field_idle', q + i); if (t < run.end) return runPose(p, run, t, ['field_idle', idle(t)], 0.35, facingOf(FIRST + i));
+    const h = run.heading(1e3); this.feet.rest(p, run.end, t, h, faces ?? h, (q) => stopPose(p, run, q, 'field_idle', idle(q)));
+  }
 
   /** A walk-off, once everybody else is on his way: the team-mates who come out to meet the first man home. `last` is when the last run is in. */
   protected celebrate(last: number) {
     const hero = this.movers.find((m) => m.leg.to === 4 && !m.leg.out)!, taken = new Set(this.movers.map((m) => m.p.name)), { bn } = this;
-    const team = pickDistinct(Object.keys(bn).filter((n) => !taken.has(n)), this.hq ? 5 : 2, [hero.p.name]).map((n) => { const p = this.add(this.squad.get(this.teams.bat, n, '', 'fan', bn[n])); p.show('Hair', false); p.show('Cap', true); p.tagged = false; return p; });
+    const team = pickDistinct(Object.keys(bn).filter((n) => !taken.has(n)), this.hq ? 5 : 2, [hero.p.name]).map((n) => { const p = this.add(this.squad.get(this.teams.bat, n, '', 'mate', bn[n])); p.tagged = false; return p; });
     this.party = new Party({ p: hero.p, run: hero.run! }, team, this.tContact, last);
   }
   protected cheering(t: number) { this.party?.pose(t); }
   /** Bases taken at time t, as a mask: each runner holds the last one he has touched. */
   bases(t: number) {
-    return this.movers.reduce((m, { run, leg }) => { let b = leg.from; if (leg.out ? t > this.outAt : false) return m; if (run && !leg.out) for (let k = b + 1; k <= leg.to; k++) if (t > (k === leg.to && k < 4 ? Math.min(run.when(BASES[k]), run.end - 0.6) : run.when(BASES[k % 4]))) b = k; return b > 0 && b < 4 ? m | (1 << (b - 1)) : m; }, 0);
+    return this.movers.reduce((m, { run, leg }) => { let b = leg.from; if (leg.out && t > this.outAt) return m; if (run && !leg.out) for (let k = b + 1; k <= leg.to; k++) if (t > (k === leg.to && k < 4 ? Math.min(run.when(BASES[k]), run.end - 0.6) : run.when(BASES[k % 4]))) b = k; return b > 0 && b < 4 ? m | (1 << (b - 1)) : m; }, 0);
   }
   /** The way a runner stands off his base: side-on to the next one, facing the infield. */
   protected sideOn({ from, leg }: Mover) { const to = BASES[(leg.from + 1) % 4]; return Math.atan2(to.x - from.x, to.z - from.z) + Math.PI / 2; }

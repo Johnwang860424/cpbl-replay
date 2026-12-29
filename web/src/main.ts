@@ -65,7 +65,7 @@ async function main() {
   /** Draws the moment that playback has come to. `dt`: the seconds played since the last picture, for the camera; 0 when nothing plays. `warm`: behind a card, only to have it on the graphics card. */
   function draw(dt: number, warm = false) {
     const { atBat: ab, time: T, now: pa } = playback, { scene: play, t, replay } = ab.at(T); if (play !== on) { ab.scenes.forEach((x) => { x.group.visible = x === play; }); on = play; director.change(); } play.group.visible = true;
-    play.update(t, camera); director.film(play, t, replay, dt); play.late(camera);
+    play.update(t); director.film(play, t, replay, dt); play.late(camera);
     director.names(play, replay);
     const last = play === ab.last, big = 0.3 + Math.min(0.7, Math.abs(pa.wpa) * 2.4);
     stadium.update(replay || !last ? T : t, replay ? 0 : Math.min(1, big * play.noise(t)), (pa.wpa >= 0) === (pa.half === 1));

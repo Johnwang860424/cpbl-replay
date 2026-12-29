@@ -15,7 +15,7 @@ export const TAKEN = 1.45;
 /** Flight of one pitch, from the hand to the recorded location at the front of the plate. */
 export class Pitch {
   readonly end = V(); readonly time: number; private accel = V(); private v0 = V();
-  constructor(readonly ev: Ev, private from: THREE.Vector3, readonly release: number, lefty: boolean, at?: THREE.Vector3) {
+  constructor(ev: Ev, private from: THREE.Vector3, readonly release: number, lefty: boolean, at?: THREE.Vector3) {
     if (at) this.end.copy(at); else plateSpot(ev, this.end);
     this.time = (this.end.z - from.z) / (((ev.kph ?? 136) / 3.6) * 0.95); const [bx, by] = BREAK[ev.type ?? ''] ?? BREAK.FF;
     this.accel.set(lefty ? -bx : bx, -9.81 + by, 0); this.v0.copy(this.end).sub(from).addScaledVector(this.accel, -0.5 * this.time ** 2).divideScalar(this.time);

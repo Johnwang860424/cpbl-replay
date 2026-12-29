@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { letter } from './lettering';
+import { canvasTex, letter } from './lettering';
 import type { Team } from './player';
 
 /** The cap's picture in centimetres, as caps.py lays it out: x from the left, y from the bottom. The band is [left, right, top]. */
@@ -16,8 +16,7 @@ const shade = (hex: string) => { const c = new THREE.Color(hex); return 0.3 * c.
 
 const picture = (key: string, W: number, H: number, draw: (g: CanvasRenderingContext2D) => void) => {
   let tex = made.get(key); if (tex) return tex;
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; draw(cv.getContext('2d')!);
-  tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8; tex.userData.shared = true; made.set(key, tex); return tex;
+  tex = canvasTex(W, H, draw); tex.flipY = false; tex.userData.shared = true; made.set(key, tex); return tex;
 };
 /**
  * The first character of the team's name, in the ink of the jersey, or the jersey's own colour where the ink would not show on the cap.

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CATCHER, spotOf } from './diamond.ts';
-import { ahead, gather, runPose, stopPose, type Footwork } from './footwork';
+import { ahead, gather, type Footwork } from './footwork';
 import { ss, V } from './maths';
 import { SIDES, type Player } from './player';
 import { Run } from './run.ts';
@@ -68,10 +68,7 @@ export class Catcher {
 
   clear(start: number) { this.run = new Run(new THREE.CatmullRomCurve3([spotOf(CATCHER), V(1.9, 0, 0.9), V(4.5, 0, -2.9)], false, 'centripetal'), start, 3.6, 3.5, 0.9); }
   /** Out of the way from the moment he sets off, and then turned to `faces`, or as he came. */
-  leave(t: number, faces?: number) {
-    const C = this.p, r = this.run!; if (t < r.end) return runPose(C, r, t, ['field_idle', 1], 0.35, Math.PI);
-    const h = r.heading(r.end); this.feet.rest(C, r.end, t, h, faces ?? h, (q) => stopPose(C, r, q, 'victory', 1));
-  }
+  leave(t: number, faces?: number) { this.feet.clear(this.p, this.run!, t, ['field_idle', 1], faces); }
   /** Eyes on his way while he runs. */
   heed(t: number) { const r = this.run; if (r && t > r.start && t < r.end) ahead(this.p, r, t); }
 }

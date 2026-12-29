@@ -24,27 +24,27 @@ export class Director {
   /** Puts the camera where moment `t` of a scene, on its own clock, needs it. `dt`: the seconds played since the last picture, or 0 when nothing is playing: then it looks straight there. */
   film(play: Stage, t: number, replay: boolean, dt: number) {
     const { camera, look, pos, bp, rp, smooth } = this;
-    play.ballPos(t, bp); let fov = 30, name = '', follow = 0;
-    const star = play.star(t), mode = play.view(t, replay);
+    play.ballPos(t, bp); let fov = 30, follow = 0;
+    const star = play.star(t), mode = play.view(t, replay), name = mode === 'base' ? mode + star.to : mode;
     const dbg = (window as unknown as { __cam?: number[] }).__cam;
     if (import.meta.env.DEV && dbg) { camera.position.fromArray(dbg); camera.fov = dbg[6]; camera.updateProjectionMatrix(); camera.lookAt(dbg[3], dbg[4], dbg[5]); smooth.set(dbg[3], dbg[4], dbg[5]); return; }
-    if (mode === 'tv') { const k = ss(0, play.tRelease, t); pos.set(7.6, 5.4, -66 + 2 * k); look.set(-0.15, 1.12, -4); fov = 7.6 - 0.7 * k; name = 'tv'; }
+    if (mode === 'tv') { const k = ss(0, play.tRelease, t); pos.set(7.6, 5.4, -66 + 2 * k); look.set(-0.15, 1.12, -4); fov = 7.6 - 0.7 * k; }
     else if (mode === 'fly' && play.ball) {
       const k = play.follow(t), far = play.ball.pick.length(), sx = play.ball.pick.x > 6 ? -1 : 1, z = Math.min(1, far / 70);
-      pos.set((4 - 5 * k) * sx, 5.5 + (play.ball.homer ? 3 : 5) * k, 11 - 16 * k * z); look.copy(bp).setY(bp.y * (play.ball.homer ? 0.55 : play.ball.caught ? 0.34 : 0.6) + 0.6); fov = play.ball.homer ? 50 - 22 * ss(0.45, 1, k) : 40 - 20 * k * z; name = 'fly'; follow = 9;
+      pos.set((4 - 5 * k) * sx, 5.5 + (play.ball.homer ? 3 : 5) * k, 11 - 16 * k * z); look.copy(bp).setY(bp.y * (play.ball.homer ? 0.55 : play.ball.caught ? 0.34 : 0.6) + 0.6); fov = play.ball.homer ? 50 - 22 * ss(0.45, 1, k) : 40 - 20 * k * z; follow = 9;
     }
     else if (mode === 'field' && play.ball) { // close on the man under the ball, from the side of the mound
-      const p = play.ball.pick, d = rp.set(-p.x, 0, MOUND_Z - p.z); if (d.length() < 9) d.set(0, 0, 1); d.normalize(); const s = p.z > -14 ? -7 : 4; /* near the plate, from the third-base side: the batter is on his way to first */ pos.set(p.x + d.x * 14 - d.z * s, 1.9, p.z + d.z * 14 + d.x * s); const y = THREE.MathUtils.clamp(bp.y, 1.1, 4.5); look.set(p.x, 0.75 + y * 0.42, p.z); fov = 17 + y * 2.2; name = 'field'; follow = 8;
+      const p = play.ball.pick, d = rp.set(-p.x, 0, MOUND_Z - p.z); if (d.length() < 9) d.set(0, 0, 1); d.normalize(); const s = p.z > -14 ? -7 : 4; /* near the plate, from the third-base side: the batter is on his way to first */ pos.set(p.x + d.x * 14 - d.z * s, 1.9, p.z + d.z * 14 + d.x * s); const y = THREE.MathUtils.clamp(bp.y, 1.1, 4.5); look.set(p.x, 0.75 + y * 0.42, p.z); fov = 17 + y * 2.2; follow = 8;
     }
-    else if (mode === 'home') { star.p.bonePos('Hips', rp); if (play.pa.bh === 'L' && !play.movers.some((m) => m.p === play.batter)) pos.set(4.6, 2.1, 8.6); else pos.set(9.6, 2.1, 6.4); /* round a left-hander still in the box */ look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.8 / rp.distanceTo(pos)) * 57.3, 8, 34); name = 'home'; follow = 12; }
+    else if (mode === 'home') { star.p.bonePos('Hips', rp); if (play.pa.bh === 'L' && !play.movers.some((m) => m.p === play.batter)) pos.set(4.6, 2.1, 8.6); else pos.set(9.6, 2.1, 6.4); /* round a left-hander still in the box */ look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.8 / rp.distanceTo(pos)) * 57.3, 8, 34); follow = 12; }
     else if (mode === 'base') { // beyond the bag he is heading for, so he runs into the lens
       const b = BASES[star.to % 4], d = b.clone().sub(BASES[star.to - 1]).normalize(); star.p.bonePos('Hips', rp);
-      pos.copy(b).addScaledVector(d, 9).add(rp.clone().set(-d.z, 0, d.x).multiplyScalar(3.2)).setY(2.2); look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.9 / rp.distanceTo(pos)) * 57.3, 9, 36); name = 'base' + star.to; follow = 12;
+      pos.copy(b).addScaledVector(d, 9).add(rp.clone().set(-d.z, 0, d.x).multiplyScalar(3.2)).setY(2.2); look.copy(rp).setY(0.95); fov = THREE.MathUtils.clamp(2 * Math.atan(1.9 / rp.distanceTo(pos)) * 57.3, 9, 36); follow = 12;
     }
     else if (mode === 'plate') { // batter, catcher and umpire from the infield grass
-      const sx = play.pa.bh === 'L' ? 1 : -1, k = ss(play.tContact + 0.8, play.tEnd, t); pos.set(-1.5 * sx, 1.55, -6.6 + k * 0.7); look.set(0.2 * sx, 1.12, 0.4); fov = 27; name = 'plate';
+      const sx = play.pa.bh === 'L' ? 1 : -1, k = ss(play.tContact + 0.8, play.tEnd, t); pos.set(-1.5 * sx, 1.55, -6.6 + k * 0.7); look.set(0.2 * sx, 1.12, 0.4); fov = 27;
     }
-    else { const k = ss(play.tRelease, play.tContact + 0.6, t), sx = play.pa.bh === 'L' ? -1 : 1; pos.set((4.9 - k * 0.5) * sx, 1.25, -3.1 + k * 0.7); look.set(-0.25 * sx, 1.08, -0.4); fov = 29; name = 'side'; }
+    else { const k = ss(play.tRelease, play.tContact + 0.6, t), sx = play.pa.bh === 'L' ? -1 : 1; pos.set((4.9 - k * 0.5) * sx, 1.25, -3.1 + k * 0.7); look.set(-0.25 * sx, 1.08, -0.4); fov = 29; }
     if (name !== this.shot || !follow || dt === 0) smooth.copy(look); else smooth.lerp(look, 1 - Math.exp(-follow * dt)); this.shot = name;
     camera.position.copy(pos); camera.fov = Math.min(75, fov * this.portrait); camera.updateProjectionMatrix(); camera.lookAt(smooth);
   }

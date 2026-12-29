@@ -25,11 +25,6 @@ export function stopPose(p: Player, run: Run, t: number, stand: string, frame: n
 export function readyPose(p: Player, at: THREE.Vector3, yaw: number, frame: number, t: number, start = 1e9) {
   p.unpin(); p.root.position.copy(at); p.root.rotation.y = yaw; p.pose('field_idle', frame); gather(p, t, start);
 }
-/** Run, then settle into a standing pose. */
-export function runAndStand(p: Player, run: Run, t: number, from: [string, number], stand: string, frame: number, yaw0: number) {
-  if (t < run.end) return runPose(p, run, t, from, 0.35, yaw0);
-  stopPose(p, run, t, stand, frame);
-}
 /** Eyes on the way he is running. */
 export function ahead(p: Player, run: Run, t: number, w = 1) { const h = run.heading(Math.min(t, run.end)), at = p.root.position; p.look(V(at.x + Math.sin(h) * 12, 1.35, at.z + Math.cos(h) * 12), 0.85 * w); }
 /** How much of his mind is still on the run, 0-1, as he pulls up to celebrate. */
@@ -45,6 +40,11 @@ export class Footwork {
   rest(p: Player, at: number, t: number, yaw0: number, yaw1: number, pose: (t: number) => void) {
     const d = wrap(yaw1 - yaw0), n = Math.abs(d) > 1.7 ? 4 : 2, all = n === 4 ? 1 : 0.6, until = at + 1.05, half = at + all / 2;
     this.onFeet(p, t, at, until, false, () => Array.from({ length: n }, (_, j) => ({ up: at + (j * all) / n, down: at + ((j + 1) * all) / n, land: j < n - 2 ? half : until })), (q) => { pose(q); p.root.rotation.y = yaw0 + d * ss(at, at + all, q); });
+  }
+  /** Run out of somebody's way from behind the plate, and then turn to `faces`, or stay as he came. `from` is how he stood as he set off. */
+  clear(p: Player, run: Run, t: number, from: [string, number], faces?: number) {
+    if (t < run.end) return runPose(p, run, t, from, 0.35, Math.PI);
+    const h = run.heading(run.end); this.rest(p, run.end, t, h, faces ?? h, (q) => stopPose(p, run, q, 'victory', 1));
   }
   /** Go a step or two on his feet from `at` to `there`, and keep them where they are until `until`. `pose` as in `rest`, but with his heading, and easing (`ss`) from one place to the other. */
   shift(p: Player, t: number, at: number, there: number, until: number, pose: (t: number) => void) {

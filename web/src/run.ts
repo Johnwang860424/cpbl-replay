@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BASES, PATH } from './diamond.ts';
+import { flat } from './maths.ts';
 
 /**
  * A run along a path: accelerates, eases to a stop over the last `brake` metres, and nudges
@@ -11,7 +12,7 @@ export const sprintFrames = (metres: number) => (metres / STRIDE) * CYCLE, sprin
 export class Run {
   // plain fields: node runs this file as it is for pipeline/check-plans.mjs
   curve: THREE.Curve<THREE.Vector3>; start: number; vmax: number; acc: number; brake: number; len: number; private marks: { d: number; f: number }[] = [];
-  constructor(curve: THREE.Curve<THREE.Vector3>, start: number, vmax: number, acc = 5, brake = 0, touch: THREE.Vector3[] = []) {
+  constructor(curve: THREE.Curve<THREE.Vector3>, start: number, vmax: number, acc: number, brake: number, touch: THREE.Vector3[] = []) {
     this.curve = curve; this.start = start; this.vmax = vmax; this.acc = acc;
     curve.arcLengthDivisions = 800; curve.updateArcLengths(); this.len = curve.getLength(); this.brake = Math.min(brake, this.len * 0.45);
     this.marks.push({ d: 0, f: 0 });
@@ -23,10 +24,10 @@ export class Run {
   private search(p: THREE.Vector3) { let best = 1e9, at = 0; for (let i = 0; i <= 2000; i++) { const q = this.curve.getPointAt(i / 2000), e = Math.hypot(q.x - p.x, q.z - p.z); if (e < best) { best = e; at = (i / 2000) * this.len; } } return at; }
   private raw(t: number) { const u = Math.max(0, t - this.start), ta = this.vmax / this.acc; return u < ta ? 0.5 * this.acc * u * u : 0.5 * this.acc * ta * ta + this.vmax * (u - ta); }
   private time(d: number) { const ta = this.vmax / this.acc, da = 0.5 * this.vmax * ta; return this.start + (d < da ? Math.sqrt((2 * d) / this.acc) : ta + (d - da) / this.vmax); }
-  dist(t: number) { const r = this.raw(t), k = this.len - this.brake; return r <= k || !this.brake ? Math.min(r, this.len) : k + this.brake * (1 - Math.exp(-(r - k) / this.brake)); }
+  dist(t: number) { const r = this.raw(t), k = this.len - this.brake; return r <= k ? r : k + this.brake * (1 - Math.exp(-(r - k) / this.brake)); }
   /** Moment the runner passes a point on the path. */
-  when(p: THREE.Vector3) { const d = this.nearest(p), k = this.len - this.brake; if (d <= k || !this.brake) return this.time(d); const u = Math.min(0.97, (d - k) / this.brake); return this.time(k - this.brake * Math.log(1 - u)); }
-  get end() { return this.brake ? this.time(this.len + this.brake * 1.2) : this.time(this.len); }
+  when(p: THREE.Vector3) { const d = this.nearest(p), k = this.len - this.brake; if (d <= k) return this.time(d); const u = Math.min(0.97, (d - k) / this.brake); return this.time(k - this.brake * Math.log(1 - u)); }
+  get end() { return this.time(this.len + this.brake * 1.2); }
   frame(t: number) {
     const d = this.dist(t); let i = 0; while (i < this.marks.length - 2 && d > this.marks[i + 1].d) i++;
     const a = this.marks[i], b = this.marks[i + 1]; const f = !b || d > b.d ? (b ?? a).f + sprintFrames(d - (b ?? a).d) : a.f + ((d - a.d) / Math.max(0.01, b.d - a.d)) * (b.f - a.f);
@@ -36,10 +37,10 @@ export class Run {
   heading(t: number) { const d = this.curve.getTangentAt(Math.min(1, this.dist(t) / this.len)); return Math.atan2(d.x, d.z); }
 }
 
-const V = (x: number, z: number) => new THREE.Vector3(x, 0, z), wrap = (b: number) => BASES[b % 4];
+const baseAt = (b: number) => BASES[b % 4];
 /** Outward (away from the infield) unit vector on the way from base b to b + 1. */
-const outOf = (b: number) => { const a = wrap(b), c = wrap(b + 1), d = c.clone().sub(a).normalize(); return V(-d.z, d.x); };
-export const leadOff = (b: number) => wrap(b).clone().lerp(wrap(b + 1), 0.14).addScaledVector(outOf(b), b === 2 ? 0.9 : 0.25);
+const outOf = (b: number) => { const a = baseAt(b), c = baseAt(b + 1), d = c.clone().sub(a).normalize(); return flat(-d.z, d.x); };
+export const leadOff = (b: number) => baseAt(b).clone().lerp(baseAt(b + 1), 0.14).addScaledVector(outOf(b), b === 2 ? 0.9 : 0.25);
 
 /** Run to where a fly ball comes down, no faster than it takes to be there and still by `by`. Null if a step will do. */
 export function campRun(from: THREE.Vector3, to: THREE.Vector3, start: number, by: number) {
@@ -56,14 +57,14 @@ export function campRun(from: THREE.Vector3, to: THREE.Vector3, start: number, b
 export function basePath(head: THREE.Vector3[], from: number, to: number, stopShort = 0, after?: THREE.Vector3[]) {
   const pts = [...head], touch: THREE.Vector3[] = [];
   for (let b = from + 1; b <= to; b++) {
-    const bag = wrap(b), prev = wrap(b - 1), last = b === to, out = outOf(b - 1), near = b === from + 1 ? 0 : 1;
+    const bag = baseAt(b), prev = baseAt(b - 1), last = b === to, out = outOf(b - 1), near = b === from + 1 ? 0 : 1;
     const along = (k: number, o: number) => prev.clone().lerp(bag, k).addScaledVector(out, o);
     if (near) pts.push(along(0.14, 0.5), along(0.4, 0.55));
     if (last && stopShort) { pts.push(along(1 - stopShort / PATH, 0.1)); break; }
     if (last) { if (near || from) pts.push(along(0.75, 0.25)); } else pts.push(along(0.55, near || from ? 0.8 : 0.9), along(0.82, 1.5));
     pts.push(bag.clone()); touch.push(bag);
-    if (last && b === 4) pts.push(...(after ?? [V(1.35, 1.1), V(2.9, 2.5)]));
-    if (last && b === 1) pts.push(bag.clone().add(V(4.4, -4.1)));
+    if (last && b === 4) pts.push(...(after ?? [flat(1.35, 1.1), flat(2.9, 2.5)]));
+    if (last && b === 1) pts.push(bag.clone().add(flat(4.4, -4.1)));
   }
-  return { curve: new THREE.CatmullRomCurve3(pts, false, 'centripetal'), touch, brake: to === 4 ? 2.4 : to === 1 && !stopShort ? 3 : 2.4 };
+  return { curve: new THREE.CatmullRomCurve3(pts, false, 'centripetal'), touch, brake: to === 1 && !stopShort ? 3 : 2.4 };
 }

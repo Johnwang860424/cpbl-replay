@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { BASES, CATCHER, CENTRE, FIRST, LEFT, PITCHER, SECOND, SHORT, SPOTS, THIRD, zoneCenter } from './diamond.ts';
+import { flat } from './maths.ts';
 import { clearance, edge, EYE, TIERS, TREAD } from './outline.ts';
 
 export interface Move { n: string; t: string; out: boolean; run: boolean }
@@ -26,9 +27,15 @@ export const isHit = (p: PA) => p.result in HITS && !!p.loc;
 export const lastPitch = (p: PA) => { for (let i = p.events.length - 1; i >= 0; i--) if (p.events[i].t === 'PITCH') return p.events[i]; return undefined; };
 /** Occupied bases, lead runner first. */
 export const basesOf = (mask: number) => [3, 2, 1].filter((b) => mask & (1 << (b - 1)));
+/** The other way round: bases as a mask. Home (4) and nowhere (null) are not in it. */
+export const maskOf = (bases: (number | null)[]) => bases.reduce<number>((m, b) => (b && b < 4 ? m | (1 << (b - 1)) : m), 0);
 
 /** The event that ends the plate appearance (not always a pitch: intentional walks, pick-offs). */
 export const finalEvent = (p: PA) => { for (let i = p.events.length - 1; i >= 0; i--) if (p.events[i].t !== 'SUB') return p.events[i]; return undefined; };
+/** Outs before an event: its `outs` count the ones made on it. */
+export const outsBefore = (e: Ev) => e.outs - e.moves.filter((m) => m.out).length;
+/** Runs of the batting side before event `i`: `score0` is the score before the final event. */
+export const runsBefore = (p: PA, i: number) => p.score0[p.half] - p.events.slice(i, p.events.indexOf(finalEvent(p)!)).flatMap((e) => e.moves).filter((m) => m.run).length;
 export const QUIET: Record<string, string> = { SO: '三振', uBB: '四壞球保送', IBB: '故意四壞保送', HBP: '觸身球保送' };
 /** Balls in play that are not hits. */
 export const FIELDED: Record<string, string> = { FO: '飛球接殺', GO: '滾地出局', GIDP: '雙殺打', FC: '野手選擇', SH: '犧牲觸擊', SF: '高飛犧牲打', E: '失誤上壘', SH_E: '犧牲觸擊與失誤', SH_FC: '犧牲觸擊與野手選擇', GIDP_E: '雙殺打與失誤', SF_E: '高飛犧牲打與失誤', ID: '妨礙守備' };
@@ -36,7 +43,7 @@ export const FIELDED: Record<string, string> = { FO: '飛球接殺', GO: '滾地
 export const inPlay = (p: PA) => !!p.loc && !!lastPitch(p) && (p.result in HITS || p.result in FIELDED);
 const outOn = (p: PA, n: string) => !!finalEvent(p)?.moves.some((m) => m.n === n && m.out);
 /** Caught in the air: a fly-ball out that retired the batter. */
-export const isCaught = (p: PA) => (p.result === 'FO' || p.result === 'SF') && outOn(p, p.batter);
+const isCaught = (p: PA) => (p.result === 'FO' || p.result === 'SF') && outOn(p, p.batter);
 const RAN: Record<string, string> = { SB: '盜壘成功', CS: '盜壘失敗', CS_E: '盜壘失誤上壘', PO: '牽制出局', ADVANCE: '推進' };
 export const ranLabel = (m: Move) => (m.t === 'ADVANCE' && m.out ? '推進出局' : RAN[m.t] ?? '推進');
 /** The inning ended on the bases with the batter still up. */
@@ -84,17 +91,18 @@ export interface BallPlan {
   /** The recorded zone, for the glow on the grass. */
   zone: THREE.Vector3;
 }
-const flat = (x: number, z: number) => new THREE.Vector3(x, 0, z);
 /** Distance to the wall along a bearing from home. */
 export function wallAt(x: number, z: number) { // walk the outline; plenty accurate for a padded wall
   const want = Math.atan2(x, -z); let best = 9, r = 0;
   for (let i = -100; i <= 100; i++) { const p = edge((i / 100) * 1.6), d = Math.abs(Math.atan2(p.x, -p.z) - want); if (d < best) { best = d; r = Math.hypot(p.x, p.z); } }
   return r;
 }
+/** Which way a ball coming down at `land` is from the plate, as a point out there: straight behind it for one that comes down on it. */
+export const outward = (land: THREE.Vector3) => (Math.hypot(land.x, land.z) > 4 ? land : flat(0, 5));
 /** Where a man stands to take a fly ball coming down at `land`: just behind it, facing the plate. */
 export function campSpot(land: THREE.Vector3, who: number) {
   if (who === CATCHER) return land.clone().add(flat(0, 0.65));
-  const home = Math.hypot(land.x, land.z) > 4 ? land : flat(0, 5); return land.clone().addScaledVector(home.clone().normalize(), 0.65);
+  return land.clone().addScaledVector(outward(land).clone().normalize(), 0.65);
 }
 /** Seconds after contact before whoever fields the ball sets off. */
 export const REACT = 0.35;
@@ -111,10 +119,10 @@ export function planBall(pa: PA): BallPlan {
     const hang = pa.traj === 'L' ? 3.6 : 4.4, chase = p.clone().setLength(wallR - 2.2), fielder = nearest(chase, true);
     return { grounder: false, homer, land: p.setY(y), hang, pick: chase, rest: hang, wall: null, fielder, reach: hang, caught: false, cut: false, zone: chase };
   }
-  let r = Math.min(zone.length(), wallR - 1.5); const outfield = r > 50;
+  const r = Math.min(zone.length(), wallR - 1.5), outfield = r > 50;
   if (isCaught(pa)) {
-    const deep = r > 50, who = nearest(dir.clone().multiplyScalar(r), deep, r > 8), [, sx, sz] = SPOTS[who], land = dir.clone().multiplyScalar(r), to = flat(sx - land.x, sz - land.z), gap = to.length();
-    land.addScaledVector(to.normalize(), Math.min(gap * (pa.traj === 'L' && !deep ? 0.85 : 0.6), deep ? 4 : pa.traj === 'L' ? 4.5 : 2.2)); // somewhere in the zone he can get to
+    const who = nearest(dir.clone().multiplyScalar(r), outfield, r > 8), [, sx, sz] = SPOTS[who], land = dir.clone().multiplyScalar(r), to = flat(sx - land.x, sz - land.z), gap = to.length();
+    land.addScaledVector(to.normalize(), Math.min(gap * (pa.traj === 'L' && !outfield ? 0.85 : 0.6), outfield ? 4 : pa.traj === 'L' ? 4.5 : 2.2)); // somewhere in the zone he can get to
     const at = campSpot(land, who), d = Math.hypot(at.x - sx, at.z - sz), natural = pa.traj === 'L' ? Math.max(0.5, r / 34) : pa.traj === 'P' ? 3.8 : 2.6 + r / 42, hang = Math.max(natural, who === CATCHER ? 2.6 : 0, reaction(who) + 0.35 + (d < 2.2 ? 0.45 : d < 4.5 ? Math.sqrt((d + 1.7) / 3) : 1.43 + (d - 4.5) / 8.4)); // time to run there and set himself
     return { grounder: false, homer, land, hang, pick: land.clone(), rest: hang, wall: null, fielder: who, reach: hang, caught: true, cut: false, zone: dir.clone().multiplyScalar(r) };
   }
@@ -158,12 +166,12 @@ export function covers(ball: BallPlan): [number, number][] {
 /** Where he stands for it. `cut`: the side he comes from when a man may be forced there. */
 export const coverSpot = (base: number, cut = 0) => BASES[base].clone().add(base === 1 ? flat(-2.2, 0.6) : base === 2 ? (cut ? (cut > 0 ? flat(1.6, -1) : flat(-1.7, 0.6)) : flat(0, 1.7)) : flat(2.2, 0.6));
 
-/** Runs per half-inning up to and including plate appearance `upto`. */
-export function lineScore(game: Game, upto: number, include: boolean) {
+/** Runs per half-inning before plate appearance `upto`, with a 0 for the one it is in. */
+export function lineScore(game: Game, upto: number) {
   const rows: (number | null)[][] = [[], []], was = [0, 0]; // score0 already holds runs from earlier in the plate appearance
   for (const p of game.pas) {
     if (p.i > upto) break; const row = rows[p.half]; while (row.length < p.inn) row.push(0);
-    if (p.i < upto || include) { row[p.inn - 1] = (row[p.inn - 1] ?? 0) + (p.score1[p.half] - was[p.half]); was[p.half] = p.score1[p.half]; }
+    if (p.i < upto) { row[p.inn - 1] = (row[p.inn - 1] ?? 0) + (p.score1[p.half] - was[p.half]); was[p.half] = p.score1[p.half]; }
   }
   return rows;
 }

@@ -2,52 +2,54 @@ import * as THREE from 'three';
 import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { capTexture, helmetTexture, WHITE } from './headwear';
-import { FONT, letter } from './lettering';
+import { canvasTex, FONT, letter } from './lettering';
 import { gloveLeather, lookFor, playerLook, skinMaterial } from './looks';
 import { Puppet, type Figure } from './puppet';
 
 export { NECK, SIDES } from './puppet';
-export type Kit = 'bat' | 'run' | 'pitch' | 'catch' | 'first' | 'infield' | 'outfield' | 'ump' | 'fan';
+export type Kit = 'bat' | 'run' | 'pitch' | 'catch' | 'first' | 'infield' | 'outfield' | 'ump' | 'fan' | 'mate';
 export interface Team { name: string; jersey: string; trim: string; ink: string; pants: string; cap: string }
 /** Bones that take a share of another's turn, by which the catcher's guards bend without being bent (their bones are JOINTS in guards.py): two lames over the knee, a cap on the shoulder. */
 const JOINTS = ['Left', 'Right'].flatMap((side) => ([['KneeLow', 'Leg', 2 / 3], ['KneeHigh', 'Leg', 1 / 3], ['ShoulderCap', 'Arm', 0.5]] as const).map(([name, of, share]) => ({ name: side + name, of: side + of, share })));
 const COMMON = ['Body', 'Eyelashes', 'Shoes', 'Socks', 'Pants', 'Jersey', 'Undershirt'];
 const KITS: Record<Kit, string[]> = {
   bat: ['Helmet', 'BatMesh'], run: ['Helmet'], pitch: ['Cap', 'PitcherGlove'], first: ['Cap', 'FirstBaseMitt'], infield: ['Cap', 'InfieldGlove'], outfield: ['Cap', 'OutfieldGlove'],
-  ump: ['PlateCap', 'UmpireMask'], fan: ['Hair'],
+  ump: ['PlateCap', 'UmpireMask'], fan: ['Hair'], mate: ['Cap'],
   catch: ['CatcherMask', 'ChestGuard', 'ShinGuards', 'CatcherMitt'],
 };
+/** Everything somebody can wear, by the name it has in the model. */
+const CLOTHES = new Set([...COMMON, ...Object.values(KITS).flat()]);
 
 /** How light leather is in a glove's own picture (LEATHER in gloves.py), so that it comes out in the colour asked for and the laces lighter. */
 const IN_PICTURE = new THREE.Color('#b8b8b8').r;
 
 function jerseyTexture(t: Team, name: string, num: string, mirror: boolean, fine: boolean) {
-  const W = 2048, H = 717, k = fine ? 1 : 0.5, cv = document.createElement('canvas'); cv.width = W * k; cv.height = Math.round(H * k);
-  const g = cv.getContext('2d')!; g.scale(k, k);
-  g.fillStyle = t.jersey; g.fillRect(0, 0, W, H);
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  // a left-hander is a mirrored model, so his lettering is drawn mirrored to read correctly
-  const flip = (x: number, f: () => void) => { if (!mirror) return f(); const c = x < 1024 ? 512 : 1536; g.save(); g.translate(2 * c, 0); g.scale(-1, 1); f(); g.restore(); };
-  // side panels, placket, hem
-  g.fillStyle = t.trim; g.fillRect(511, 0, 3, H);
-  for (const x of [507, 517]) { g.globalAlpha = 0.45; g.fillRect(x, 0, 1.5, H); g.globalAlpha = 1; }
-  for (let y = 210; y < 560; y += 62) { g.beginPath(); g.arc(512, y, 4, 0, 7); g.fillStyle = '#f2eee2'; g.fill(); }
-  const text = (s: string, x: number, y: number, px: number, weight = 900) => flip(x, () => letter(g, s, x, y, px, weight, t.ink, t.trim));
-  text(t.name[0], 436, 262, 96, 800); text(t.name[1], 588, 262, 96, 800);
-  text(num, 590, 366, 66, 800);
-  text(name, 1536, 186, 50, 800);
-  text(num, 1536, 338, 210);
-  const tex = new THREE.CanvasTexture(cv); tex.flipY = false; tex.channel = 1; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  return tex;
+  const W = 2048, H = 717, k = fine ? 1 : 0.5, tex = canvasTex(W * k, Math.round(H * k), (g) => {
+    g.scale(k, k);
+    g.fillStyle = t.jersey; g.fillRect(0, 0, W, H);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    // a left-hander is a mirrored model, so his lettering is drawn mirrored to read correctly
+    const flip = (x: number, f: () => void) => { if (!mirror) return f(); const c = x < 1024 ? 512 : 1536; g.save(); g.translate(2 * c, 0); g.scale(-1, 1); f(); g.restore(); };
+    // side panels, placket, hem
+    g.fillStyle = t.trim; g.fillRect(511, 0, 3, H);
+    for (const x of [507, 517]) { g.globalAlpha = 0.45; g.fillRect(x, 0, 1.5, H); g.globalAlpha = 1; }
+    for (let y = 210; y < 560; y += 62) { g.beginPath(); g.arc(512, y, 4, 0, 7); g.fillStyle = '#f2eee2'; g.fill(); }
+    const text = (s: string, x: number, y: number, px: number, weight = 900) => flip(x, () => letter(g, s, x, y, px, weight, t.ink, t.trim));
+    text(t.name[0], 436, 262, 96, 800); text(t.name[1], 588, 262, 96, 800);
+    text(num, 590, 366, 66, 800);
+    text(name, 1536, 186, 50, 800);
+    text(num, 1536, 338, 210);
+  });
+  tex.flipY = false; tex.channel = 1; return tex;
 }
 
 function nameTag(name: string, sub: string) {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
-  const g = cv.getContext('2d')!; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = `700 58px ${FONT}`; const w = Math.min(500, g.measureText(name).width + 48);
-  g.fillStyle = 'rgba(8,11,18,.72)'; g.beginPath(); g.roundRect(256 - w / 2, 6, w, 110, 12); g.fill();
-  g.fillStyle = '#fff'; g.fillText(name, 256, 46); g.font = `500 30px ${FONT}`; g.fillStyle = '#c4cad4'; g.fillText(sub, 256, 92);
-  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const tex = canvasTex(512, 128, (g) => {
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = `700 58px ${FONT}`; const w = Math.min(500, g.measureText(name).width + 48);
+    g.fillStyle = 'rgba(8,11,18,.72)'; g.beginPath(); g.roundRect(256 - w / 2, 6, w, 110, 12); g.fill();
+    g.fillStyle = '#fff'; g.fillText(name, 256, 46); g.font = `500 30px ${FONT}`; g.fillStyle = '#c4cad4'; g.fillText(sub, 256, 92);
+  }, 1);
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, sizeAttenuation: false, toneMapped: false }));
   s.scale.set(0.12, 0.03, 1); return s;
 }
@@ -93,7 +95,7 @@ function dress(gltf: GLTF, team: Team, name: string, num: string, kit: Kit, hq: 
     else mesh.material = new THREE.MeshStandardMaterial({ map: src.map, normalMap: hq ? src.normalMap : null, roughness: src.name === 'Ch38_body' ? 0.55 : src.roughness, side: THREE.DoubleSide, shadowSide: THREE.BackSide, transparent: src.transparent, alphaTest: src.alphaTest, depthWrite: src.depthWrite, forceSinglePass: true });
     if (mesh.morphTargetDictionary) for (const [k, v] of Object.entries(shape)) { const i = mesh.morphTargetDictionary[k]; if (i !== undefined) mesh.morphTargetInfluences![i] = v; }
     // Multi-material meshes load as a named group with unnamed children.
-    let top: THREE.Object3D = mesh; while (top.parent && !(top.parent as THREE.Bone).isBone && !COMMON.concat(...Object.values(KITS), 'Hair').includes(top.name)) top = top.parent;
+    let top: THREE.Object3D = mesh; while (top.parent && !(top.parent as THREE.Bone).isBone && !CLOTHES.has(top.name)) top = top.parent;
     meshes.set(top.name, top); top.visible = show.has(top.name);
   });
   if (kit === 'catch') for (const { name, of, share } of JOINTS) { // worked out whenever its place in the world is, so it is right however the pose came about

@@ -13,8 +13,9 @@ export const mark = (n: string) => performance.mark(`load:${n}`);
 export const breathe = () => new Promise((f) => setTimeout(f));
 /** Something arrived: index.html says so when nothing has for a while. `over`: nothing more is to come. */
 const beat = (over = false) => { (window as unknown as { __beat(over: boolean): void }).__beat(over); };
+let percent = 0;
 /** How far the bar is, 0-1. */
-export const bar = (k: number) => { $('bar').style.width = `${Math.round(k * 100)}%`; };
+export const bar = (k: number) => { percent = Math.round(k * 100); $('bar').style.width = `${percent}%`; };
 /** What is going on now. */
 export const doing = (s: string) => { $('loadText').textContent = s; };
 /** Whether the loading screen is still up. */
@@ -52,7 +53,7 @@ export async function programs(renderer: THREE.WebGLRenderer) {
 /** Draws each of these moments once, with nothing left out for being out of sight, so that little is left to upload in the middle of a play. */
 export async function visit(scene: THREE.Scene, moments: number[], draw: (T: number) => void) {
   const culled: THREE.Object3D[] = []; scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
-  for (const x of moments) { draw(x); bar(parseFloat($('bar').style.width) / 100 + 0.03); await breathe(); }
+  for (const x of moments) { draw(x); bar(percent / 100 + 0.03); await breathe(); }
   culled.forEach((o) => { o.frustumCulled = true; });
 }
 /** Waits until everything asked for is drawn, or for 8 s: the graphics card may still be taking in textures. */

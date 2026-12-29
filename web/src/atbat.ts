@@ -1,8 +1,8 @@
-import { finalEvent, inPlay, type Game, type PA } from './plan.ts';
+import { finalEvent, inPlay, maskOf, outsBefore, runsBefore, type Game, type PA } from './plan.ts';
 import { Play } from './play';
 import { Quiet } from './quiet';
 import { plateSpot } from './flight';
-import { PITCH } from './pitchtypes';
+import { colorOf } from './pitchtypes';
 import type { Mark } from './strikezone';
 import type { Shot, Squad, Stage, Teams } from './stage';
 
@@ -16,15 +16,12 @@ export class AtBat {
     const marks: Mark[] = [], end = finalEvent(pa)!, stop = pa.events.indexOf(end), hit = inPlay(pa); let nine = pa.field;
     // who was in the field, pitch by pitch
     const seen = pa.events.slice(0, stop + 1).map((e) => { nine = e.field ?? nine; return { ...e, field: nine ?? undefined }; }).filter((e) => e.t === 'PITCH' || (e.t === 'BASE' && e.moves.length) || e.t === 'NO_PITCH');
-    let k = seen.length - 1; if (seen[k]?.t === 'BASE' && pa.result) k = seen.map((e) => e.t).lastIndexOf('PITCH'); // the outcome is shown on the last pitch
-    if (pa.result === 'IBB') k = seen.length - 1;
-    const outs = (i: number) => pa.events[i].outs - pa.events[i].moves.filter((m) => m.out).length;
+    const k = seen.at(-1)?.t === 'BASE' && pa.result && pa.result !== 'IBB' ? seen.map((e) => e.t).lastIndexOf('PITCH') : seen.length - 1; // the outcome is shown on the last pitch
     seen.slice(0, k + 1).forEach((e, i) => {
       const last = i === k; this.scenes.push(last && hit ? new Play(squad, game, pa, teams, marks, hq) : new Quiet(squad, game, pa, teams, e, [...marks], hq, last));
-      const src = pa.events.findIndex((q) => q.on0 === (last ? end : e).on0), later = pa.events.slice(src, stop).flatMap((q) => q.moves).filter((m) => m.run).length; // score0 counts the runs before the final event
-      const mask = (b: (number | null)[]) => b.reduce<number>((m, x) => (x && x < 4 ? m | (1 << (x - 1)) : m), 0), ev = pa.events[src], gone = new Set(ev.moves.filter((m) => m.out).map((m) => m.n));
-      this.states.push({ runs: pa.score0[pa.half] - later, outs0: outs(src), outs1: last ? pa.outs1 : ev.outs, on0: mask(ev.at), on1: last ? pa.bases1 : mask(ev.to.map((b, q) => (gone.has(ev.on0[q] ?? '') ? null : b))) });
-      if (e.t === 'PITCH' && e.x != null && e.y != null) marks.push({ n: this.scenes.filter((x) => x.pitchEv.t === 'PITCH').length, at: plateSpot(e), color: PITCH[e.type ?? '']?.[1] ?? '#ffffff' });
+      const src = pa.events.findIndex((q) => q.on0 === (last ? end : e).on0), ev = pa.events[src], gone = new Set(ev.moves.filter((m) => m.out).map((m) => m.n));
+      this.states.push({ runs: runsBefore(pa, src), outs0: outsBefore(ev), outs1: last ? pa.outs1 : ev.outs, on0: maskOf(ev.at), on1: last ? pa.bases1 : maskOf(ev.to.map((b, q) => (gone.has(ev.on0[q] ?? '') ? null : b))) });
+      if (e.t === 'PITCH' && e.x != null && e.y != null) marks.push({ n: this.scenes.filter((x) => x.pitchEv.t === 'PITCH').length, at: plateSpot(e), color: colorOf(e.type) });
     });
     if (k > 0 && hit) this.last.shots[0].a = this.last.tRelease - 1.25; // the wind-up has been seen
     let at = 0; for (const replay of [false, true]) for (const scene of this.scenes) for (const shot of scene.shots) if (shot.replay === replay) { const len = (shot.b - shot.a) / shot.rate; this.cuts.push({ scene, shot, at, len }); at += len; }

@@ -1,16 +1,16 @@
 import * as THREE from 'three';
 import { BASES, facingOf, FIRST, PITCHER, PLATE_Z, SECOND, SHORT, SPOTS, spotOf, STRIKE, THIRD } from './diamond.ts';
 import { codeOf, coverSpot, legsAt, legsOf, walkOff, type Ev, type Game, type Leg, type PA } from './plan.ts';
-import { reveal, sizeBall } from './ball';
+import { reveal } from './ball';
 import { BALL_R, Pitch, TAKEN } from './flight';
-import { readyPose, runAndStand, runPose, stopPose } from './footwork';
+import { readyPose, runPose } from './footwork';
 import { ss, V } from './maths';
-import { pitching } from './pitcher';
-import { PITCH } from './pitchtypes';
-import { SIDES, type Player } from './player';
+import { pitcherLooks, pitching } from './pitcher';
+import { SIDES } from './player';
 import { basePath, leadOff, Run } from './run.ts';
 import type { Mark } from './strikezone';
 import { Stage, type Squad, type Teams, type View } from './stage';
+import { swaying } from './umpire';
 
 /** How the batter meets the pitch: watches it, misses, nicks it, fouls it off, is hit by it, or never sees one (intentional walk). */
 type Deed = 'take' | 'miss' | 'tip' | 'foul' | 'hurt' | 'pass' | 'watch';
@@ -31,21 +31,21 @@ export class Quiet extends Stage {
   /** Whether the umpire signals a strike on this pitch. */
   private readonly signals: boolean;
   /** Runners who move on their own account: steals, pick-offs, wild pitches. */
-  private ran: { leg: Leg; run: Run }[] = []; private cover: { p: Player; run: Run; base: number }[] = [];
+  private ran: { leg: Leg; run: Run }[] = [];
 
   constructor(squad: Squad, game: Game, pa: PA, teams: Teams, ev: Ev, marks: Mark[], hq: boolean, readonly last: boolean) {
     super(squad, game, pa, teams, ev, marks, hq);
-    const side = pa.bh === 'L' ? 1 : -1, deed = (this.deed = deedOf(ev, pa, last)), b = this.batter; this.linger = 9; this.walkoff = last && walkOff(pa); this.active = [];
+    const side = pa.bh === 'L' ? 1 : -1, deed = (this.deed = deedOf(ev, pa, last)), b = this.batter; this.linger = 9; this.walkoff = last && walkOff(pa);
     // --- the pitch
     const body = V(Math.max(0.62, Math.abs((ev.x ?? 0) * STRIKE.unit)) * side, THREE.MathUtils.clamp(STRIKE.middle + (ev.y ?? 40) * STRIKE.unit, 0.5, 1.4), this.batting.stance.z + 0.04);
     const pitch = (this.pitch = deed === 'pass' || deed === 'watch' ? null : new Pitch(ev, this.p0, this.tRelease, this.southpaw, deed === 'hurt' ? body : undefined));
     // --- the swing: over a low one that he misses, under a high one. A foul ball gets the swing that keeps his feet where they are
     if (deed === 'miss' || deed === 'tip') this.batting.take(this.batting.fit(codeOf(ev)?.bunt ? 'bunt' : 'swing_miss', pitch!, deed === 'tip' ? 0 : pitch!.end.y < 0.75 ? 0.2 : -0.2));
     else if (deed === 'foul') this.batting.take(this.batting.fit(codeOf(ev)?.bunt ? 'bunt' : 'hit_double', pitch!));
-    this.tContact = this.swung?.time ?? pitch?.arrive ?? (deed === 'watch' ? 0.8 : 1.2); const tc = this.tContact, color = PITCH[ev.type ?? '']?.[1] ?? '#ffffff'; this.receiving.mitt.set(-0.05, 0.75, PLATE_Z + TAKEN);
+    this.tContact = this.swung?.time ?? pitch?.arrive ?? (deed === 'watch' ? 0.8 : 1.2); const tc = this.tContact; this.receiving.mitt.set(-0.05, 0.75, PLATE_Z + TAKEN);
     if (pitch) {
       if (deed !== 'hurt') pitch.pos(pitch.arrive + pitch.beyond(TAKEN), this.receiving.mitt);
-      this.pitchTrail = this.trail(24, 0.017, (u) => pitch.pos(this.tRelease + u * pitch.time, V()), color, 0.75); this.dot = this.zone.mark({ n: marks.length + 1, at: pitch.end, color }, 1);
+      this.drawPitch(pitch, marks.length + 1);
     }
     this.receiving.expects(this.tRelease, tc, tc + (deed === 'hurt' ? 0 : deed === 'foul' ? 0.15 : 0.5));
     if (deed === 'foul') { const k = rand(pa.i * 31 + marks.length), s = -side; this.away.copy(k < 0.5 ? V(s * (3 + 9 * k), 11 + 8 * k, 17) : V(s * (17 + 8 * k), 5 + 16 * (k - 0.5), -12 + 10 * (k - 0.5))); }
@@ -55,12 +55,13 @@ export class Quiet extends Stage {
     const JOG = 4.8, legs = last ? legsOf(pa) : legsAt(ev), mine = legs.find((l) => l.from === 0), walks = last && !!mine; if (walks) { this.tGo = tc + (deed === 'hurt' ? 1.25 : 0.95); this.tDrop = this.tGo - 0.45; }
     legs.filter((l) => l.from).forEach((leg) => {
       const p = this.runner(leg), from = leadOff(leg.from); let run: Run | null = null;
-      const off = leg.how && leg.how !== 'ADVANCE' ? (pitch ? this.tRelease - 0.25 : 0.7) : pitch ? tc + 0.35 : 0.9; // a thief goes with the pitcher, the others once they see a chance
+      const own = !!leg.how && leg.how !== 'ADVANCE', free = own || !walks; // `free`: ball four does not walk him along
+      const off = own ? (pitch ? this.tRelease - 0.25 : 0.7) : pitch ? tc + 0.35 : 0.9; // a thief goes with the pitcher, the others once they see a chance
       if (leg.to > leg.from) {
-        const path = basePath([from], leg.from, leg.to, leg.out ? 1.6 : 0, this.walkoff ? undefined : [V(0.75, 0, 1.2), V(0.5, 0, 4)]), free = !walks || (!!leg.how && leg.how !== 'ADVANCE');
+        const path = basePath([from], leg.from, leg.to, leg.out ? 1.6 : 0, this.walkoff ? undefined : [V(0.75, 0, 1.2), V(0.5, 0, 4)]);
         run = free ? new Run(path.curve, off, 8.1, 5, path.brake, path.touch) : new Run(path.curve, this.tGo + 0.25, JOG, 3, path.brake, path.touch);
       } else if (leg.out) { const bag = BASES[leg.from]; run = new Run(new THREE.CatmullRomCurve3([from, from.clone().lerp(bag, 0.45), from.clone().lerp(bag, 0.85)]), off + 0.2, 4.5, 6, 1); } // picked off, diving back
-      if (run && !(walks && (leg.how ?? 'ADVANCE') === 'ADVANCE')) this.ran.push({ leg, run });
+      if (run && free) this.ran.push({ leg, run });
       this.movers.push({ p, leg, from, run });
     });
     for (const { leg } of this.ran) { // somebody has to be at the base he is going for
@@ -96,15 +97,18 @@ export class Quiet extends Stage {
     this.catcher.pocket(o); const k = (t - got) / 0.07; return k < 1 ? o.lerp(p.pos(got, V()), 1 - k) : o;
   }
 
-  update(t: number, camera: THREE.Camera) {
-    this.begin(t); const tc = this.tContact, b = this.batter, pc = camera as THREE.PerspectiveCamera, k0 = this.pitch ? t : 0;
+  /** Whether the batter strikes out in this scene. */
+  private get fanned() { return this.last && this.pa.result === 'SO'; }
+
+  update(t: number) {
+    this.begin(t); const tc = this.tContact, b = this.batter, k0 = this.pitch ? t : 0;
     pitching(this.pitcher, k0);
     this.others.forEach((p, i) => {
-      const [, x, z] = SPOTS[FIRST + i], faces = facingOf(FIRST + i), c = this.cover.find((q) => q.p === p), idle = p.loop('field_idle', t + i); if (c) { if (t >= c.run.end) this.feet.rest(p, c.run.end, t, c.run.heading(1e3), c.run.heading(1e3), (q) => stopPose(p, c.run, q, 'field_idle', p.loop('field_idle', q + i))); else if (t >= c.run.start) runAndStand(p, c.run, t, ['field_idle', idle], 'field_idle', idle, faces); else readyPose(p, V(x, 0, z), faces, idle, t, c.run.start); return; }
-      readyPose(p, V(x, 0, z), faces, p.loop('field_idle', t * (0.8 + i * 0.05) + i * 0.7), t); });
-    this.catching(t, this.last && this.pa.result !== 'SO' ? tc + 1.7 : 1e3);
+      const [, x, z] = SPOTS[FIRST + i], faces = facingOf(FIRST + i), c = this.cover.find((q) => q.p === p); if (c && t >= c.run.start) return this.covering(p, i, c.run, t);
+      readyPose(p, V(x, 0, z), faces, p.loop('field_idle', c ? t + i : t * (0.8 + i * 0.05) + i * 0.7), t, c?.run.start); });
+    this.catching(t, this.last && !this.fanned ? tc + 1.7 : 1e3);
     // umpire: signals a strike, rings up a strikeout
-    const out = this.last && this.pa.result === 'SO', arm = this.signals ? ss(tc + SIGNAL.from, tc + SIGNAL.out, t) * (1 - ss(tc + SIGNAL.back, tc + SIGNAL.down, t)) : 0, f = THREE.MathUtils.lerp(1 + (Math.sin(t * 0.9) + 1) * 6, SIGNAL.frame, arm), rises = tc + (this.signals ? SIGNAL.down : 0.8), call = THREE.MathUtils.clamp(13 + (t - tc - 0.3) * 60, 13, 157);
+    const out = this.fanned, arm = this.signals ? ss(tc + SIGNAL.from, tc + SIGNAL.out, t) * (1 - ss(tc + SIGNAL.back, tc + SIGNAL.down, t)) : 0, f = THREE.MathUtils.lerp(swaying(t), SIGNAL.frame, arm), rises = tc + (this.signals ? SIGNAL.down : 0.8), call = THREE.MathUtils.clamp(13 + (t - tc - 0.3) * 60, 13, 157);
     this.umpiring.pose(t, out && t > tc + 0.3 ? call : f, this.last && !out ? ss(rises, rises + 0.7, t) : 0, this.last && !out ? undefined : ['umpire', out ? call : f]);
 
     this.bat(t);
@@ -114,11 +118,11 @@ export class Quiet extends Stage {
     }
     this.cheering(t);
     // ball, marks
-    this.footing(); this.ballPos(t, this.ballMesh.position); this.ballMesh.visible = !!this.pitch && t > 0.4 && t < tc + (this.deed === 'foul' ? 1.1 : this.deed === 'hurt' ? 9 : 1.5); sizeBall(this.ballMesh, pc);
+    this.footing(); this.ballPos(t, this.ballMesh.position); this.ballMesh.visible = !!this.pitch && t > 0.4 && t < tc + (this.deed === 'foul' ? 1.1 : this.deed === 'hurt' ? 9 : 1.5);
     if (this.pitchTrail) reveal(this.pitchTrail, (t - this.tRelease) / (tc - this.tRelease)); if (this.pitchTrail && t > tc + 0.85) this.pitchTrail.visible = false; if (this.dot) this.dot.visible = t > tc - 0.03;
     this.zone.group.visible = !!this.pitch && t > 0.9 && t < tc + (this.last || this.ran.length ? 0.85 : 9);
     this.fallingBat(t);
-    this.heads(t); this.tags(pc);
+    this.heads(t);
   }
 
   /** The catcher's name would cover the umpire's arm: it goes as the arm starts, and is back with the next pitch. */
@@ -134,14 +138,14 @@ export class Quiet extends Stage {
     // takes a short stride as the ball comes, then settles back; any longer, and his hands and bat come up to the helmet of a man looking down at a low pitch
     const k = ss(tc - 0.7, tc - 0.12, t) * (1 - ss(tc + 0.25, tc + 0.95, t)); b.pose('hit_single', 1 + 12 * k, 'bat_idle', idle, 1 - k);
     if (this.deed === 'hurt') { const h = ss(tc - 0.12, tc + 0.05, t) * (1 - ss(tc + 0.35, tc + 1, t)); b.lean(-0.42 * h, -0.07 * h); /* away from the plate */ }
-    if (this.tGo < 1e8) this.easeOff(t); else if (this.last && this.pa.result === 'SO') { const feet = SIDES.map((s) => b.bonePos(s + 'Foot')); b.blendTo('bunt', 60, ss(tc + 0.8, tc + 1.4, t)); b.blendTo('swing_miss', Math.min(320, 205 + Math.max(0, t - tc - 1) * 30), ss(tc + 1.3, tc + 2.1, t)); if (t > tc + 0.8) SIDES.forEach((s, i) => b.place(s, feet[i], 0, ss(tc + 0.8, tc + 1.2, t))); } // called out: the bat comes down, in front of him, or it would go through his helmet
+    if (this.tGo < 1e8) this.easeOff(t); else if (this.fanned) { const feet = SIDES.map((s) => b.bonePos(s + 'Foot')); b.blendTo('bunt', 60, ss(tc + 0.8, tc + 1.4, t)); b.blendTo('swing_miss', Math.min(320, 205 + Math.max(0, t - tc - 1) * 30), ss(tc + 1.3, tc + 2.1, t)); if (t > tc + 0.8) SIDES.forEach((s, i) => b.place(s, feet[i], 0, ss(tc + 0.8, tc + 1.2, t))); } // called out: the bat comes down, in front of him, or it would go through his helmet
   }
   /** Straighten up just before trotting to first, so the run starts from a standing pose. */
   private easeOff(t: number) { const k = ss(this.tDrop, this.tGo, t); if (k > 0) { this.batter.blendTo('victory', 1, k); this.batter.pinHips(k); } }
 
   private heads(t: number) {
-    const tc = this.tContact, bp = this.ballPos(t, V()), out = this.last && this.pa.result === 'SO', b = this.batter;
-    this.pitcher.look(t < tc ? V(0, 1.1, 0) : bp, t < this.tRelease ? 0.9 : ss(this.tRelease + 0.25, this.tRelease + 0.6, t) * 0.9);
+    const tc = this.tContact, bp = this.ballPos(t, V()), out = this.fanned, b = this.batter;
+    pitcherLooks(this.pitcher, t, tc, bp);
     const after = this.deed === 'foul' || this.deed === 'hurt'; // he goes on looking where the ball went
     if (t < this.tGo) b.look(t < tc + 0.7 ? bp : V(0, 1.3, -8), (this.swung || this.deed === 'hurt' ? 0.9 : 0.8) * (after ? 1 : 1 - ss(tc + 0.08, tc + 0.2, t)), this.deed === 'hurt' ? 0 : this.batting.leaning(t, tc) * (this.swung ? 1 : 0.65) /* he bends less for one he lets go */);
     if (!after) { if (out) b.look(V(b.root.position.x * 0.4, 0.3, -2.2), 0.8 * ss(tc + 0.9, tc + 1.5, t)); else if (t < this.tGo) b.look(V(10, 1.4, -10), 0.9 * ss(tc + 0.2, tc + 0.6, t)); }
@@ -161,6 +165,6 @@ export class Quiet extends Stage {
   get told() { return this.last ? Math.max(this.pa.result ? this.tContact + 1 : 0, this.landed, (this.scores[0] ?? 0) - 0.2) : this.ran.length ? this.landed : 1e9; }
   get still() { return this.last && this.pa.result ? Math.max(this.tContact + 1.5, this.told) : this.told; }
   get known() { return Math.min(this.told, this.tContact + 0.3); }
-  get outAt() { return Math.max(this.last && this.pa.result === 'SO' ? this.tContact + 0.3 : 0, ...this.ran.filter((x) => x.leg.out).map((x) => x.run.end - 0.5)) || 1e9; }
+  get outAt() { return Math.max(this.fanned ? this.tContact + 0.3 : 0, ...this.ran.filter((x) => x.leg.out).map((x) => x.run.end - 0.5)) || 1e9; }
   noise(t: number) { const tc = this.tContact, l = this.landed; if (l) return 0.7 * ss(tc, l, t) * (1 - ss(l + 0.8, l + 2, t)); return this.last ? 0.8 * ss(tc + 0.1, tc + 0.7, t) * (1 - ss(tc + 2.6, tc + 3.8, t)) : 0; }
 }
