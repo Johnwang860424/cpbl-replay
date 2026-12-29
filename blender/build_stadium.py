@@ -306,9 +306,8 @@ for T in TIERS:
             c = o0 + n * (T["g"] + (r + 1) * tread - 0.27) + Vector((0, 0, z + T["rise"] / 4 + 0.015))   # clear of the riser: touching corners bake black
             if T["rise"] > 0.2:
                 box((1.05, 0.46, T["rise"] / 2), Matrix.Translation(c) @ M3, STEP)
-                box((1.05, 0.05, 0.012), Matrix.Translation(c + n * -0.2 + Vector((0, 0, T["rise"] / 4 + 0.004))) @ M3, YEL)
-            else:
-                box((1.05, 0.05, 0.012), Matrix.Translation(c + n * -0.48 + Vector((0, 0, 0.004 - T["rise"] / 4))) @ M3, YEL)
+            q = c + (n * -0.2 + Vector((0, 0, T["rise"] / 4 + 0.01)) if T["rise"] > 0.2 else n * -0.48 + Vector((0, 0, -T["rise"] / 4)))      # the middle of a yellow line along the edge
+            patch(*(q + side * x + n * y for x, y in ((-0.525, -0.025), (0.525, -0.025), (0.525, 0.025), (-0.525, 0.025))), YEL, q + Vector((0, 0, 1)))
         for r in range(1, T["rows_n"] - 2, 4):
             if w["portal"] and POR["row0"] - 4 <= r <= POR["row1"] or not (there(r) and there(r + 2)):
                 continue
@@ -386,7 +385,7 @@ for (s, f, meet), c in zip(WINGS, (P["curb"][-1], P["curb"][0])):
     rail([a, b], 1.0, (0.5,), 1); rail([b, at(f, meet, WALK)], 1.0, (0.5,), 1)
 # blue columns along the walk, between the aisles; posts on the wall behind the middle deck
 for a, b in zip(LOW["aisles"], LOW["aisles"][1:]):
-    f = on(LOW["ring"], (a["a"] + b["a"]) / 2); tube(at(f, LOW["back"] + 0.9, WALK), at(f, LOW["back"] + 0.9, MID["front"]["bottom"]), 0.55, mat("column", "#2f5a9c"), 10, cuts=4)
+    f = on(LOW["ring"], (a["a"] + b["a"]) / 2); tube(at(f, LOW["back"] + 0.9, WALK), at(f, LOW["back"] + 0.9, MID["front"]["bottom"]), 0.55, mat("column", "#2a4d85"), 10, cuts=4)
 for i in range(4, len(P["hall"]) - 1, 5):
     f = P["hall"][i]
     if f[2] < -14:
